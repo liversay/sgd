@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.1"
+version: "0.2"
 date: 2026-12-06
 ---
 
@@ -12,7 +12,8 @@ Este es el modelo lógico para **PostgreSQL**, implementado con **Drizzle ORM**.
 
 - **Claves primarias:** `id uuid` (UUID v7, ordenable en el tiempo), salvo en los catálogos pequeños con clave natural (`moneda.codigo`).
 - **Columnas de auditoría** en toda tabla de negocio: `creado_en timestamptz`, `creado_por uuid → usuario`, `actualizado_en timestamptz`, `actualizado_por uuid → usuario` (BR-04).
-- **Sin borrado físico** (BR-50): los catálogos usan `activo boolean`, los documentos usan `estado` y no se usa `deleted_at`.
+- **Sin borrado físico** (BR-50): los catálogos, permisos y relaciones usan `activo boolean`, los documentos usan `estado` y no se usa `deleted_at`.
+- **Excepción a las columnas de auditoría:** las tablas de solo inserción (`movimiento`, `bitacora`, `notificacion`, `sello_bitacora`) llevan solo `ocurrido_en`/`creada_en` y el usuario, porque nunca se actualizan.
 - **Fechas** en `timestamptz` (UTC). Los **montos** en `numeric(18,2)`.
 - **Enumeraciones** con `pgEnum` de Drizzle.
 
@@ -40,6 +41,9 @@ erDiagram
 
     MOVIMIENTO }o--|| ETAPA : "en"
     MOVIMIENTO }o--|| USUARIO : "hecho por"
+    MOVIMIENTO }o--o| MOTIVO : "motivo"
+    DOCUMENTO }o--|| AREA : "área de origen"
+    DOCUMENTO }o--o| USUARIO : "responsable"
 
     USUARIO }o--|| AREA : "pertenece"
     USUARIO }o--o{ ROL : "usuario_rol"
@@ -59,6 +63,7 @@ erDiagram
 | id | uuid PK | |
 | categoria | enum `categoria_documento` (`ADMINISTRATIVO`, `VALOR`) | BR-10, inmutable |
 | codigo | varchar(20) único | p. ej. `MEMO`, `OC` |
+| clase_valor | enum `clase_valor` null (`ORDEN_COMPRA`, `COBRO`, `CONTRATO`, `OTRO`) | obligatoria si la categoría es `VALOR` (BR-24) |
 | nombre | varchar(120) | |
 | descripcion | text | |
 | confidencial_por_defecto | boolean | |
@@ -86,7 +91,7 @@ erDiagram
 **`tercero`**: proveedores y acreedores (BR-17): `id`, `tipo_identificacion`, `identificacion` (única), `razon_social`, `correo`, `telefono`, `activo`, auditoría.
 
 **`moneda`**: `codigo char(3)` PK (ISO 4217), `nombre`, `es_base boolean` (solo una), `activo`.
-**`tipo_cambio`** (BR-81): `id`, `moneda_codigo`, `fecha`, `valor numeric(18,6)` (respecto a la moneda base). Única: `(moneda_codigo, fecha)`.
+**`tipo_cambio`** (BR-81): `id`, `moneda_codigo`, `fecha`, `valor numeric(18,6)` (unidades de moneda base por 1 unidad de la moneda), auditoría. Única: `(moneda_codigo, fecha)`.
 
 ### 3.2 Documento
 
@@ -107,9 +112,12 @@ erDiagram
 | monto | numeric(18,2) null | — | ✔ | > 0 (BR-16) |
 | moneda_codigo | char(3) null | — | ✔ | |
 | tercero_id | uuid FK null | — | ✔ | proveedor/acreedor (BR-17) |
+| fecha_vencimiento | date null | — | ✔ | opcional (BR-14), para cobros y contratos |
 | descripcion | text | ✔ | ✔ | |
 | datos_extra | jsonb | ✔ | ✔ | `{clave: valor}` validado contra `campo_definicion` |
-| confidencial | boolean | ✔ | ✔ | BR-62 |
+| confidencial | boolean | ✔ | ✔ | BR-08, BR-62 |
+| area_origen_id | uuid FK | ✔ | ✔ | área del registrador al registrar; es una foto de ese momento y no cambia, para el SIG |
+| responsable_usuario_id | uuid FK null | ✔ | ✔ | usuario asignado a la etapa actual o a cargo en `DEVUELTO` (BR-35, BR-41) |
 | estado | enum `estado_documento` | ✔ | ✔ | `REGISTRADO`, `EN_TRAMITE`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ARCHIVADO`, `ANULADO` |
 | flujo_id | uuid FK null | ✔ | ✔ | versión del flujo con que empezó (BR-31) |
 | etapa_actual_id | uuid FK null | ✔ | ✔ | |
@@ -120,34 +128,37 @@ erDiagram
 | + auditoría | | ✔ | ✔ | BR-04 |
 
 **Restricciones `CHECK` por categoría** (BR-13, BR-14):
-- `ADMINISTRATIVO` ⇒ `remitente`, `destinatario` y `asunto` NOT NULL; `monto`, `moneda_codigo`, `tercero_id` y `subtipo_documento_id` NULL.
+- `ADMINISTRATIVO` ⇒ `remitente`, `destinatario` y `asunto` NOT NULL; `monto`, `moneda_codigo`, `tercero_id`, `subtipo_documento_id` y `fecha_vencimiento` NULL.
 - `VALOR` ⇒ `subtipo_documento_id`, `monto > 0`, `moneda_codigo` y `tercero_id` NOT NULL; `remitente`, `destinatario` y `asunto` NULL.
 
 **Índices:** `(categoria, estado)`, `(tipo_documento_id)`, `(etapa_actual_id, semaforo)`, `(tercero_id)`, `(creado_en)`, GIN sobre `datos_extra` y un índice de texto (`to_tsvector('spanish', asunto || descripcion)`) para la búsqueda.
 
-**`secuencia_documento`** (BR-02): `anio smallint PK`, `ultimo integer`. Se incrementa con `UPDATE … RETURNING` dentro de la transacción del registro, lo que garantiza correlativos sin huecos.
+**`secuencia_documento`** (BR-02): `anio smallint PK`, `ultimo integer`. Se incrementa dentro de la transacción del registro con `INSERT INTO secuencia_documento (anio, ultimo) VALUES ($1, 1) ON CONFLICT (anio) DO UPDATE SET ultimo = secuencia_documento.ultimo + 1 RETURNING ultimo`. Así el año nuevo se crea sin carreras, y como un rollback deshace el incremento, no quedan huecos. El año se calcula con la zona horaria de la organización (BR-90).
 
 **`adjunto`** (BR-06): `id`, `documento_id`, `version smallint`, `nombre_original`, `ruta_almacenamiento` (relativa al volumen de PDF), `tamano_bytes`, `sha256 char(64)`, `mime`, auditoría. Única: `(documento_id, version)`.
 
-**`expediente`**: `id`, `codigo` único, `titulo`, `descripcion`, auditoría.
-**`documento_expediente`**: `expediente_id`, `documento_id`, `relacion` (`PRINCIPAL`, `ANEXO`, `RESPUESTA`, `REFERENCIA`), auditoría. PK: `(expediente_id, documento_id)`.
+**`expediente`**: `id`, `codigo` único, asignado por el sistema (`EXP-AAAA-NNNNNN`, con su propia secuencia), `titulo`, `descripcion`, `activo`, auditoría.
+**`documento_expediente`**: `expediente_id`, `documento_id`, `relacion` (`PRINCIPAL`, `ANEXO`, `RESPUESTA`, `REFERENCIA`), `activo` (para desvincular sin borrar, BR-50), auditoría. PK: `(expediente_id, documento_id)`.
 
 ### 3.3 Flujos y trámite
 
 **`flujo`** (BR-30, BR-31): `id`, `tipo_documento_id`, `version smallint`, `vigente boolean` (solo uno vigente por tipo), auditoría. Única: `(tipo_documento_id, version)`.
 
-**`etapa`**: `id`, `flujo_id`, `orden smallint`, `nombre`, `area_id`, `rol_id`, `plazo_dias_habiles smallint`, `requiere_adjunto boolean`, `requiere_comentario boolean`, `campos_requeridos jsonb` (claves de campos base o adicionales), `es_adicional boolean` (etapa que se activa por umbral). Única: `(flujo_id, orden)`.
+**`etapa`**: `id`, `flujo_id`, `orden smallint`, `nombre`, `area_id`, `rol_id`, `plazo_dias_habiles smallint`, `requiere_adjunto boolean`, `requiere_comentario boolean`, `campos_requeridos jsonb` (nombres de columna de los campos base, p. ej. `tercero_id`, o claves de campos adicionales), `es_adicional boolean` (etapa que solo aplica si se alcanza un umbral, BR-38). Única: `(flujo_id, orden)`.
 
-**`umbral_monto`** (BR-38): `id`, `flujo_id`, `monto_desde numeric(18,2)` (en moneda base), `etapa_id` (la etapa adicional).
+**`umbral_monto`** (BR-38): `id`, `flujo_id`, `monto_desde numeric(18,2)` (en moneda base; aplica si `monto_base >= monto_desde`), `etapa_id` (la etapa adicional, que ocupa su propio `orden`).
 
 **`movimiento`** (BR-39): solo inserción.
 | Columna | Tipo | Notas |
 | --- | --- | --- |
 | id | uuid PK | |
 | documento_id | uuid FK | |
-| etapa_id | uuid FK null | null en `REGISTRAR` / `ANULAR` |
-| accion | enum `accion_tramite` | `REGISTRAR`, `ENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `ARCHIVAR`, `ANULAR` |
-| etapa_destino_id | uuid null | en `DEVOLVER` |
+| etapa_id | uuid FK null | null en `REGISTRAR`, `ARCHIVAR` y `ANULAR` |
+| area_id | uuid FK null | foto del área de la etapa en ese momento (para el SIG) |
+| accion | enum `accion_tramite` | `REGISTRAR`, `ENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR` |
+| etapa_destino_id | uuid null | en `DEVOLVER`; null si se devuelve al registrador |
+| usuario_destino_id | uuid null | en `REASIGNAR` (BR-41) |
+| motivo_id | uuid FK null | obligatorio en `RECHAZAR`, `DEVOLVER` y `ANULAR` |
 | estado_anterior / estado_nuevo | enum | |
 | comentario | text null | obligatorio en `RECHAZAR`, `DEVOLVER` y `ANULAR` |
 | usuario_id | uuid FK | |
@@ -155,13 +166,19 @@ erDiagram
 | duracion_etapa_seg | integer null | tiempo en la etapa, para el SIG |
 | vencido | boolean | si la acción ocurrió fuera de plazo |
 
-**`feriado`**: `fecha date PK`, `descripcion`.
+Índices de `movimiento`: `(documento_id, ocurrido_en)`, `(area_id, accion, ocurrido_en)`, `(usuario_id, ocurrido_en)`.
+
+**`motivo`**: catálogo de motivos (BR-34, BR-35, BR-51): `id`, `tipo` (`RECHAZO`, `DEVOLUCION`, `ANULACION`), `codigo`, `descripcion`, `activo`, auditoría. Permite agrupar los motivos en el SIG.
+
+**`feriado`**: `id`, `fecha date` única, `descripcion`, `activo`, auditoría.
+
+**`parametro`** (BR-90): `clave varchar(50) PK` (`zona_horaria`, `moneda_base`, `semaforo_porcentaje_aviso`, `pdf_max_mb`, `job_plazos_minutos`, `login_max_intentos`, `login_bloqueo_minutos`), `valor jsonb`, `descripcion`, auditoría.
 
 ### 3.4 Organización y seguridad
 
 **`area`**: `id`, `codigo`, `nombre`, `area_padre_id null`, `jefe_usuario_id null`, `activo`, auditoría.
 
-**`usuario`**: perfil de negocio vinculado a la tabla `user` de Better Auth: `id` (= `user.id`), `area_id`, `nombre_completo`, `cargo`, `activo`, auditoría.
+**`usuario`**: perfil de negocio vinculado a la tabla `user` de Better Auth: `id` (= `user.id`), `area_id`, `nombre_completo`, `cargo`, `activo`, `intentos_fallidos smallint`, `bloqueado_hasta timestamptz null` (BR-64), auditoría.
 Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las genera su CLI para Drizzle y no se modifican a mano.
 
 **`rol`**: `id`, `codigo` (`REGISTRADOR`, `REVISOR`, `APROBADOR`, `CONSULTA`, `GERENCIA`, `ADMIN`, `AUDITOR`, o roles personalizados), `nombre`, `activo`.
@@ -173,13 +190,14 @@ Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las
 | id | uuid PK | |
 | rol_id | uuid FK | |
 | modulo | enum `modulo` | `REGISTRO`, `TRAMITACION`, `SEGUIMIENTO`, `EXPEDIENTES`, `TIPOS_CAMPOS`, `ADMINISTRACION`, `SEGURIDAD`, `AUDITORIA`, `SIG` |
-| accion | enum `accion_permiso` | `VER`, `CREAR`, `EDITAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `ANULAR`, `EXPORTAR`, `CONFIGURAR` |
+| accion | enum `accion_permiso` | `VER`, `VER_CONFIDENCIAL`, `CREAR`, `EDITAR`, `ENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`, `EXPORTAR`, `VERIFICAR`, `CONFIGURAR` |
 | categoria | enum null | alcance por categoría |
 | tipo_documento_id | uuid null | alcance por tipo (más específico) |
+| activo | boolean | para revocar sin borrar (BR-50) |
 
-Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. Única: `(rol_id, modulo, accion, categoria, tipo_documento_id)`.
+Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHECK (categoria IS NULL OR tipo_documento_id IS NULL)` (BR-60). Única: `UNIQUE NULLS NOT DISTINCT (rol_id, modulo, accion, categoria, tipo_documento_id)` (PostgreSQL 15 o superior).
 
-**`notificacion`** (BR-47): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`), `leida boolean`, `creada_en`.
+**`notificacion`** (BR-47): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`), `leida boolean`, `creada_en`.
 
 ### 3.5 Bitácora
 
@@ -191,7 +209,7 @@ Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. Úni
 | usuario_id | uuid null | null si el evento es del sistema (job) |
 | accion | varchar(50) | p. ej. `documento.registrar`, `campo.desactivar`, `permiso.otorgar` |
 | entidad | varchar(50) | tabla o agregado |
-| entidad_id | uuid | |
+| entidad_id | varchar(64) | uuid o clave natural (p. ej. `USD`, `zona_horaria`) |
 | documento_id | uuid null | para filtrar por documento |
 | antes | jsonb null | |
 | despues | jsonb null | |
@@ -201,6 +219,8 @@ Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. Úni
 | hash | char(64) | `SHA-256(hash_anterior ‖ JSON canónico del evento)` |
 
 Para que la cadena sea consistente cuando hay escrituras concurrentes, la inserción toma un `pg_advisory_xact_lock` antes de leer el último hash.
+
+**`sello_bitacora`** (BR-75): `id`, `generado_en`, `ultimo_bitacora_id`, `ultimo_hash`, `enviado_a` (jsonb). Es el registro de los anclajes diarios que se envían fuera del sistema.
 
 ## 4. Decisión: columnas base fijas + `jsonb` para los campos adicionales
 

@@ -46,7 +46,7 @@ Infraestructura (Drizzle, Better Auth, PDF) → implementa los puertos definidos
 
 ## 4. Flujo de una petición: «Aprobar etapa»
 
-1. El usuario pulsa **Aprobar** en su bandeja (2). TanStack Query (4) envía `POST /api/v1/documentos/:id/acciones/aprobar`.
+1. El usuario pulsa **Aprobar** en su bandeja (2). TanStack Query (4) envía `POST /api/v1/documentos/{administrativos|valor}/:id/acciones/aprobar`.
 2. Hono (5) valida el cuerpo con Zod. El middleware (6) comprueba la sesión con Better Auth (10) y el permiso `TRAMITACION · APROBAR · <tipo>`.
 3. El caso de uso `AprobarEtapa` (7) abre una **transacción**: carga el documento y su etapa, y las entidades (8) aplican BR-33, BR-36, BR-37 y BR-38.
 4. Los repositorios Drizzle (9) guardan el nuevo estado y el `movimiento`. La bitácora inserta el evento con su hash encadenado (BR-70, BR-72), **en la misma transacción**.
@@ -83,3 +83,5 @@ docker-compose.yml
 | Trazabilidad | `movimiento` + `bitacora` y la línea de tiempo por documento |
 | Rendimiento | Índices por estado, semáforo y texto; paginación en todas las listas |
 | Portabilidad | Docker Compose con volúmenes nombrados |
+
+> **Despliegue y TLS:** el diagrama muestra el MVP. En producción, un **proxy inverso** (el de la institución, o Caddy/Nginx dentro del Compose) termina el TLS delante del servicio `api`. Las cookies `Secure` y HSTS (ver [06-seguridad-rbac.md](06-seguridad-rbac.md)) dependen de ese proxy.
