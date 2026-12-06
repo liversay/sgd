@@ -22,4 +22,4 @@ Esta es la bitácora de **proceso** del uso de IA en el SGD. El detalle de cada 
 
 | Fecha | Sesión | Resultado | Detalle |
 | --- | --- | --- | --- |
-| 2026-12-06 | Definición de la solución (M0) | Repo privado, 28 issues en 5 milestones, documentación `docs/01`–`docs/12` y ADR-001. Seis documentos redactados por subagentes en paralelo y revisados en consistencia | [docs/11-ai-log.md#sesión-1](docs/11-ai-log.md#sesión-1--2026-12-06--definición-de-la-solución-m0) |
+| 2026-12-06 | Definición de la solución (M0) | Repo privado, 30 issues en 5 milestones, documentación `docs/01`–`docs/12` y ADR-001. 6 documentos redactados por subagentes en paralelo y alineados por 3 revisores de consistencia | [docs/11-ai-log.md#sesión-1](docs/11-ai-log.md#sesión-1--2026-12-06--definición-de-la-solución-m0) |

@@ -14,4 +14,4 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Modelo de datos para Drizzle/PostgreSQL (`docs/04-modelo-de-datos.md`).
 - Contrato de API, seguridad/RBAC, flujos de tramitación, indicadores SIG, criterios de aceptación y estrategia de pruebas (`docs/05` a `docs/10`).
 - AI log, metodología multiagente con Superpowers y ADR-001 del stack.
-- README, plantillas de issues y PR, y backlog de 28 issues en los milestones M0–M4.
+- README, plantillas de issues y PR, y backlog de 30 issues en los milestones M0–M4.
