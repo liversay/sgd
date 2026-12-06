@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Añadido
 - Definición del problema y outcome v0.2 (`docs/01-problema-outcome.md`): catálogo de tipos abierto; categorías administrativo y de valor con menús y campos propios; mantenimiento de campos por tipo; rol Gerencia y módulo SIG; anulación y bitácora verificable.
 - Arquitectura del MVP (`docs/02-arquitectura.md`) basada en el diagrama existente.
-- Reglas de negocio BR-01 a BR-82 (`docs/03-reglas-de-negocio.md`).
+- Reglas de negocio BR-01 a BR-90 (57 reglas) (`docs/03-reglas-de-negocio.md`).
 - Modelo de datos para Drizzle/PostgreSQL (`docs/04-modelo-de-datos.md`).
 - Contrato de API, seguridad/RBAC, flujos de tramitación, indicadores SIG, criterios de aceptación y estrategia de pruebas (`docs/05` a `docs/10`).
 - AI log, metodología multiagente con Superpowers y ADR-001 del stack.

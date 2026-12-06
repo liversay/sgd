@@ -12,7 +12,7 @@ El SGD centraliza el ciclo **registro → tramitación → seguimiento → consu
 | --- | --- | --- |
 | 01 | [Problema / Outcome](docs/01-problema-outcome.md) | Problema, usuarios, resultado esperado por módulo |
 | 02 | [Arquitectura](docs/02-arquitectura.md) | Diagrama del MVP, capas de Clean Architecture, flujo de una petición |
-| 03 | [Reglas de negocio](docs/03-reglas-de-negocio.md) | Reglas BR-01 … BR-82 |
+| 03 | [Reglas de negocio](docs/03-reglas-de-negocio.md) | Reglas BR-01 … BR-90 |
 | 04 | [Modelo de datos](docs/04-modelo-de-datos.md) | Entidades, diagrama ER, notas sobre Drizzle |
 | 05 | [API](docs/05-api.md) | Contrato REST `/api/v1` |
 | 06 | [Seguridad y RBAC](docs/06-seguridad-rbac.md) | Better Auth, permisos módulo + acción + alcance |
