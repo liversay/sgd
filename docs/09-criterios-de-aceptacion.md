@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.1"
+version: "0.2"
 date: 2026-12-06
 ---
 
@@ -16,6 +16,8 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 - Los códigos HTTP son orientativos (`401` sin sesión, `403` sin permiso, `404` no encontrado o no visible, `409` conflicto de estado, `422` error de validación). El contrato definitivo está en [05-api.md](05-api.md).
 - Cuando un escenario dice «queda en la bitácora», se entiende un evento en `bitacora` con usuario, acción, entidad, `antes` y `despues`, insertado en la misma transacción (BR-70).
 - La fecha y hora las da el **reloj del servidor** (puerto `Reloj`); en las pruebas se usa un reloj controlado.
+- Las fechas y horas de los escenarios están en la **zona horaria de la organización** (parámetro `zona_horaria`, BR-90; en los datos de prueba, `America/Panama`, UTC−5 y sin horario de verano), salvo que el escenario indique «UTC». En la base de datos se guardan en UTC.
+- Los permisos se escriben `MÓDULO · ACCIÓN · alcance`, donde el alcance es una categoría, un código de tipo o `todos` (BR-60).
 
 | Módulo | Código | Issue |
 | --- | --- | --- |
@@ -23,6 +25,7 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 | Autenticación con Better Auth | `AUT` | #15 |
 | RBAC | `RBAC` | #16 |
 | Catálogos: áreas, usuarios, terceros | `CAT` | #17 |
+| Catálogos de monedas, tipos de cambio, feriados, motivos y parámetros | `CFG` | #29 |
 | Mantenimiento de tipos, subtipos y campos por tipo | `TIP` | #18 |
 | Registro de documento administrativo | `RADM` | #19 |
 | Registro de documento de valor | `RVAL` | #20 |
@@ -30,6 +33,7 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 | Motor de tramitación | `TRA` | #22 |
 | Seguimiento y semáforo | `SEG` | #23 |
 | Consulta de expedientes | `EXP` | #24 |
+| Crear expedientes y asociar/desvincular documentos | `GEX` | #30 |
 | Bitácora con verificación de integridad | `BIT` | #25 |
 | Consulta y exportación CSV de la bitácora | `AUD` | #26 |
 | Anulación | `ANU` | #27 |
@@ -39,38 +43,61 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 
 Todos los escenarios parten de estos datos sembrados, salvo que el escenario indique otra cosa.
 
-**Áreas:** `MESA` (Mesa de Entrada), `LEG` (Legal), `FIN` (Finanzas), `GER` (Gerencia General; jefe: `apr.sofia`).
+**Parámetros** (tabla `parametro`, BR-90): `zona_horaria` = `America/Panama`, `moneda_base` = `USD`, `semaforo_porcentaje_aviso` = 75, `pdf_max_mb` = 20, `job_plazos_minutos` = 15, `login_max_intentos` = 5 y `login_bloqueo_minutos` = 15.
+
+**Áreas:** `MESA` (Mesa de Entrada), `LEG` (Legal), `FIN` (Finanzas), `GER` (Gerencia General). Ninguna tiene área padre. Jefaturas (`area.jefe_usuario_id`): LEG → `apr.marta`, FIN → `apr.jorge`, GER → `apr.sofia`; MESA no tiene jefe.
 
 | Usuario | Rol(es) | Área |
 | --- | --- | --- |
 | `reg.ana` | `REGISTRADOR` | MESA |
 | `rev.luis` | `REVISOR` | LEG |
+| `rev.tomas` | `REVISOR` | LEG |
 | `apr.marta` | `APROBADOR` (jefa de área) | LEG |
 | `rev.pedro` | `REVISOR` | FIN |
 | `apr.jorge` | `APROBADOR` (jefe de área) | FIN |
 | `multi.raul` | `REVISOR` y `APROBADOR` | FIN |
-| `apr.sofia` | `APROBADOR` | GER |
+| `apr.sofia` | `APROBADOR` (jefa de área) | GER |
 | `con.rosa` | `CONSULTA` | MESA |
 | `ger.elena` | `GERENCIA` | GER |
 | `adm.carlos` | `ADMIN` | GER |
 | `aud.ines` | `AUDITOR` | GER |
 
-Cada rol tiene los permisos (módulo + acción + alcance) que su nombre sugiere. El escenario indica cuándo un usuario **no** tiene un permiso.
+**Permisos sembrados por rol.** Las reglas no dependen del nombre de los roles, solo de sus permisos (BR-60); los nombres se usan aquí como etiquetas de los datos de prueba. Cuando un escenario dice que un usuario tiene o no tiene un permiso, eso prevalece sobre esta tabla.
 
-**Monedas:** `USD` (moneda base) y `EUR`. **Tipo de cambio** `EUR` → `USD`: `1.10` para todas las fechas de prueba.
+| Rol | Permisos (todos activos) |
+| --- | --- |
+| `REGISTRADOR` | `REGISTRO · CREAR`, `REGISTRO · EDITAR`, `TRAMITACION · ENVIAR`, `TRAMITACION · REENVIAR`, `EXPEDIENTES · VER`, `EXPEDIENTES · CREAR`, `EXPEDIENTES · EDITAR` y `SEGUIMIENTO · VER`, con alcance `todos`; `TRAMITACION · ANULAR · ADMINISTRATIVO` |
+| `REVISOR` | `TRAMITACION · APROBAR`, `RECHAZAR`, `DEVOLVER` y `REENVIAR`, `EXPEDIENTES · VER` y `SEGUIMIENTO · VER`, con alcance `todos` |
+| `APROBADOR` | Los del `REVISOR`, más `TRAMITACION · ARCHIVAR`, `TRAMITACION · REASIGNAR` y `TRAMITACION · ANULAR`, con alcance `todos` |
+| `CONSULTA` | `EXPEDIENTES · VER` y `SEGUIMIENTO · VER`, con alcance `todos` |
+| `GERENCIA` | `SIG · VER`, `SIG · EXPORTAR` y `EXPEDIENTES · VER`, con alcance `todos` |
+| `ADMIN` | Todas las acciones de todos los módulos con alcance `todos`, incluidas `EXPEDIENTES · VER_CONFIDENCIAL`, `ADMINISTRACION · CREAR` y `ADMINISTRACION · CONFIGURAR` |
+| `AUDITOR` | `AUDITORIA · VER`, `AUDITORIA · EXPORTAR`, `AUDITORIA · VERIFICAR`, `EXPEDIENTES · VER` y `EXPEDIENTES · VER_CONFIDENCIAL`, con alcance `todos` |
+
+**Monedas:** `USD` (moneda base, `es_base = true`), `EUR` y `GBP`, todas activas.
+**Tipos de cambio** (`tipo_cambio.valor` = unidades de moneda base por 1 unidad de la moneda, BR-81): un único registro `EUR`, fecha `2026-01-01`, valor `1.10` (1 EUR = 1.10 USD), que es el vigente para todas las fechas de prueba. `GBP` **no tiene ningún** tipo de cambio.
 
 **Feriados:** `2026-12-08` y `2026-12-25`.
 
 **Terceros:** `Papelera Central S.A.` (identificación `RUC-100`) y `Servicios Técnicos Ltda.` (identificación `RUC-200`).
 
+**Motivos** (catálogo `motivo`):
+
+| Tipo | Código | Descripción |
+| --- | --- | --- |
+| `RECHAZO` | `NO_CORRESPONDE` | No corresponde al área |
+| `DEVOLUCION` | `FALTA_INFO` | Falta información o anexos |
+| `ANULACION` | `ERROR_REGISTRO` | Registrado por error |
+| `ANULACION` | `COMPRA_CANCELADA` | Compra cancelada |
+
 **Tipos de documento:**
 
-| Código | Nombre | Categoría | Subtipos | Campos adicionales |
-| --- | --- | --- | --- | --- |
-| `MEMO` | Memorando | `ADMINISTRATIVO` | — | `prioridad` (`lista`: alta, media, baja; obligatorio) |
-| `OFI` | Oficio | `ADMINISTRATIVO` | — | — |
-| `OC` | Orden de compra | `VALOR` | `BIENES`, `SERVICIOS` | `centro_costo` (`texto`; obligatorio) |
-| `CONT` | Contrato | `VALOR` | `ARRENDAMIENTO` | `fecha_fin` (`fecha`) |
+| Código | Nombre | Categoría | Clase de valor (BR-24) | Confidencial por defecto (BR-08) | Subtipos | Campos adicionales |
+| --- | --- | --- | --- | :-: | --- | --- |
+| `MEMO` | Memorando | `ADMINISTRATIVO` | — | no | — | `prioridad` (`lista`: alta, media, baja; obligatorio) |
+| `OFI` | Oficio | `ADMINISTRATIVO` | — | no | — | — |
+| `OC` | Orden de compra | `VALOR` | `ORDEN_COMPRA` | no | `BIENES`, `SERVICIOS` | `centro_costo` (`texto`; obligatorio) |
+| `CONT` | Contrato | `VALOR` | `CONTRATO` | no | `ARRENDAMIENTO` | `fecha_fin` (`fecha`) |
 
 **Flujos vigentes (versión 1):**
 
@@ -80,7 +107,9 @@ Cada rol tiene los permisos (módulo + acción + alcance) que su nombre sugiere.
 | `MEMO` | 2 | Aprobación | LEG | `APROBADOR` | 4 | comentario requerido |
 | `OC` | 1 | Revisión | FIN | `REVISOR` | 2 | adjunto requerido |
 | `OC` | 2 | Aprobación | FIN | `APROBADOR` | 4 | campo `centro_costo` requerido |
-| `OC` | adicional | Aprobación de Gerencia | GER | `APROBADOR` | 2 | `es_adicional`; `umbral_monto.monto_desde` = 10 000.00 USD |
+| `OC` | 3 | Aprobación de Gerencia | GER | `APROBADOR` | 2 | `es_adicional`; `umbral_monto.monto_desde` = 10000.00 (moneda base); aplica si el monto en USD es **≥** 10000.00 (BR-38) |
+
+Con un plazo de *N* días hábiles, una etapa que comienza el día *D* vence al **final del N-ésimo día hábil posterior a D** (BR-45), y el umbral de aviso es `floor(N × 75 %)` días hábiles (BR-46).
 
 ---
 
@@ -104,7 +133,7 @@ Escenario: El entorno completo arranca con un solo comando
 
 ### CA-INF-02 · Las restricciones de la base de datos protegen las reglas
 
-**Issue:** #14 · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-71
+**Issue:** #14 · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-60, BR-71
 
 ```gherkin
 Esquema del escenario: La base de datos rechaza filas que violan las restricciones de la migración
@@ -117,9 +146,12 @@ Esquema del escenario: La base de datos rechaza filas que violan las restriccion
     | operacion                                                                 |
     | insertar un documento ADMINISTRATIVO sin asunto                           |
     | insertar un documento ADMINISTRATIVO con monto                            |
+    | insertar un documento ADMINISTRATIVO con fecha_vencimiento                |
     | insertar un documento VALOR con monto 0                                   |
     | insertar un documento VALOR sin tercero_id                                |
     | insertar dos documentos con el mismo par (anio, correlativo)              |
+    | insertar un permiso con categoria y tipo_documento_id a la vez            |
+    | insertar dos permisos iguales (rol, modulo, accion, alcance todos)        |
     | ejecutar UPDATE sobre una fila de bitacora                                |
     | ejecutar DELETE sobre una fila de bitacora                                |
 ```
@@ -214,6 +246,56 @@ Escenario: Un usuario desactivado no puede entrar
   Y un nuevo intento de inicio de sesión de "con.rosa" es rechazado
 ```
 
+### CA-AUT-06 · Sin registro público de usuarios
+
+**Issue:** #15 · **Verifica:** BR-61, BR-64
+
+```gherkin
+Escenario: Nadie puede crear su propia cuenta
+  Dado que no hay una sesión iniciada
+  Cuando se llama a la ruta de alta de cuentas de Better Auth con un correo y una contraseña nuevos
+  Entonces la API responde 403 o 404
+  Y no se crea ninguna fila en user ni en usuario
+  Y la pantalla de inicio de sesión no ofrece la opción «Crear cuenta»
+```
+
+### CA-AUT-07 · Bloqueo por intentos fallidos
+
+**Issue:** #15 · **Verifica:** BR-63, BR-64, BR-90
+
+```gherkin
+Escenario: Cinco intentos fallidos bloquean la cuenta durante 15 minutos
+  Dado el usuario "reg.ana" activo, sin intentos fallidos
+  Y los parámetros login_max_intentos = 5 y login_bloqueo_minutos = 15
+  Cuando "reg.ana" falla el inicio de sesión 5 veces seguidas y el quinto intento ocurre a las "2026-12-14 10:00"
+  Entonces usuario.bloqueado_hasta de "reg.ana" es "2026-12-14 10:15"
+  Y la bitácora tiene un evento de bloqueo de la cuenta de "reg.ana"
+  Cuando a las "2026-12-14 10:10" intenta iniciar sesión con la contraseña correcta
+  Entonces el inicio de sesión es rechazado y no se crea ninguna sesión
+  Cuando a las "2026-12-14 10:16" intenta iniciar sesión con la contraseña correcta
+  Entonces recibe una sesión válida
+
+Escenario: Menos intentos fallidos que el máximo no bloquean
+  Dado el usuario "reg.ana" activo, sin intentos fallidos
+  Cuando falla el inicio de sesión 4 veces seguidas
+  Y luego inicia sesión con la contraseña correcta
+  Entonces recibe una sesión válida
+  Y usuario.bloqueado_hasta de "reg.ana" es nulo
+```
+
+### CA-AUT-08 · Desbloqueo por el administrador
+
+**Issue:** #15 · **Verifica:** BR-63, BR-64
+
+```gherkin
+Escenario: El administrador desbloquea una cuenta antes de que venza el bloqueo
+  Dado el usuario "reg.ana" bloqueado hasta dentro de 12 minutos
+  Cuando "adm.carlos" desbloquea la cuenta de "reg.ana"
+  Entonces usuario.bloqueado_hasta de "reg.ana" queda nulo
+  Y "reg.ana" puede iniciar sesión de inmediato con su contraseña correcta
+  Y la bitácora tiene un evento de desbloqueo con el usuario "adm.carlos" y el bloqueo en "antes"
+```
+
 ---
 
 ## 5. RBAC (#16)
@@ -228,6 +310,11 @@ Escenario: El administrador otorga un permiso módulo + acción + tipo
   Cuando "adm.carlos" otorga ese permiso al rol "REVISOR" desde la pantalla de permisos
   Entonces existe una fila en permiso con modulo TRAMITACION, accion APROBAR y tipo_documento_id de OFI
   Y la bitácora tiene un evento "permiso.otorgar" con el usuario "adm.carlos" y el permiso en "despues"
+
+Escenario: Un permiso no puede tener alcance por categoría y por tipo a la vez
+  Cuando "adm.carlos" intenta otorgar al rol "REVISOR" un permiso "TRAMITACION · APROBAR" con categoría VALOR y tipo "OC" a la vez
+  Entonces la API responde 422 con el error "El alcance es una categoría, un tipo o todos"
+  Y no se crea ningún permiso
 ```
 
 ### CA-RBAC-02 · Acceso denegado por falta de permiso
@@ -265,9 +352,10 @@ Escenario: Un permiso por tipo no habilita los demás tipos de la categoría
 ```gherkin
 Escenario: Un usuario con dos roles tiene la unión de sus permisos
   Dado el usuario "multi.raul" con los roles "REVISOR" y "APROBADOR"
-  Y solo el rol "APROBADOR" tiene "TRAMITACION · APROBAR · OC"
+  Y en este escenario el rol "REVISOR" solo tiene "TRAMITACION · APROBAR · MEMO" y el rol "APROBADOR" solo tiene "TRAMITACION · APROBAR · OC"
   Cuando "multi.raul" consulta sus permisos efectivos
-  Entonces incluye "TRAMITACION · APROBAR · OC"
+  Entonces incluye "TRAMITACION · APROBAR · MEMO" y "TRAMITACION · APROBAR · OC"
+  Y no incluye "TRAMITACION · APROBAR · OFI"
 ```
 
 ### CA-RBAC-05 · Todo denegado por defecto y revocación inmediata
@@ -293,6 +381,21 @@ Escenario: Un rol nuevo no puede hacer nada y una revocación surte efecto de in
 Escenario: Asignar o quitar un rol queda auditado
   Cuando "adm.carlos" asigna el rol "APROBADOR" a "rev.pedro"
   Entonces la bitácora tiene un evento con los roles de "rev.pedro" en "antes" y en "despues"
+```
+
+### CA-RBAC-07 · Las reglas dependen de los permisos y no del nombre del rol
+
+**Issue:** #16 · **Verifica:** BR-51, BR-60
+
+```gherkin
+Escenario: Un rol personalizado con los permisos adecuados puede registrar y anular
+  Dado que "adm.carlos" crea el rol personalizado "VENTANILLA" con "REGISTRO · CREAR · ADMINISTRATIVO" y "TRAMITACION · ANULAR · ADMINISTRATIVO"
+  Y asigna el rol "VENTANILLA" al usuario "pasante.leo" del área MESA, que no tiene otros roles
+  Cuando "pasante.leo" registra un "MEMO" válido
+  Entonces el documento queda REGISTRADO
+  Cuando "pasante.leo" lo anula con el motivo "ERROR_REGISTRO" y el comentario "Duplicado en papel"
+  Entonces el documento pasa a ANULADO
+  Pero "pasante.leo" no puede registrar una "OC" (403), porque ningún permiso suyo tiene alcance VALOR
 ```
 
 ---
@@ -324,10 +427,11 @@ Escenario: Alta de un usuario
 
 ### CA-CAT-03 · Crear un tercero
 
-**Issue:** #17 · **Verifica:** BR-17
+**Issue:** #17 · **Verifica:** BR-17, BR-60
 
 ```gherkin
 Escenario: Alta de un proveedor/acreedor
+  Dado que "adm.carlos" tiene "ADMINISTRACION · CREAR · todos"
   Cuando "adm.carlos" crea el tercero "Ferretería Norte" con identificación "RUC-300"
   Entonces el tercero queda activo
   Y se puede elegir como proveedor/acreedor al registrar un documento de valor
@@ -360,7 +464,192 @@ Escenario: Un tercero con documentos se desactiva y no se borra
 
 ---
 
-## 7. Mantenimiento de tipos, subtipos y campos por tipo (#18)
+## 7. Catálogos de monedas, tipos de cambio, feriados, motivos y parámetros (#29)
+
+### CA-CFG-01 · Catálogo de monedas
+
+**Issue:** #29 · **Verifica:** BR-16, BR-50, BR-70
+
+```gherkin
+Escenario: El administrador agrega una moneda ISO 4217
+  Cuando "adm.carlos" crea la moneda "PAB" (Balboa)
+  Entonces la moneda queda activa con es_base = false
+  Y se ofrece al registrar documentos de valor
+  Y la bitácora tiene el evento de creación de la moneda
+
+Esquema del escenario: Solo se aceptan códigos ISO 4217 nuevos
+  Cuando "adm.carlos" intenta crear la moneda "<codigo>"
+  Entonces la API responde 422 con el error "<error>"
+
+  Ejemplos:
+    | codigo | error                                  |
+    | US     | El código debe tener 3 letras ISO 4217 |
+    | usd1   | El código debe tener 3 letras ISO 4217 |
+    | USD    | La moneda ya existe                    |
+
+Escenario: Siempre hay una sola moneda base
+  Dado "USD" como moneda base
+  Cuando "adm.carlos" intenta marcar "EUR" con es_base = true sin cambiar el parámetro moneda_base
+  Entonces la API responde 422
+  Y "USD" sigue siendo la única moneda con es_base = true
+
+Escenario: Una moneda se desactiva y no se borra
+  Dado una "OC" registrada en "EUR"
+  Cuando "adm.carlos" desactiva la moneda "EUR"
+  Entonces la moneda sigue existiendo con activo = false
+  Y ya no se ofrece al registrar documentos de valor nuevos
+  Y la "OC" existente sigue mostrando su monto en "EUR"
+```
+
+### CA-CFG-02 · Tipos de cambio
+
+**Issue:** #29 · **Verifica:** BR-70, BR-81
+
+```gherkin
+Escenario: El administrador registra un tipo de cambio y se respeta su sentido
+  Cuando "adm.carlos" registra para "EUR" el tipo de cambio de fecha "2026-12-10" con valor 1.20
+  Entonces existe un tipo_cambio (EUR, 2026-12-10) con valor 1.200000
+  Y para un documento registrado el "2026-12-10", 100.00 EUR equivalen a 120.00 USD (100.00 × 1.20), y no a 83.33 USD
+  Y la bitácora tiene el evento de creación del tipo de cambio
+
+Esquema del escenario: Datos inválidos de un tipo de cambio
+  Cuando "adm.carlos" registra para "<moneda>" el tipo de cambio de fecha "<fecha>" con valor <valor>
+  Entonces la API responde 422 con el error "<error>"
+
+  Ejemplos:
+    | moneda | fecha      | valor | error                                         |
+    | EUR    | 2026-12-11 | 0     | El valor debe ser mayor que 0                 |
+    | EUR    | 2026-12-11 | -1.10 | El valor debe ser mayor que 0                 |
+    | EUR    | 2026-01-01 | 1.15  | Ya existe un tipo de cambio para esa fecha    |
+    | XYZ    | 2026-12-11 | 1.00  | Moneda no válida                              |
+```
+
+### CA-CFG-03 · Calendario de feriados
+
+**Issue:** #29 · **Verifica:** BR-45, BR-50, BR-70
+
+```gherkin
+Escenario: Un feriado nuevo se excluye del plazo de las etapas que comienzan después
+  Dado que "adm.carlos" agrega el feriado "2026-12-24" (Nochebuena)
+  Cuando un "MEMO" entra en la etapa 1 "Revisión" (plazo 2 días hábiles) el miércoles "2026-12-23 09:00"
+  Entonces la etapa vence al final del martes "2026-12-29"
+  Y no se cuentan el jueves "2026-12-24", el viernes "2026-12-25" (feriado sembrado) ni el fin de semana
+  Y la bitácora tiene el evento de creación del feriado
+
+Escenario: No hay dos feriados en la misma fecha
+  Cuando "adm.carlos" intenta crear otro feriado con fecha "2026-12-08"
+  Entonces la API responde 422 con el error "Ya existe un feriado en esa fecha"
+
+Escenario: Un feriado desactivado vuelve a contarse como día hábil
+  Cuando "adm.carlos" desactiva el feriado "2026-12-08"
+  Entonces el feriado sigue existiendo con activo = false
+  Y una etapa de 4 días hábiles que comienza el viernes "2026-12-04" después del cambio vence al final del jueves "2026-12-10"
+```
+
+### CA-CFG-04 · Catálogo de motivos
+
+**Issue:** #29 · **Verifica:** BR-34, BR-35, BR-50, BR-51
+
+```gherkin
+Esquema del escenario: Cada acción acepta solo motivos de su tipo
+  Dado un "MEMO" en la etapa 2 "Aprobación"
+  Cuando "apr.marta" intenta <accion> con el motivo "<motivo>" y un comentario
+  Entonces la API responde 422 con el error "El motivo no corresponde a la acción"
+  Y el documento no cambia
+
+  Ejemplos:
+    | accion                       | motivo           |
+    | rechazarlo                   | FALTA_INFO       |
+    | devolverlo a la etapa 1      | NO_CORRESPONDE   |
+    | anularlo                     | FALTA_INFO       |
+
+Escenario: Un motivo desactivado ya no se ofrece, pero los movimientos antiguos lo conservan
+  Dado un "MEMO" RECHAZADO con el motivo "NO_CORRESPONDE"
+  Cuando "adm.carlos" desactiva el motivo "NO_CORRESPONDE"
+  Entonces el motivo sigue existiendo con activo = false
+  Y el formulario de rechazo ya no lo ofrece y la API lo rechaza con 422
+  Y el movimiento RECHAZAR existente sigue mostrando "No corresponde al área"
+
+Escenario: Un motivo nuevo queda disponible para su acción
+  Cuando "adm.carlos" crea el motivo de tipo ANULACION "DUPLICADO" (Documento duplicado)
+  Entonces el formulario de anulación ofrece "Documento duplicado"
+  Y los formularios de rechazo y devolución no lo ofrecen
+```
+
+### CA-CFG-05 · Parámetros con sus valores por defecto
+
+**Issue:** #29 · **Verifica:** BR-90
+
+```gherkin
+Esquema del escenario: Una instalación nueva tiene los parámetros por defecto
+  Dado una base de datos recién migrada con la semilla base
+  Cuando "adm.carlos" consulta el parámetro "<clave>"
+  Entonces su valor es "<valor>"
+
+  Ejemplos:
+    | clave                      | valor          |
+    | zona_horaria               | America/Panama |
+    | semaforo_porcentaje_aviso  | 75             |
+    | pdf_max_mb                 | 20             |
+    | job_plazos_minutos         | 15             |
+    | login_max_intentos         | 5              |
+    | login_bloqueo_minutos      | 15             |
+    | moneda_base                | USD            |
+```
+
+### CA-CFG-06 · Solo quien tiene ADMINISTRACION · CONFIGURAR cambia los parámetros
+
+**Issue:** #29 · **Verifica:** BR-61, BR-63, BR-70, BR-90
+
+```gherkin
+Escenario: El cambio de un parámetro queda en la bitácora
+  Cuando "adm.carlos" cambia semaforo_porcentaje_aviso de 75 a 60
+  Entonces el parámetro vale 60
+  Y la bitácora tiene un evento con entidad "parametro", entidad_id "semaforo_porcentaje_aviso", 75 en "antes" y 60 en "despues"
+
+Escenario: Sin el permiso de configuración no se cambia un parámetro
+  Dado el usuario "ger.elena", que tiene "ADMINISTRACION · CREAR · todos" pero no "ADMINISTRACION · CONFIGURAR"
+  Cuando intenta cambiar login_max_intentos a 10
+  Entonces la API responde 403
+  Y el parámetro sigue valiendo 5
+
+Esquema del escenario: Un valor inválido se rechaza
+  Cuando "adm.carlos" cambia el parámetro "<clave>" a "<valor>"
+  Entonces la API responde 422
+  Y el parámetro conserva su valor anterior
+
+  Ejemplos:
+    | clave                      | valor                     |
+    | zona_horaria               | America/Ciudad_Inexistente |
+    | moneda_base                | XYZ                       |
+    | semaforo_porcentaje_aviso  | 0                         |
+    | semaforo_porcentaje_aviso  | 101                       |
+    | pdf_max_mb                 | -5                        |
+```
+
+### CA-CFG-07 · Los parámetros surten efecto sin cambiar código
+
+**Issue:** #29 · **Verifica:** BR-02, BR-06, BR-46, BR-64, BR-90
+
+```gherkin
+Esquema del escenario: El sistema usa el valor vigente de cada parámetro
+  Dado que "adm.carlos" cambió el parámetro "<clave>" a "<valor>"
+  Cuando <situacion>
+  Entonces <resultado>
+
+  Ejemplos:
+    | clave                     | valor | situacion                                                                         | resultado                                              |
+    | pdf_max_mb                | 1     | "reg.ana" registra un "OFI" con un PDF de 2 MB                                     | la API responde 422 "El adjunto supera el tamaño máximo" |
+    | semaforo_porcentaje_aviso | 50    | un documento con plazo de 4 días hábiles lleva 2 días hábiles en la etapa          | el job pone el semáforo en "por vencer"                 |
+    | login_max_intentos        | 3     | "reg.ana" falla el inicio de sesión 3 veces seguidas                                | la cuenta queda bloqueada                              |
+    | login_bloqueo_minutos     | 30    | "reg.ana" queda bloqueada y reintenta 20 minutos después con la contraseña correcta | el inicio de sesión es rechazado                       |
+    | zona_horaria              | UTC   | se registra un documento cuando el reloj marca "2027-01-01 03:00 UTC"              | recibe un número "SGD-2027-…"                          |
+    | job_plazos_minutos        | 5     | se reprograma el job de plazos                                                      | el job se ejecuta cada 5 minutos                       |
+```
+
+---
+
+## 8. Mantenimiento de tipos, subtipos y campos por tipo (#18)
 
 ### CA-TIP-01 · Crear un tipo sin cambiar código
 
@@ -463,11 +752,16 @@ Esquema del escenario: La clave no puede coincidir con un campo base
   Entonces la API responde 422 con el error "La clave coincide con un campo base"
 
   Ejemplos:
-    | clave        |
-    | asunto       |
-    | monto        |
-    | descripcion  |
-    | remitente    |
+    | clave                 |
+    | remitente             |
+    | destinatario          |
+    | asunto                |
+    | monto                 |
+    | moneda_codigo         |
+    | tercero_id            |
+    | subtipo_documento_id  |
+    | descripcion           |
+    | fecha_vencimiento     |
 ```
 
 ### CA-TIP-08 · La clave es inmutable
@@ -482,17 +776,27 @@ Escenario: No se puede cambiar la clave de un campo existente
   Pero sí puede cambiar su etiqueta a "Centro de costo"
 ```
 
-### CA-TIP-09 · Campo desactivado que sigue visible en documentos antiguos
+### CA-TIP-09 · Los campos se desactivan y nunca se eliminan
 
 **Issue:** #18 · **Verifica:** BR-21, BR-50, BR-63
 
 ```gherkin
-Escenario: Un campo con datos se desactiva, no se elimina
+Esquema del escenario: Ningún campo adicional se puede eliminar, tenga o no datos
+  Dado el campo "<campo>" del tipo "<tipo>" <situacion>
+  Cuando "adm.carlos" intenta eliminar el campo
+  Entonces no existe una ruta para hacerlo y la API responde 404 o 405
+  Y el campo sigue existiendo en campo_definicion
+
+  Ejemplos:
+    | tipo | campo        | situacion                                          |
+    | CONT | fecha_fin    | con valores en documentos registrados              |
+    | OFI  | numero_externo | recién creado y sin ningún documento que lo use  |
+
+Escenario: Un campo desactivado sigue visible en los documentos antiguos
   Dado el documento "SGD-2026-000010" de tipo "CONT" con "fecha_fin" = "2027-06-30"
-  Cuando "adm.carlos" intenta eliminar el campo "fecha_fin"
-  Entonces la API responde 409 con el error "El campo tiene datos; solo se puede desactivar"
   Cuando "adm.carlos" desactiva el campo "fecha_fin"
-  Entonces el formulario de registro de "CONT" ya no muestra "fecha_fin"
+  Entonces el campo queda con activo = false
+  Y el formulario de registro de "CONT" ya no muestra "fecha_fin"
   Y el documento "SGD-2026-000010" sigue mostrando "fecha_fin: 2027-06-30"
   Y la bitácora tiene un evento "campo.desactivar"
 ```
@@ -513,7 +817,7 @@ Escenario: La nueva obligatoriedad aplica solo hacia adelante
 
 ### CA-TIP-11 · Tipo o subtipo desactivado
 
-**Issue:** #18 · **Verifica:** BR-23
+**Issue:** #18 · **Verifica:** BR-23, BR-32
 
 ```gherkin
 Escenario: Un subtipo desactivado no se ofrece, pero los documentos lo conservan
@@ -526,11 +830,55 @@ Escenario: Un tipo desactivado no se ofrece en registros nuevos
   Cuando "adm.carlos" desactiva el tipo "OFI"
   Entonces el menú "Administrativos" ya no ofrece "OFI"
   Y los documentos existentes de tipo "OFI" conservan su tipo
+
+Escenario: Un documento REGISTRADO de un tipo desactivado todavía se puede enviar a trámite
+  Dado un "MEMO" en estado REGISTRADO
+  Y "adm.carlos" desactiva el tipo "MEMO"
+  Cuando "reg.ana" envía el documento a trámite
+  Entonces el documento pasa a EN_TRAMITE en la etapa 1 del flujo vigente de "MEMO"
+```
+
+### CA-TIP-12 · Clase de valor de los tipos de valor
+
+**Issue:** #18 · **Verifica:** BR-24, BR-63
+
+```gherkin
+Escenario: Un tipo de valor declara su clase
+  Cuando "adm.carlos" crea el tipo "COB" (Cobro) en la categoría VALOR con la clase de valor COBRO
+  Entonces tipo_documento.clase_valor de "COB" es COBRO
+  Y la bitácora tiene el evento de creación del tipo
+
+Escenario: Un tipo de valor sin clase se rechaza
+  Cuando "adm.carlos" intenta crear el tipo "FAC" (Factura) en la categoría VALOR sin clase de valor
+  Entonces la API responde 422 indicando el campo "clase de valor"
+
+Esquema del escenario: Solo se aceptan las clases definidas
+  Cuando "adm.carlos" crea un tipo de valor con la clase "<clase>"
+  Entonces el resultado es "<resultado>"
+
+  Ejemplos:
+    | clase        | resultado |
+    | ORDEN_COMPRA | aceptado  |
+    | COBRO        | aceptado  |
+    | CONTRATO     | aceptado  |
+    | OTRO         | aceptado  |
+    | DONACION     | rechazado |
+```
+
+### CA-TIP-13 · Marca de confidencial por defecto del tipo
+
+**Issue:** #18 · **Verifica:** BR-08, BR-63
+
+```gherkin
+Escenario: El administrador define que un tipo es confidencial por defecto
+  Cuando "adm.carlos" marca el tipo "OFI" con confidencial_por_defecto = true
+  Entonces el formulario de registro de "OFI" muestra la marca «Confidencial» activada y bloqueada
+  Y la bitácora tiene un evento con confidencial_por_defecto false en "antes" y true en "despues"
 ```
 
 ---
 
-## 8. Registro de documento administrativo (#19)
+## 9. Registro de documento administrativo (#19)
 
 ### CA-RADM-01 · Registro manual
 
@@ -560,10 +908,11 @@ Escenario: Registrar un oficio cargando un PDF
 
 ### CA-RADM-03 · Adjunto inválido
 
-**Issue:** #19 · **Verifica:** BR-06
+**Issue:** #19 · **Verifica:** BR-06, BR-90
 
 ```gherkin
 Esquema del escenario: Solo se aceptan PDF dentro del tamaño máximo
+  Dado el parámetro pdf_max_mb = 20
   Cuando "reg.ana" registra un "OFI" válido con el archivo "<archivo>"
   Entonces la API responde 422 con el error "<error>"
   Y no se crea el documento ni se consume un correlativo
@@ -654,7 +1003,7 @@ Escenario: El correlativo es global y no tiene huecos ni repetidos
 
 ### CA-RADM-09 · Reinicio anual de la numeración
 
-**Issue:** #19 · **Verifica:** BR-01, BR-02
+**Issue:** #19 · **Verifica:** BR-01, BR-02, BR-90
 
 ```gherkin
 Escenario: El correlativo se reinicia el 1 de enero
@@ -664,6 +1013,26 @@ Escenario: El correlativo se reinicia el 1 de enero
   Entonces recibe el número "SGD-2027-000001"
   Y el siguiente documento registrado recibe "SGD-2027-000002"
   Y los documentos de 2026 conservan sus números
+
+Esquema del escenario: El año se determina con la zona horaria de la organización
+  Dado que el último número de 2026 es "SGD-2026-004512" y no hay documentos de 2027
+  Y el parámetro zona_horaria es "America/Panama"
+  Y el reloj del servidor marca "<reloj_utc>" UTC, que en Panamá es "<hora_local>"
+  Cuando "reg.ana" registra un documento administrativo
+  Entonces recibe el número "<numero>"
+
+  Ejemplos:
+    | reloj_utc            | hora_local           | numero           |
+    | 2027-01-01 04:30:00  | 2026-12-31 23:30:00  | SGD-2026-004513  |
+    | 2027-01-01 05:00:05  | 2027-01-01 00:00:05  | SGD-2027-000001  |
+
+Escenario: Los primeros registros del año, en paralelo, crean la secuencia sin errores
+  Dado que no existe la fila de 2027 en secuencia_documento
+  Y el reloj del servidor marca "2027-01-01 08:00"
+  Cuando se registran en paralelo 10 documentos, cada uno en su propia conexión
+  Entonces los 10 se registran sin errores de clave duplicada
+  Y reciben los números "SGD-2027-000001" a "SGD-2027-000010", sin repetidos ni huecos
+  Y existe una sola fila de 2027 en secuencia_documento, con ultimo = 10
 ```
 
 ### CA-RADM-10 · El número lo asigna el sistema
@@ -706,10 +1075,17 @@ Escenario: Se advierte un posible duplicado sin bloquear
   Y puede confirmar el registro, que recibe un número nuevo
   Y la bitácora registra la advertencia de duplicado
 
-Escenario: No hay advertencia fuera de la ventana de 7 días
-  Dado un "MEMO" igual registrado hace 8 días
-  Cuando "reg.ana" registra el mismo "MEMO"
-  Entonces no ve ninguna advertencia de duplicado
+Esquema del escenario: Solo hay advertencia si coinciden todas las condiciones
+  Dado un "MEMO" registrado hace <dias> días de "Dirección General" con asunto "Revisión de contrato"
+  Cuando "reg.ana" registra un "<tipo>" de "<de>" con asunto "<asunto>"
+  Entonces <resultado>
+
+  Ejemplos:
+    | dias | tipo | de                 | asunto                 | resultado                                  |
+    | 8    | MEMO | Dirección General  | Revisión de contrato   | no ve ninguna advertencia (fuera de los 7 días) |
+    | 3    | OFI  | Dirección General  | Revisión de contrato   | no ve ninguna advertencia (otro tipo)      |
+    | 3    | MEMO | Recursos Humanos   | Revisión de contrato   | no ve ninguna advertencia (otro remitente) |
+    | 3    | MEMO | Dirección General  | Renovación de póliza   | no ve ninguna advertencia (otro asunto)    |
 ```
 
 ### CA-RADM-13 · Nueva versión del PDF
@@ -735,6 +1111,19 @@ Escenario: Editar un documento REGISTRADO deja antes y después en la bitácora
   Entonces el documento muestra el nuevo asunto y actualizado_por es "reg.ana"
   Y la bitácora tiene un evento con asunto "Revisión de contrato" en "antes" y "Revisión de contrato de arriendo" en "despues"
 
+Esquema del escenario: Quién puede editar un documento REGISTRADO
+  Dado un "MEMO" en estado REGISTRADO, registrado por "reg.ana" en el área MESA
+  Y "<usuario>" <situacion>
+  Cuando "<usuario>" cambia su descripción
+  Entonces el resultado es "<resultado>"
+
+  Ejemplos:
+    | usuario  | situacion                                                        | resultado         |
+    | reg.ana  | es el registrador                                                | aceptado          |
+    | con.rosa | es del área MESA y tiene "REGISTRO · EDITAR · ADMINISTRATIVO"    | aceptado          |
+    | con.rosa | es del área MESA pero no tiene "REGISTRO · EDITAR"               | rechazado (403)   |
+    | rev.luis | tiene "REGISTRO · EDITAR · todos" pero es del área LEG           | rechazado (403)   |
+
 Escenario: No se edita un documento en trámite
   Dado un "MEMO" en estado EN_TRAMITE
   Cuando "reg.ana" intenta cambiar su asunto
@@ -747,9 +1136,59 @@ Escenario: No se cambia el tipo ni la categoría después de iniciado el trámit
   Y ningún documento puede cambiar su categoría en ningún estado
 ```
 
+### CA-RADM-15 · Marca de confidencial heredada del tipo
+
+**Issue:** #19 · **Verifica:** BR-08, BR-62
+
+```gherkin
+Escenario: El documento hereda la marca de un tipo confidencial por defecto
+  Dado el tipo "OFI" con confidencial_por_defecto = true
+  Cuando "reg.ana" registra un "OFI" válido sin indicar la marca
+  Entonces el documento queda con confidencial = true
+
+Escenario: El registrador no puede quitar la marca que exige el tipo
+  Dado el tipo "OFI" con confidencial_por_defecto = true
+  Cuando "reg.ana" registra un "OFI" válido con confidencial = false
+  Entonces la API responde 422 con el error "El tipo exige que el documento sea confidencial"
+  Y no se crea el documento ni se consume un correlativo
+
+Escenario: El registrador puede marcar como confidencial un documento de un tipo no confidencial
+  Dado el tipo "MEMO" con confidencial_por_defecto = false
+  Cuando "reg.ana" registra un "MEMO" válido con confidencial = true
+  Entonces el documento queda con confidencial = true
+  Y "con.rosa", que no participa en su flujo ni tiene "EXPEDIENTES · VER_CONFIDENCIAL", no lo encuentra (404)
+
+Escenario: Sin marca, un documento de un tipo no confidencial queda público para quien tiene VER
+  Cuando "reg.ana" registra un "MEMO" válido sin indicar la marca
+  Entonces el documento queda con confidencial = false
+```
+
+### CA-RADM-16 · Cambio de la marca de confidencial después del registro
+
+**Issue:** #19 · **Verifica:** BR-08, BR-52, BR-70
+
+```gherkin
+Escenario: Quien puede editar el documento cambia la marca y queda en la bitácora
+  Dado un "MEMO" en estado REGISTRADO, registrado por "reg.ana", con confidencial = false
+  Cuando "reg.ana" lo marca como confidencial
+  Entonces el documento queda con confidencial = true
+  Y la bitácora tiene un evento con confidencial false en "antes" y true en "despues"
+
+Esquema del escenario: Quien no puede editar el documento no cambia la marca
+  Dado un "MEMO" registrado por "reg.ana" en estado <estado>, con confidencial = false
+  Cuando "<usuario>" intenta marcarlo como confidencial
+  Entonces la API responde <codigo>
+  Y el documento sigue con confidencial = false
+
+  Ejemplos:
+    | estado     | usuario    | codigo |
+    | REGISTRADO | rev.luis   | 403    |
+    | EN_TRAMITE | reg.ana    | 409    |
+```
+
 ---
 
-## 9. Registro de documento de valor (#20)
+## 10. Registro de documento de valor (#20)
 
 ### CA-RVAL-01 · Registro de una orden de compra
 
@@ -762,6 +1201,7 @@ Escenario: Registrar una orden de compra
   Entonces el documento recibe el número "SGD-2026-000082"
   Y queda en estado REGISTRADO con categoría VALOR
   Y remitente, destinatario y asunto quedan nulos
+  Y fecha_vencimiento queda nula, porque es opcional
 ```
 
 ### CA-RVAL-02 · Campos obligatorios del documento de valor
@@ -860,16 +1300,21 @@ Escenario: La moneda debe existir en el catálogo
 
 ```gherkin
 Escenario: Crear el tercero desde el registro con permiso
-  Dado que "reg.ana" tiene permiso para crear terceros
+  Dado que "reg.ana" tiene "ADMINISTRACION · CREAR · VALOR"
   Y no existe un tercero con identificación "RUC-400"
   Cuando "reg.ana" crea, desde el formulario de registro, el tercero "Imprenta Sur" con identificación "RUC-400"
   Entonces el tercero queda seleccionado como proveedor/acreedor del documento
 
-Escenario: Sin permiso no se crea el tercero
-  Dado que "reg.ana" no tiene permiso para crear terceros
+Esquema del escenario: Sin el permiso con alcance VALOR no se crea el tercero
+  Dado que "reg.ana" <situacion>
   Cuando abre el registro de una "OC"
   Entonces no ve la opción "Crear tercero"
   Y una llamada directa a la API para crear el tercero responde 403
+
+  Ejemplos:
+    | situacion                                                         |
+    | no tiene ningún permiso "ADMINISTRACION · CREAR"                  |
+    | solo tiene "ADMINISTRACION · CREAR · ADMINISTRATIVO"              |
 ```
 
 ### CA-RVAL-09 · Advertencia de posible duplicado en valor
@@ -879,13 +1324,43 @@ Escenario: Sin permiso no se crea el tercero
 ```gherkin
 Escenario: Misma orden de compra registrada dos veces en la semana
   Dado una "OC" registrada hace 2 días con proveedor/acreedor "Papelera Central S.A." y monto 1500.00 USD
-  Cuando "reg.ana" registra otra "OC" con el mismo proveedor/acreedor y el mismo monto
+  Cuando "reg.ana" registra otra "OC" con el mismo proveedor/acreedor y el mismo monto y moneda
   Entonces ve la advertencia "Posible duplicado" y puede confirmar el registro
+
+Esquema del escenario: Sin coincidencia total no hay advertencia
+  Dado una "OC" registrada hace 2 días con proveedor/acreedor "Papelera Central S.A." y monto 1500.00 USD
+  Cuando "reg.ana" registra un "<tipo>" con proveedor/acreedor "<tercero>" y monto <monto> <moneda>
+  Entonces no ve ninguna advertencia de duplicado
+
+  Ejemplos:
+    | tipo | tercero                    | monto   | moneda |
+    | OC   | Papelera Central S.A.      | 1500.00 | EUR    |
+    | OC   | Papelera Central S.A.      | 1500.01 | USD    |
+    | OC   | Servicios Técnicos Ltda.   | 1500.00 | USD    |
+    | CONT | Papelera Central S.A.      | 1500.00 | USD    |
+```
+
+### CA-RVAL-10 · Fecha de vencimiento opcional
+
+**Issue:** #20 · **Verifica:** BR-13, BR-14
+
+```gherkin
+Escenario: Un contrato se registra con fecha de vencimiento
+  Cuando "reg.ana" registra un "CONT" válido de subtipo "ARRENDAMIENTO" con fecha de vencimiento "2027-12-31"
+  Entonces documento.fecha_vencimiento es "2027-12-31"
+
+Escenario: Un documento de valor sin fecha de vencimiento es válido
+  Cuando "reg.ana" registra un "CONT" válido sin fecha de vencimiento
+  Entonces el documento queda REGISTRADO con fecha_vencimiento nula
+
+Escenario: Un documento administrativo no admite fecha de vencimiento
+  Cuando "reg.ana" envía a la API de registro administrativo un "MEMO" válido con fecha de vencimiento "2027-12-31"
+  Entonces la API responde 422
 ```
 
 ---
 
-## 10. Configuración de flujos (#21)
+## 11. Configuración de flujos (#21)
 
 ### CA-FLU-01 · Configurar un flujo con etapas en orden
 
@@ -934,8 +1409,9 @@ Escenario: Modificar un flujo crea una versión nueva y no afecta a los document
 
 ```gherkin
 Escenario: El administrador define la etapa adicional por monto
-  Cuando "adm.carlos" configura en el flujo de "OC" un umbral de 10000.00 en moneda base con la etapa adicional "Aprobación de Gerencia" (GER, APROBADOR, 2 días hábiles)
-  Entonces existe un umbral_monto con monto_desde 10000.00 asociado a una etapa con es_adicional = true
+  Cuando "adm.carlos" configura en el flujo de "OC" un umbral de 10000.00 en moneda base con la etapa adicional "Aprobación de Gerencia" (GER, APROBADOR, 2 días hábiles) en la posición 3
+  Entonces existe un umbral_monto con monto_desde 10000.00 asociado a una etapa con es_adicional = true y orden 3
+  Y la etapa aplica a los documentos cuyo monto en moneda base sea mayor o igual a 10000.00
   Y la bitácora tiene el evento de configuración
 ```
 
@@ -953,7 +1429,7 @@ Escenario: No se envía a trámite un documento cuyo tipo no tiene flujo
 
 ---
 
-## 11. Motor de tramitación (#22)
+## 12. Motor de tramitación (#22)
 
 ### CA-TRA-01 · Enviar a trámite
 
@@ -1019,71 +1495,103 @@ Esquema del escenario: No se aprueba sin cumplir las validaciones
 ```gherkin
 Escenario: Rechazar cierra el trámite
   Dado un "MEMO" en la etapa 1
-  Cuando "rev.luis" lo rechaza con el motivo "No corresponde al área"
+  Cuando "rev.luis" lo rechaza con el motivo "NO_CORRESPONDE" y el comentario "Corresponde a Recursos Humanos"
   Entonces el documento pasa a RECHAZADO
-  Y existe un movimiento RECHAZAR con el comentario "No corresponde al área"
+  Y existe un movimiento RECHAZAR con motivo_id de "NO_CORRESPONDE" y el comentario "Corresponde a Recursos Humanos"
   Y ninguna acción de tramitación posterior es posible (409)
 ```
 
-### CA-TRA-06 · Rechazar sin motivo
+### CA-TRA-06 · Rechazar sin motivo o sin comentario
 
 **Issue:** #22 · **Verifica:** BR-34
 
 ```gherkin
-Escenario: El rechazo exige motivo
+Esquema del escenario: El rechazo exige un motivo del catálogo y un comentario
   Dado un "MEMO" en la etapa 1
-  Cuando "rev.luis" intenta rechazarlo sin motivo
-  Entonces la API responde 422 con el error "El rechazo exige un motivo"
-  Y el documento sigue EN_TRAMITE
+  Cuando "rev.luis" intenta rechazarlo <situacion>
+  Entonces la API responde 422 con el error "<error>"
+  Y el documento sigue EN_TRAMITE en la etapa 1
+
+  Ejemplos:
+    | situacion                                              | error                                    |
+    | sin motivo y con un comentario                         | El rechazo exige un motivo               |
+    | con el motivo "NO_CORRESPONDE" y sin comentario        | El rechazo exige un comentario           |
+    | con un motivo que no existe en el catálogo             | El rechazo exige un motivo               |
 ```
 
-### CA-TRA-07 · Devolver con observación
+### CA-TRA-07 · Devolver a una etapa anterior
 
 **Issue:** #22 · **Verifica:** BR-35, BR-39, BR-47
 
 ```gherkin
 Escenario: Devolver lleva el documento a una etapa anterior
   Dado un "MEMO" en la etapa 2 "Aprobación"
-  Cuando "apr.marta" lo devuelve a la etapa 1 con la observación "Falta el anexo B"
-  Entonces el documento queda en la etapa 1 con estado DEVUELTO
-  Y existe un movimiento DEVOLVER con etapa_destino_id de la etapa 1 y el comentario "Falta el anexo B"
-  Y "rev.luis" recibe una notificación de tipo DEVUELTO
+  Cuando "apr.marta" lo devuelve a la etapa 1 con el motivo "FALTA_INFO" y el comentario "Falta el anexo B"
+  Entonces el documento queda en la etapa 1 con estado DEVUELTO, a cargo de los responsables de la etapa 1
+  Y existe un movimiento DEVOLVER con etapa_destino_id de la etapa 1, motivo_id de "FALTA_INFO" y el comentario "Falta el anexo B"
+  Y los usuarios con rol REVISOR del área LEG ("rev.luis" y "rev.tomas") reciben una notificación de tipo DEVUELTO
 ```
 
-### CA-TRA-08 · Devolver sin observación
+### CA-TRA-08 · Devolver sin motivo, comentario o destino
 
 **Issue:** #22 · **Verifica:** BR-35
 
 ```gherkin
-Escenario: La devolución exige observación
+Esquema del escenario: La devolución exige motivo, comentario y destino
   Dado un "MEMO" en la etapa 2
-  Cuando "apr.marta" intenta devolverlo a la etapa 1 sin observación
-  Entonces la API responde 422 con el error "La devolución exige una observación"
+  Cuando "apr.marta" intenta devolverlo <situacion>
+  Entonces la API responde 422 con el error "<error>"
   Y el documento sigue EN_TRAMITE en la etapa 2
+
+  Ejemplos:
+    | situacion                                                        | error                                 |
+    | a la etapa 1, sin motivo y con comentario                        | La devolución exige un motivo         |
+    | a la etapa 1, con el motivo "FALTA_INFO" y sin comentario        | La devolución exige un comentario     |
+    | sin destino, con el motivo "FALTA_INFO" y un comentario          | La devolución exige un destino        |
 ```
 
-### CA-TRA-09 · Devolver a una etapa que no es anterior
+### CA-TRA-09 · Destino de la devolución inválido
 
 **Issue:** #22 · **Verifica:** BR-35
 
 ```gherkin
-Escenario: El destino de la devolución debe ser una etapa anterior
+Escenario: El destino de la devolución debe ser una etapa anterior o el registrador
   Dado un documento de un flujo de 3 etapas en la etapa 2
   Cuando su responsable intenta devolverlo a la etapa 2 o a la etapa 3
-  Entonces la API responde 422 con el error "Debe elegir una etapa anterior"
+  Entonces la API responde 422 con el error "Debe elegir una etapa anterior o el registrador"
+
+Escenario: Desde la etapa 1 el único destino posible es el registrador
+  Dado un "MEMO" en la etapa 1 "Revisión"
+  Cuando "rev.luis" intenta devolverlo a la etapa 1 con motivo y comentario
+  Entonces la API responde 422 con el error "Debe elegir una etapa anterior o el registrador"
+  Y el formulario de devolución de la etapa 1 solo ofrece el destino «Registrador»
 ```
 
-### CA-TRA-10 · Reenviar un documento devuelto
+### CA-TRA-10 · Reenviar un documento devuelto a una etapa
 
-**Issue:** #22 · **Verifica:** BR-35, BR-52
+**Issue:** #22 · **Verifica:** BR-35, BR-48, BR-52
 
 ```gherkin
-Escenario: El responsable corrige y reenvía
-  Dado un "MEMO" DEVUELTO en la etapa 1 a cargo de "rev.luis"
+Escenario: El responsable corrige, reenvía y el documento recorre de nuevo las etapas siguientes
+  Dado un "MEMO" que "apr.marta" devolvió desde la etapa 2 a la etapa 1, en estado DEVUELTO a cargo de los responsables de la etapa 1
   Cuando "rev.luis" edita la descripción y lo reenvía
-  Entonces el documento vuelve a EN_TRAMITE en la etapa 1
+  Entonces el documento vuelve a EN_TRAMITE en la etapa 1, con el plazo de la etapa 1 reiniciado
   Y existe un movimiento REENVIAR
   Y la bitácora tiene la edición con la descripción antes y después
+  Cuando "rev.luis" aprueba la etapa 1
+  Entonces el documento entra de nuevo en la etapa 2 "Aprobación"
+  Y solo pasa a FINALIZADO cuando "apr.marta" aprueba otra vez la etapa 2
+
+Esquema del escenario: En DEVUELTO solo edita quien quedó a cargo
+  Dado un "MEMO" registrado por "reg.ana" y devuelto a la etapa 1, a cargo de los responsables de la etapa 1
+  Cuando "<usuario>" intenta cambiar su descripción
+  Entonces el resultado es "<resultado>"
+
+  Ejemplos:
+    | usuario   | resultado                                            |
+    | rev.luis  | aceptado (REVISOR de LEG, responsable de la etapa 1) |
+    | reg.ana   | rechazado (403): el documento no está a su cargo     |
+    | apr.marta | rechazado (403): la etapa 1 no es de su rol          |
 ```
 
 ### CA-TRA-11 · Usuario no autorizado para la etapa
@@ -1101,7 +1609,7 @@ Esquema del escenario: Solo actúa quien tiene el rol, el área y el permiso de 
     | usuario    | motivo                                                       |
     | rev.pedro  | tiene el rol REVISOR pero pertenece al área FIN              |
     | apr.marta  | pertenece a LEG pero no tiene el rol REVISOR                 |
-    | rev.luis   | es REVISOR de LEG, pero en este ejemplo se revocó TRAMITACION · APROBAR · MEMO del rol REVISOR |
+    | rev.luis   | es REVISOR de LEG, pero en este ejemplo se revocó TRAMITACION · APROBAR · todos del rol REVISOR |
 ```
 
 ### CA-TRA-12 · Segregación de funciones en etapas consecutivas
@@ -1123,7 +1631,7 @@ Escenario: Un usuario no aprueba dos etapas consecutivas del mismo documento
 
 ```gherkin
 Escenario: Quien registró un documento de valor no lo aprueba
-  Dado que "apr.jorge" también tiene el rol REGISTRADOR y registró una "OC"
+  Dado que "apr.jorge" también tiene "REGISTRO · CREAR · VALOR" y registró una "OC"
   Y la "OC" está en la etapa 2 "Aprobación"
   Cuando "apr.jorge" intenta aprobarla
   Entonces la API responde 403 con el error "Segregación de funciones: registró el documento"
@@ -1131,21 +1639,20 @@ Escenario: Quien registró un documento de valor no lo aprueba
 
 ### CA-TRA-14 · Umbral de monto que agrega una etapa
 
-**Issue:** #22 · **Verifica:** BR-38
+**Issue:** #22 · **Verifica:** BR-38, BR-81
 
 ```gherkin
 Esquema del escenario: La etapa adicional se agrega según el monto en moneda base
-  Dado una "OC" de <monto> <moneda> en trámite
+  Dado una "OC" de <monto> <moneda> enviada a trámite
   Cuando "apr.jorge" aprueba la etapa 2 "Aprobación"
   Entonces el documento <resultado>
 
   Ejemplos:
-    | monto    | moneda | resultado                                                       |
-    | 15000.00 | USD    | pasa a la etapa adicional "Aprobación de Gerencia" (GER)         |
-    | 9000.00  | USD    | pasa a FINALIZADO                                                |
-    | 10000.00 | EUR    | pasa a la etapa adicional, porque equivale a 11000.00 USD        |
-    | 9000.00  | EUR    | pasa a FINALIZADO, porque equivale a 9900.00 USD                 |
-    | 10000.00 | USD    | pasa a FINALIZADO, porque no supera el umbral (ver punto abierto I-03) |
+    | monto    | moneda | resultado                                                              |
+    | 15000.00 | USD    | pasa a la etapa 3 adicional "Aprobación de Gerencia" (GER)              |
+    | 9999.99  | USD    | pasa a FINALIZADO y la etapa 3 se salta                                 |
+    | 10000.00 | EUR    | pasa a la etapa 3, porque equivale a 11000.00 USD (10000.00 × 1.10)     |
+    | 9000.00  | EUR    | pasa a FINALIZADO, porque equivale a 9900.00 USD (9000.00 × 1.10)       |
 ```
 
 ### CA-TRA-15 · Bandejas separadas por categoría
@@ -1175,13 +1682,18 @@ Escenario: Los movimientos no se editan ni se borran
 
 ### CA-TRA-17 · Archivar y estados terminales
 
-**Issue:** #22 · **Verifica:** BR-40
+**Issue:** #22 · **Verifica:** BR-40, BR-61
 
 ```gherkin
 Escenario: Un documento finalizado se archiva
   Dado un "MEMO" FINALIZADO
-  Cuando "apr.marta" lo archiva
+  Cuando "apr.marta", que tiene "TRAMITACION · ARCHIVAR · todos", lo archiva
   Entonces el documento pasa a ARCHIVADO y existe un movimiento ARCHIVAR
+
+Escenario: Sin el permiso de archivar no se archiva
+  Dado un "MEMO" FINALIZADO
+  Cuando "rev.luis", que no tiene ningún permiso "TRAMITACION · ARCHIVAR", intenta archivarlo
+  Entonces la API responde 403 y el documento sigue FINALIZADO
 
 Esquema del escenario: No hay acciones sobre estados terminales
   Dado un documento en estado <estado>
@@ -1196,9 +1708,205 @@ Esquema del escenario: No hay acciones sobre estados terminales
     | EN_TRAMITE | archivar               |
 ```
 
+### CA-TRA-18 · Devolver al registrador
+
+**Issue:** #22 · **Verifica:** BR-35, BR-47, BR-48, BR-52
+
+```gherkin
+Escenario: El documento devuelto al registrador vuelve a recorrer todas las etapas
+  Dado un "MEMO" registrado por "reg.ana", en la etapa 2 "Aprobación"
+  Cuando "apr.marta" lo devuelve al registrador con el motivo "FALTA_INFO" y el comentario "Adjuntar el anexo B"
+  Entonces el documento queda en estado DEVUELTO con responsable_usuario_id = "reg.ana"
+  Y existe un movimiento DEVOLVER con etapa_destino_id nulo
+  Y "reg.ana" recibe una notificación de tipo DEVUELTO y ve el documento en su bandeja
+  Cuando "reg.ana" edita la descripción y lo reenvía
+  Entonces el documento vuelve a EN_TRAMITE en la etapa 1 "Revisión", con el plazo de la etapa 1 reiniciado
+  Y los usuarios con rol REVISOR del área LEG reciben una notificación ASIGNADO
+  Y para llegar a FINALIZADO se deben aprobar otra vez la etapa 1 y la etapa 2
+
+Escenario: Desde la etapa 1 se devuelve al registrador
+  Dado un "MEMO" registrado por "reg.ana", en la etapa 1 "Revisión"
+  Cuando "rev.luis" lo devuelve al registrador con el motivo "FALTA_INFO" y el comentario "Falta el asunto completo"
+  Entonces el documento queda DEVUELTO a cargo de "reg.ana"
+```
+
+### CA-TRA-19 · Monto exactamente igual al umbral
+
+**Issue:** #22 · **Verifica:** BR-38
+
+```gherkin
+Escenario: Un monto igual al umbral agrega la etapa adicional
+  Dado una "OC" de 10000.00 USD enviada a trámite, con un umbral de 10000.00 en moneda base
+  Cuando se aprueban la etapa 1 y la etapa 2
+  Entonces el documento pasa a la etapa 3 "Aprobación de Gerencia", porque 10000.00 es mayor o igual al umbral
+  Y solo pasa a FINALIZADO cuando "apr.sofia" aprueba la etapa 3
+```
+
+### CA-TRA-20 · El umbral se reevalúa al reenviar
+
+**Issue:** #22 · **Verifica:** BR-35, BR-38, BR-52
+
+```gherkin
+Esquema del escenario: Un cambio de monto durante una devolución cambia las etapas que aplican
+  Dado una "OC" registrada por "reg.ana" con monto <monto_inicial> USD, en la etapa 2 "Aprobación"
+  Cuando "apr.jorge" la devuelve al registrador con el motivo "FALTA_INFO" y un comentario
+  Y "reg.ana" cambia el monto a <monto_nuevo> USD y la reenvía
+  Y se aprueban de nuevo la etapa 1 y la etapa 2
+  Entonces el documento <resultado>
+
+  Ejemplos:
+    | monto_inicial | monto_nuevo | resultado                                              |
+    | 9000.00       | 12000.00    | pasa a la etapa 3 "Aprobación de Gerencia"             |
+    | 15000.00      | 8000.00     | pasa a FINALIZADO y la etapa 3 se salta                |
+```
+
+### CA-TRA-21 · Tipo de cambio para enviar a trámite
+
+**Issue:** #22 · **Verifica:** BR-32, BR-38, BR-81
+
+```gherkin
+Escenario: Sin ningún tipo de cambio para la moneda no se envía a trámite
+  Dado que "GBP" no tiene ningún tipo de cambio
+  Y "reg.ana" registra una "OC" válida de 500.00 GBP, que queda REGISTRADO
+  Cuando "reg.ana" intenta enviarla a trámite
+  Entonces la API responde 422 con el error "No hay tipo de cambio para GBP"
+  Y el documento sigue en REGISTRADO
+  Y no existe ningún movimiento ENVIAR del documento
+  Cuando "adm.carlos" registra para "GBP" un tipo de cambio de fecha anterior a la del registro, con valor 1.25
+  Y "reg.ana" envía de nuevo la "OC" a trámite
+  Entonces el documento pasa a EN_TRAMITE en la etapa 1
+
+Esquema del escenario: Se usa el último tipo de cambio registrado en la fecha de registro o antes
+  Dado los tipos de cambio de "EUR" del "2026-01-01" (1.10) y del "2026-12-10" (1.20)
+  Y una "OC" de 8500.00 EUR registrada el "<fecha_registro>" y enviada a trámite
+  Cuando se aprueban la etapa 1 y la etapa 2
+  Entonces el monto en moneda base es <monto_base> USD
+  Y el documento <resultado>
+
+  Ejemplos:
+    | fecha_registro | monto_base | resultado                    |
+    | 2026-12-09     | 9350.00    | pasa a FINALIZADO            |
+    | 2026-12-10     | 10200.00   | pasa a la etapa 3 adicional  |
+```
+
+### CA-TRA-22 · La segregación de funciones se evalúa por pasada
+
+**Issue:** #22 · **Verifica:** BR-35, BR-37
+
+```gherkin
+Escenario: Una aprobación de una pasada anterior no bloquea la pasada nueva
+  Dado una "OC" de 2000.00 USD registrada por "reg.ana"
+  Y "multi.raul" aprobó la etapa 1 y "apr.jorge" la devolvió desde la etapa 2 a la etapa 1
+  Y "rev.pedro" la reenvía y aprueba la etapa 1
+  Cuando "multi.raul" aprueba la etapa 2
+  Entonces la aprobación se acepta, porque en esta pasada la etapa 1 la aprobó "rev.pedro"
+
+Escenario: Reenviar no cuenta como aprobación
+  Dado una "OC" de 2000.00 USD devuelta a la etapa 1
+  Y "multi.raul" la reenvía
+  Y "rev.pedro" aprueba la etapa 1
+  Cuando "multi.raul" aprueba la etapa 2
+  Entonces la aprobación se acepta
+
+Escenario: Dentro de la misma pasada sí aplica la segregación
+  Dado una "OC" de 2000.00 USD devuelta a la etapa 1
+  Y "multi.raul" la reenvía y aprueba la etapa 1
+  Cuando "multi.raul" intenta aprobar la etapa 2
+  Entonces la API responde 403 con el error "Segregación de funciones: aprobó la etapa anterior"
+```
+
+### CA-TRA-23 · Asignar y reasignar un documento
+
+**Issue:** #22 · **Verifica:** BR-36, BR-39, BR-41, BR-47
+
+```gherkin
+Escenario: La jefatura asigna un documento a un usuario con el rol de la etapa
+  Dado un "MEMO" que entró en la etapa 1 "Revisión" (LEG, REVISOR) el "2026-12-14 09:00" y vence al final del "2026-12-16"
+  Cuando "apr.marta", jefa de LEG, lo asigna a "rev.tomas"
+  Entonces documento.responsable_usuario_id es "rev.tomas"
+  Y existe un movimiento REASIGNAR con usuario_destino_id "rev.tomas"
+  Y el vencimiento de la etapa sigue siendo el final del "2026-12-16"
+  Y "rev.tomas" recibe una notificación ASIGNADO
+  Y el documento sale de la bandeja de "rev.luis"
+  Cuando "rev.luis" intenta aprobarlo
+  Entonces la API responde 403
+  Pero "rev.tomas" sí puede aprobarlo
+
+Escenario: La jefatura reasigna a otro usuario
+  Dado un "MEMO" en la etapa 1 asignado a "rev.tomas"
+  Cuando "apr.marta" lo reasigna a "rev.luis"
+  Entonces documento.responsable_usuario_id es "rev.luis"
+  Y existe un segundo movimiento REASIGNAR, y el vencimiento de la etapa no cambia
+
+Esquema del escenario: Reasignaciones no permitidas
+  Dado un "MEMO" en la etapa 1 "Revisión" (LEG, REVISOR)
+  Cuando "<actor>" intenta asignarlo a "<destino>"
+  Entonces la API responde <codigo>
+  Y documento.responsable_usuario_id no cambia
+
+  Ejemplos:
+    | actor      | destino    | codigo | motivo                                           |
+    | rev.luis   | rev.tomas  | 403    | no es jefatura de LEG ni tiene REASIGNAR         |
+    | multi.raul | rev.tomas  | 403    | tiene REASIGNAR, pero no es jefatura de LEG      |
+    | apr.jorge  | rev.tomas  | 403    | es jefatura de FIN, no de LEG                    |
+    | apr.marta  | con.rosa   | 422    | "con.rosa" no tiene el rol REVISOR de la etapa   |
+```
+
+### CA-TRA-24 · Reasignación cuando nadie queda habilitado
+
+**Issue:** #22 · **Verifica:** BR-37, BR-41
+
+```gherkin
+Escenario: La jefatura reasigna si la segregación bloquea a todos los usuarios del área
+  Dado una "OC" de 2000.00 USD registrada por "apr.jorge", que también tiene "REGISTRO · CREAR · VALOR"
+  Y "multi.raul" aprobó la etapa 1, de modo que la etapa 2 (FIN, APROBADOR) no tiene ningún usuario habilitado
+  Cuando "apr.jorge" o "multi.raul" intentan aprobar la etapa 2
+  Entonces la API responde 403 en ambos casos
+  Cuando "apr.jorge", jefe de FIN, la reasigna a "apr.sofia", que tiene el rol APROBADOR
+  Entonces existe un movimiento REASIGNAR con usuario_destino_id "apr.sofia"
+  Y "apr.sofia" puede aprobar la etapa 2 (supuesto del punto abierto I-08)
+```
+
+### CA-TRA-25 · Usuario asignado que se desactiva
+
+**Issue:** #22 · **Verifica:** BR-41, BR-50
+
+```gherkin
+Escenario: Los documentos asignados vuelven a la bandeja del área
+  Dado un "MEMO" en la etapa 1 asignado a "rev.tomas"
+  Cuando "adm.carlos" desactiva a "rev.tomas"
+  Entonces documento.responsable_usuario_id queda nulo
+  Y el documento aparece en la bandeja de los usuarios con rol REVISOR del área LEG
+  Y "rev.luis" puede aprobarlo
+  Y "rev.tomas" sigue existiendo con activo = false
+```
+
+### CA-TRA-26 · Durante el trámite solo se agregan adjuntos
+
+**Issue:** #22 · **Verifica:** BR-06, BR-52
+
+```gherkin
+Escenario: El responsable de la etapa actual agrega una versión del PDF
+  Dado un "MEMO" EN_TRAMITE en la etapa 1 con el adjunto versión 1
+  Cuando "rev.luis" adjunta un nuevo PDF
+  Entonces el documento tiene los adjuntos versión 1 y versión 2
+  Y la bitácora registra el nuevo adjunto
+
+Esquema del escenario: Fuera de esa excepción no se modifica un documento en trámite
+  Dado un "MEMO" EN_TRAMITE en la etapa 1, registrado por "reg.ana"
+  Cuando "<usuario>" intenta <accion>
+  Entonces la API responde <codigo>
+
+  Ejemplos:
+    | usuario  | accion                      | codigo |
+    | rev.luis | cambiar el asunto           | 409    |
+    | reg.ana  | adjuntar un nuevo PDF       | 403    |
+    | rev.pedro | adjuntar un nuevo PDF      | 403    |
+```
+
 ---
 
-## 12. Seguimiento y semáforo (#23)
+## 13. Seguimiento y semáforo (#23)
 
 ### CA-SEG-01 · Ver el estado sin preguntar
 
@@ -1206,24 +1914,33 @@ Esquema del escenario: No hay acciones sobre estados terminales
 
 ```gherkin
 Escenario: Seguimiento de un documento en trámite
-  Dado un "MEMO" que entró en la etapa 2 "Aprobación" el "2026-12-01 09:00"
+  Dado un "MEMO" que entró en la etapa 2 "Aprobación" (plazo 4 días hábiles) el martes "2026-12-01 09:00"
   Y el reloj del servidor marca "2026-12-03 09:00"
-  Cuando "con.rosa", con permiso de seguimiento sobre "MEMO", consulta el documento
-  Entonces ve el estado EN_TRAMITE, la etapa "Aprobación", el área LEG y el responsable "APROBADOR de LEG"
-  Y ve que lleva 2 días hábiles en la etapa
+  Cuando "con.rosa", que tiene "SEGUIMIENTO · VER · todos", consulta el documento
+  Entonces ve el estado EN_TRAMITE, la etapa "Aprobación", el área LEG y como responsables a los usuarios con rol APROBADOR de LEG
+  Y ve que la etapa vence al final del lunes "2026-12-07"
+  Y ve el semáforo "en tiempo"
 ```
 
 ### CA-SEG-02 · Plazo en días hábiles
 
-**Issue:** #23 · **Verifica:** BR-45
+**Issue:** #23 · **Verifica:** BR-45, BR-90
 
 ```gherkin
 Escenario: El vencimiento excluye fines de semana y feriados
   Dado que un "MEMO" entra en la etapa 2 (plazo 4 días hábiles) el viernes "2026-12-04 10:00"
   Y "2026-12-08" es feriado
   Cuando se calcula el vencimiento de la etapa
-  Entonces etapa_vence_en es el viernes "2026-12-11 10:00"
+  Entonces la etapa vence al final del viernes "2026-12-11"
   Y el sábado "2026-12-05", el domingo "2026-12-06" y el martes "2026-12-08" no se cuentan
+  Y a las "2026-12-11 23:59" el semáforo todavía no es "vencido"
+  Y a las "2026-12-12 00:01" el semáforo es "vencido"
+
+Escenario: Los días se cuentan en la zona horaria de la organización y no en UTC
+  Dado el parámetro zona_horaria = "America/Panama"
+  Cuando un "MEMO" entra en la etapa 2 (plazo 4 días hábiles) el jueves "2026-12-03 22:30" de Panamá, que en UTC ya es el viernes "2026-12-04 03:30"
+  Entonces el día de inicio es el jueves "2026-12-03"
+  Y la etapa vence al final del jueves "2026-12-10" de Panamá, es decir, en el instante "2026-12-11 05:00" UTC
 ```
 
 ### CA-SEG-03 · Transición de en tiempo a por vencer
@@ -1231,15 +1948,15 @@ Escenario: El vencimiento excluye fines de semana y feriados
 **Issue:** #23 · **Verifica:** BR-46, BR-47
 
 ```gherkin
-Escenario: El semáforo pasa a por vencer al 75 % del plazo y avisa al responsable
+Escenario: El semáforo pasa a por vencer al alcanzar el umbral de aviso y avisa al responsable
   Dado un "MEMO" que entró en la etapa 2 (plazo 4 días hábiles) el lunes "2026-12-14 09:00"
-  Y el umbral de aviso es 75 %
-  Y el reloj marca "2026-12-16 18:00"
-  Cuando se ejecuta el job del semáforo
+  Y el parámetro semaforo_porcentaje_aviso es 75, de modo que el umbral de aviso es floor(4 × 75 %) = 3 días hábiles
+  Y la etapa vence al final del viernes "2026-12-18"
+  Cuando el reloj marca "2026-12-16 18:00" y se ejecuta el job de plazos
   Entonces el semáforo es "en tiempo"
-  Cuando el reloj marca "2026-12-17 09:00" y se ejecuta el job del semáforo
+  Cuando el reloj marca "2026-12-18 09:00" y se ejecuta el job de plazos
   Entonces el semáforo es "por vencer"
-  Y "apr.marta" recibe una notificación POR_VENCER antes de "2026-12-18 09:00", fecha de vencimiento
+  Y "apr.marta", con rol APROBADOR de LEG, recibe una notificación POR_VENCER
   Y una segunda ejecución del job no duplica la notificación
 ```
 
@@ -1250,22 +1967,36 @@ Escenario: El semáforo pasa a por vencer al 75 % del plazo y avisa al responsab
 ```gherkin
 Escenario: El semáforo pasa a vencido y avisa a la jefatura del área
   Dado el "MEMO" del escenario CA-SEG-03 con semáforo "por vencer"
-  Cuando el reloj marca "2026-12-18 09:01" y se ejecuta el job del semáforo
+  Cuando el reloj marca "2026-12-19 00:01" y se ejecuta el job de plazos
   Entonces el semáforo es "vencido"
   Y la jefatura del área LEG ("apr.marta") recibe una notificación VENCIDO
-  Cuando "apr.marta" aprueba después del vencimiento
+  Cuando "apr.marta" aprueba el lunes "2026-12-21 09:00"
   Entonces el movimiento APROBAR tiene vencido = true
 ```
 
-### CA-SEG-05 · Umbral de aviso configurable
+### CA-SEG-05 · Umbral de aviso con floor y porcentaje configurable
 
-**Issue:** #23 · **Verifica:** BR-46
+**Issue:** #23 · **Verifica:** BR-46, BR-90
 
 ```gherkin
-Escenario: Con un umbral del 50 % el aviso llega antes
-  Dado el umbral de aviso configurado en 50 %
+Esquema del escenario: El umbral de aviso es floor(N × porcentaje)
+  Dado el parámetro semaforo_porcentaje_aviso = <porcentaje>
+  Y una etapa con plazo de <plazo> días hábiles
+  Cuando se calcula el umbral de aviso
+  Entonces el umbral es <umbral> días hábiles transcurridos
+
+  Ejemplos:
+    | plazo | porcentaje | umbral |
+    | 4     | 75         | 3      |
+    | 3     | 75         | 2      |
+    | 2     | 75         | 1      |
+    | 1     | 75         | 0      |
+    | 4     | 50         | 2      |
+
+Escenario: Con un porcentaje del 50 % el aviso llega antes
+  Dado el parámetro semaforo_porcentaje_aviso = 50
   Y un documento con 4 días hábiles de plazo que lleva 2 días hábiles en la etapa
-  Cuando se ejecuta el job del semáforo
+  Cuando se ejecuta el job de plazos
   Entonces el semáforo es "por vencer"
 ```
 
@@ -1276,26 +2007,63 @@ Escenario: Con un umbral del 50 % el aviso llega antes
 ```gherkin
 Escenario: El responsable es avisado cuando le llega un documento
   Cuando un "MEMO" entra en la etapa 1 "Revisión"
-  Entonces los usuarios con rol REVISOR del área LEG reciben una notificación ASIGNADO
+  Entonces los usuarios con rol REVISOR del área LEG ("rev.luis" y "rev.tomas") reciben una notificación ASIGNADO
   Y el semáforo del documento es "en tiempo"
+
+Escenario: Si la etapa tiene un usuario asignado, solo él recibe los avisos
+  Dado un "MEMO" en la etapa 1 asignado a "rev.tomas"
+  Cuando el documento pasa a "por vencer"
+  Entonces "rev.tomas" recibe la notificación POR_VENCER
+  Y "rev.luis" no la recibe
 ```
 
 ### CA-SEG-07 · La devolución reinicia el plazo
 
-**Issue:** #23 · **Verifica:** BR-48
+**Issue:** #23 · **Verifica:** BR-35, BR-48
 
 ```gherkin
 Escenario: El plazo de la etapa de destino vuelve a empezar
   Dado un "MEMO" que estuvo en la etapa 1 con semáforo "vencido" y luego avanzó a la etapa 2
-  Cuando "apr.marta" lo devuelve a la etapa 1 el "2026-12-14 09:00"
+  Cuando "apr.marta" lo devuelve a la etapa 1 el lunes "2026-12-14 09:00"
   Entonces etapa_ingreso_en es "2026-12-14 09:00"
-  Y etapa_vence_en es "2026-12-16 09:00" (2 días hábiles)
+  Y la etapa vence al final del miércoles "2026-12-16" (2 días hábiles)
   Y el semáforo es "en tiempo"
+```
+
+### CA-SEG-08 · Aviso de vencido sin jefatura en el área
+
+**Issue:** #23 · **Verifica:** BR-47
+
+```gherkin
+Escenario: Si el área no tiene jefe, se avisa a la jefatura del área padre
+  Dado que en este escenario el área LEG no tiene jefe y su área padre es GER, cuya jefa es "apr.sofia"
+  Y un "MEMO" en la etapa 2 con semáforo "por vencer"
+  Cuando la etapa se vence y se ejecuta el job de plazos
+  Entonces "apr.sofia" recibe una notificación VENCIDO
+  Y los usuarios con rol APROBADOR de LEG también la reciben como responsables
+```
+
+### CA-SEG-09 · Avisos al registrador
+
+**Issue:** #23 · **Verifica:** BR-47
+
+```gherkin
+Esquema del escenario: El registrador es avisado del cierre de su documento
+  Dado un "MEMO" registrado por "reg.ana", en la etapa <etapa>
+  Cuando "<usuario>" <accion>
+  Entonces "reg.ana" recibe una notificación de tipo <tipo>
+
+  Ejemplos:
+    | etapa | usuario    | accion                                                                      | tipo       |
+    | 2     | apr.marta  | lo aprueba con el comentario "Conforme"                                      | FINALIZADO |
+    | 1     | rev.luis   | lo rechaza con el motivo "NO_CORRESPONDE" y un comentario                    | RECHAZADO  |
+    | 1     | adm.carlos | lo anula con el motivo "ERROR_REGISTRO" y un comentario                      | ANULADO    |
+    | 2     | apr.marta  | lo devuelve al registrador con el motivo "FALTA_INFO" y un comentario        | DEVUELTO   |
 ```
 
 ---
 
-## 13. Consulta de expedientes (#24)
+## 14. Consulta de expedientes (#24)
 
 ### CA-EXP-01 · Expediente completo en una sola búsqueda
 
@@ -1303,9 +2071,9 @@ Escenario: El plazo de la etapa de destino vuelve a empezar
 
 ```gherkin
 Escenario: Buscar por número muestra el expediente y la línea de tiempo
-  Dado el expediente "EXP-2026-007" con el documento principal "SGD-2026-000120" y la respuesta "SGD-2026-000131"
+  Dado el expediente "EXP-2026-000007" con el documento principal "SGD-2026-000120" y la respuesta "SGD-2026-000131"
   Cuando "con.rosa" busca "SGD-2026-000120"
-  Entonces ve el documento, su expediente "EXP-2026-007" y el documento asociado "SGD-2026-000131" con su relación
+  Entonces ve el documento, su expediente "EXP-2026-000007" y el documento asociado "SGD-2026-000131" con su relación
   Y ve la línea de tiempo con todos los movimientos en orden cronológico, con usuario, acción, etapa y comentario
 ```
 
@@ -1317,7 +2085,7 @@ Escenario: Buscar por número muestra el expediente y la línea de tiempo
 Esquema del escenario: Buscar por cada criterio
   Dado documentos sembrados con datos conocidos
   Cuando "con.rosa" busca en el menú "<menu>" por <criterio> = "<valor>"
-  Entonces los resultados son exactamente los documentos sembrados que cumplen el criterio y que su rol puede ver
+  Entonces los resultados son exactamente los documentos sembrados que cumplen el criterio y que sus permisos le permiten ver
 
   Ejemplos:
     | menu            | criterio              | valor                        |
@@ -1335,19 +2103,22 @@ Esquema del escenario: Buscar por cada criterio
 **Issue:** #24 · **Verifica:** BR-62
 
 ```gherkin
-Esquema del escenario: Solo los participantes, auditores y administradores ven un documento confidencial
-  Dado un "MEMO" confidencial en trámite, registrado por "reg.ana" y revisado por "rev.luis"
-  Y todos los usuarios del ejemplo tienen permiso de consulta sobre "MEMO"
+Esquema del escenario: Solo los participantes y quienes tienen VER_CONFIDENCIAL ven un documento confidencial
+  Dado un "MEMO" confidencial registrado por "reg.ana", aprobado en la etapa 1 por "rev.luis" y que está en la etapa 2 "Aprobación" (LEG, APROBADOR)
+  Y todos los usuarios del ejemplo tienen "EXPEDIENTES · VER · todos"
   Cuando "<usuario>" lo busca por su número
   Entonces el resultado es "<resultado>"
 
   Ejemplos:
-    | usuario    | resultado                     |
-    | reg.ana    | lo ve (participa en el flujo) |
-    | rev.luis   | lo ve (participa en el flujo) |
-    | aud.ines   | lo ve (auditor)               |
-    | adm.carlos | lo ve (administrador)         |
-    | con.rosa   | no lo ve (404)                |
+    | usuario    | resultado                                                             |
+    | reg.ana    | lo ve (registrador)                                                   |
+    | rev.luis   | lo ve (responsable de una etapa recorrida)                            |
+    | apr.marta  | lo ve (responsable de la etapa actual)                                |
+    | aud.ines   | lo ve (tiene EXPEDIENTES · VER_CONFIDENCIAL)                          |
+    | adm.carlos | lo ve (tiene EXPEDIENTES · VER_CONFIDENCIAL)                          |
+    | con.rosa   | no lo ve: responde 404, como si no existiera                          |
+    | ger.elena  | no lo ve: responde 404, como si no existiera                          |
+    | rev.pedro  | no lo ve: responde 404 (REVISOR, pero de FIN, que no está en el flujo) |
 
 Escenario: Un documento confidencial no aparece en los listados de quien no participa
   Cuando "con.rosa" busca por asunto un texto que coincide con el "MEMO" confidencial
@@ -1360,14 +2131,119 @@ Escenario: Un documento confidencial no aparece en los listados de quien no part
 
 ```gherkin
 Escenario: Un documento anulado sigue apareciendo con su marca
-  Dado el documento "SGD-2026-000140" ANULADO con motivo "Registrado por error"
+  Dado el documento "SGD-2026-000140" ANULADO con el motivo "ERROR_REGISTRO" y el comentario "Se registró dos veces"
   Cuando "con.rosa" lo busca por número
-  Entonces lo encuentra con el estado ANULADO y el motivo "Registrado por error"
+  Entonces lo encuentra con el estado ANULADO, el motivo "Registrado por error" y el comentario "Se registró dos veces"
 ```
 
 ---
 
-## 14. Bitácora con verificación de integridad (#25)
+## 15. Crear expedientes y asociar/desvincular documentos (#30)
+
+### CA-GEX-01 · Crear un expediente
+
+**Issue:** #30 · **Verifica:** BR-60, BR-70
+
+```gherkin
+Escenario: El sistema asigna el código del expediente con su propia secuencia
+  Dado que el último expediente es "EXP-2026-000006" y el último documento es "SGD-2026-000140"
+  Cuando "reg.ana", que tiene "EXPEDIENTES · CREAR · todos", crea un expediente con el título "Contratación de limpieza 2027"
+  Entonces el expediente recibe el código "EXP-2026-000007" y queda activo
+  Y el siguiente documento que se registre recibe "SGD-2026-000141", porque la secuencia de documentos no cambió
+  Y la bitácora tiene un evento de creación del expediente con sus datos en "despues"
+
+Escenario: El usuario no elige el código
+  Cuando "reg.ana" envía a la API un expediente nuevo con el código "EXP-2026-999999"
+  Entonces el expediente recibe el siguiente código de la secuencia y no "EXP-2026-999999"
+```
+
+### CA-GEX-02 · Asociar documentos a un expediente
+
+**Issue:** #30 · **Verifica:** BR-62, BR-70
+
+```gherkin
+Escenario: Se asocian documentos con su relación
+  Dado el expediente "EXP-2026-000007" sin documentos
+  Cuando "reg.ana" asocia "SGD-2026-000120" con la relación PRINCIPAL y "SGD-2026-000131" con la relación RESPUESTA
+  Entonces existen dos filas activas en documento_expediente con esas relaciones
+  Y al consultar "SGD-2026-000120" se ven el expediente y "SGD-2026-000131" como RESPUESTA
+  Y la bitácora tiene un evento por cada asociación
+
+Esquema del escenario: Asociaciones inválidas
+  Dado el expediente "EXP-2026-000007" con "SGD-2026-000120" asociado como PRINCIPAL
+  Cuando "reg.ana" intenta <accion>
+  Entonces la API responde <codigo>
+
+  Ejemplos:
+    | accion                                                                     | codigo |
+    | asociar "SGD-2026-000131" con la relación "COPIA"                          | 422    |
+    | asociar otra vez "SGD-2026-000120", que ya está asociado y activo          | 409    |
+    | asociar el documento "SGD-2026-999999", que no existe                      | 404    |
+
+Escenario: Un documento puede estar en más de un expediente
+  Dado "SGD-2026-000120" asociado al expediente "EXP-2026-000007"
+  Cuando "reg.ana" lo asocia al expediente "EXP-2026-000008" con la relación REFERENCIA
+  Entonces la consulta de "SGD-2026-000120" muestra ambos expedientes
+```
+
+### CA-GEX-03 · Desvincular sin borrar
+
+**Issue:** #30 · **Verifica:** BR-50, BR-70
+
+```gherkin
+Escenario: Desvincular marca la relación como inactiva
+  Dado el expediente "EXP-2026-000007" con "SGD-2026-000131" asociado como RESPUESTA
+  Cuando "reg.ana" desvincula "SGD-2026-000131" del expediente
+  Entonces la fila de documento_expediente sigue existiendo con activo = false
+  Y la consulta del expediente ya no muestra "SGD-2026-000131"
+  Y el documento "SGD-2026-000131" no cambia de estado
+  Y la bitácora tiene un evento con activo true en "antes" y false en "despues"
+
+Escenario: No existe borrado físico de expedientes ni de relaciones
+  Cuando "adm.carlos" envía "DELETE" sobre un expediente o sobre una relación documento-expediente
+  Entonces la API responde 404 o 405
+  Y las filas siguen en la base de datos
+```
+
+### CA-GEX-04 · Visibilidad dentro del expediente
+
+**Issue:** #30 · **Verifica:** BR-62
+
+```gherkin
+Escenario: No se puede asociar un documento que el usuario no puede ver
+  Dado que en este escenario "reg.ana" solo tiene "EXPEDIENTES · VER · ADMINISTRATIVO" y "EXPEDIENTES · EDITAR · todos"
+  Cuando intenta asociar una "OC" al expediente "EXP-2026-000007"
+  Entonces la API responde 404, como si la "OC" no existiera
+  Y no se crea ninguna fila en documento_expediente
+
+Escenario: Un documento confidencial asociado no se muestra a quien no puede verlo
+  Dado el expediente "EXP-2026-000007" con "SGD-2026-000120" (no confidencial) y un "MEMO" confidencial en el que "con.rosa" no participa
+  Cuando "con.rosa" consulta el expediente
+  Entonces ve "SGD-2026-000120"
+  Y el "MEMO" confidencial no aparece ni se cuenta entre los documentos del expediente
+```
+
+### CA-GEX-05 · Permisos para gestionar expedientes
+
+**Issue:** #30 · **Verifica:** BR-60, BR-61
+
+```gherkin
+Esquema del escenario: Sin el permiso correspondiente no se gestiona el expediente
+  Dado el usuario "con.rosa", que solo tiene "EXPEDIENTES · VER · todos" y "SEGUIMIENTO · VER · todos"
+  Cuando intenta <accion>
+  Entonces la API responde 403
+  Y no ve el botón correspondiente en la pantalla de expedientes
+
+  Ejemplos:
+    | accion                                                     |
+    | crear un expediente                                        |
+    | asociar "SGD-2026-000120" al expediente "EXP-2026-000007"  |
+    | desvincular un documento del expediente "EXP-2026-000007"  |
+```
+
+---
+
+## 16. Bitácora con verificación de integridad (#25)
 
 ### CA-BIT-01 · Evento en la misma transacción
 
@@ -1419,14 +2295,15 @@ Escenario: La cadena se mantiene con escrituras concurrentes
 
 ### CA-BIT-04 · Verificación de una bitácora íntegra
 
-**Issue:** #25 · **Verifica:** BR-73
+**Issue:** #25 · **Verifica:** BR-70, BR-73
 
 ```gherkin
 Escenario: El auditor verifica la bitácora sin alteraciones
   Dado una bitácora de 500 eventos sin alterar y PDF sin alterar
-  Cuando "aud.ines" ejecuta la verificación de integridad
+  Cuando "aud.ines", que tiene "AUDITORIA · VERIFICAR · todos", ejecuta la verificación de integridad
   Entonces el resultado es "Íntegra"
   Y informa la cantidad de eventos y de PDF verificados
+  Y la bitácora tiene un nuevo evento de verificación con el usuario "aud.ines" y el resultado "Íntegra"
 ```
 
 ### CA-BIT-05 · Bitácora alterada directamente en la base de datos
@@ -1464,17 +2341,63 @@ Escenario: Un PDF modificado en el volumen se detecta
 
 ### CA-BIT-07 · La verificación exige permiso
 
-**Issue:** #25 · **Verifica:** BR-60, BR-61
+**Issue:** #25 · **Verifica:** BR-60, BR-61, BR-73
 
 ```gherkin
-Escenario: Un usuario sin permiso de auditoría no verifica
-  Cuando "reg.ana" intenta ejecutar la verificación de integridad
+Esquema del escenario: Solo quien tiene AUDITORIA · VERIFICAR ejecuta la verificación
+  Dado el usuario "<usuario>", que <situacion>
+  Cuando intenta ejecutar la verificación de integridad
   Entonces la API responde 403
+  Y no se recalcula la cadena
+
+  Ejemplos:
+    | usuario   | situacion                                                        |
+    | reg.ana   | no tiene ningún permiso del módulo AUDITORIA                     |
+    | ger.elena | tiene "AUDITORIA · VER" y "AUDITORIA · EXPORTAR", pero no "AUDITORIA · VERIFICAR" |
+```
+
+### CA-BIT-08 · Sello diario de la bitácora
+
+**Issue:** #25 · **Verifica:** BR-75
+
+```gherkin
+Escenario: Cada día se genera y se envía un sello con el último evento
+  Dado una bitácora cuyo último evento tiene id 500 y hash "H500"
+  Cuando el sistema genera el sello del día "2026-12-14"
+  Entonces existe una fila en sello_bitacora con ultimo_bitacora_id 500, ultimo_hash "H500" y generado_en del "2026-12-14"
+  Y el sello se envía a los usuarios auditores, entre ellos "aud.ines", y los destinatarios quedan en enviado_a
+  Y "aud.ines" puede conservar el sello fuera del sistema (id 500 y hash "H500")
+```
+
+### CA-BIT-09 · El sello detecta un truncado de la bitácora
+
+**Issue:** #25 · **Verifica:** BR-72, BR-73, BR-75
+
+```gherkin
+Escenario: Eliminar los últimos eventos se detecta con el sello
+  Dado el sello del "2026-12-14" con id 500 y hash "H500", que "aud.ines" conservó fuera del sistema
+  Y un superusuario de PostgreSQL desactiva el trigger de protección y elimina los eventos 451 a 500
+  Cuando "aud.ines" ejecuta la verificación de integridad con ese sello
+  Entonces la cadena de los eventos 1 a 450 es consistente
+  Pero el resultado es "Alterada", porque el evento 500 del sello ya no existe en la cadena
+```
+
+### CA-BIT-10 · El sello detecta un recálculo completo de la cadena
+
+**Issue:** #25 · **Verifica:** BR-72, BR-73, BR-75
+
+```gherkin
+Escenario: Alterar un evento y recalcular todos los hashes siguientes se detecta con el sello
+  Dado el sello del "2026-12-14" con id 500 y hash "H500", que "aud.ines" conservó fuera del sistema
+  Y un superusuario de PostgreSQL cambia el evento 237 y recalcula los hashes de los eventos 237 a 500
+  Cuando "aud.ines" ejecuta la verificación de integridad con ese sello
+  Entonces el resultado es "Alterada", porque el hash actual del evento 500 no coincide con "H500"
+  Y la verificación sin sello no basta para detectarlo: la cadena es internamente consistente
 ```
 
 ---
 
-## 15. Consulta y exportación CSV de la bitácora (#26)
+## 17. Consulta y exportación CSV de la bitácora (#26)
 
 ### CA-AUD-01 · Consulta con filtros
 
@@ -1521,9 +2444,26 @@ Escenario: Sin el permiso AUDITORIA · EXPORTAR no se exporta
   Y una llamada directa a la API responde 403
 ```
 
+### CA-AUD-04 · Toda exportación del sistema queda registrada
+
+**Issue:** #26 · **Verifica:** BR-70, BR-74
+
+```gherkin
+Esquema del escenario: Cualquier exportación deja un evento en la bitácora
+  Cuando "<usuario>" exporta <exportacion> con los filtros "<filtros>"
+  Entonces recibe el archivo exportado
+  Y la bitácora tiene un nuevo evento de exportación con el usuario "<usuario>", lo exportado y los filtros "<filtros>"
+
+  Ejemplos:
+    | usuario    | exportacion                                  | filtros                         |
+    | aud.ines   | la bitácora a CSV                            | documento = SGD-2026-000082     |
+    | ger.elena  | un indicador del tablero SIG                 | período = 2026-11, categoría = VALOR |
+    | adm.carlos | el listado de documentos de una búsqueda     | tipo = MEMO, estado = DEVUELTO  |
+```
+
 ---
 
-## 16. Anulación (#27)
+## 18. Anulación (#27)
 
 ### CA-ANU-01 · Anular con motivo
 
@@ -1532,23 +2472,29 @@ Escenario: Sin el permiso AUDITORIA · EXPORTAR no se exporta
 ```gherkin
 Escenario: Un documento anulado conserva su número y su historia
   Dado el "MEMO" "SGD-2026-000140" en estado REGISTRADO
-  Y "reg.ana" tiene el permiso "REGISTRO · ANULAR · ADMINISTRATIVO"
-  Cuando "reg.ana" lo anula con el motivo "Registrado por error"
-  Entonces el documento pasa a ANULADO con motivo_anulacion "Registrado por error"
+  Y "reg.ana" tiene el permiso "TRAMITACION · ANULAR · ADMINISTRATIVO"
+  Cuando "reg.ana" lo anula con el motivo "ERROR_REGISTRO" y el comentario "Se registró dos veces"
+  Entonces el documento pasa a ANULADO y motivo_anulacion registra "Se registró dos veces"
   Y conserva el número "SGD-2026-000140"
-  Y existe un movimiento ANULAR con el comentario "Registrado por error"
+  Y existe un movimiento ANULAR con motivo_id de "ERROR_REGISTRO" y el comentario "Se registró dos veces"
   Y la bitácora tiene un evento "documento.anular" con el estado antes y después
 ```
 
-### CA-ANU-02 · Anulación sin motivo
+### CA-ANU-02 · Anulación sin motivo o sin comentario
 
 **Issue:** #27 · **Verifica:** BR-51
 
 ```gherkin
-Escenario: La anulación exige un motivo
-  Cuando "reg.ana" intenta anular un "MEMO" sin motivo
-  Entonces la API responde 422 con el error "La anulación exige un motivo"
+Esquema del escenario: La anulación exige un motivo del catálogo y un comentario
+  Dado un "MEMO" en estado REGISTRADO
+  Cuando "reg.ana" intenta anularlo <situacion>
+  Entonces la API responde 422 con el error "<error>"
   Y el documento no cambia de estado
+
+  Ejemplos:
+    | situacion                                              | error                                  |
+    | sin motivo y con un comentario                         | La anulación exige un motivo           |
+    | con el motivo "ERROR_REGISTRO" y sin comentario        | La anulación exige un comentario       |
 ```
 
 ### CA-ANU-03 · Anulación sin permiso
@@ -1556,28 +2502,31 @@ Escenario: La anulación exige un motivo
 **Issue:** #27 · **Verifica:** BR-51, BR-61
 
 ```gherkin
-Escenario: Sin permiso específico no se anula
-  Dado que "rev.luis" no tiene ningún permiso de anulación
-  Cuando intenta anular un "MEMO" con motivo
+Escenario: Sin el permiso TRAMITACION · ANULAR no se anula
+  Dado que "rev.luis" no tiene ningún permiso "TRAMITACION · ANULAR"
+  Cuando intenta anular un "MEMO" con motivo y comentario
   Entonces la API responde 403
+  Y no ve la acción «Anular» en la ficha del documento
 ```
 
-### CA-ANU-04 · Anulación de documentos de valor
+### CA-ANU-04 · El alcance del permiso decide qué se puede anular
 
-**Issue:** #27 · **Verifica:** BR-51
+**Issue:** #27 · **Verifica:** BR-51, BR-60
 
 ```gherkin
-Esquema del escenario: Solo un aprobador o un administrador anula documentos de valor
+Esquema del escenario: Se anula según el alcance del permiso y no según el rol
   Dado una "OC" en estado EN_TRAMITE
-  Y "<usuario>" tiene el permiso de anulación con alcance VALOR
-  Cuando "<usuario>" la anula con el motivo "Compra cancelada"
+  Y "rev.pedro", con rol REVISOR, tiene como único permiso de anulación "<permiso>"
+  Cuando "rev.pedro" la anula con el motivo "COMPRA_CANCELADA" y el comentario "Proveedor sin stock"
   Entonces el resultado es "<resultado>"
 
   Ejemplos:
-    | usuario    | resultado                 |
-    | apr.jorge  | ANULADO                   |
-    | adm.carlos | ANULADO                   |
-    | reg.ana    | rechazado (403)           |
+    | permiso                                   | resultado        |
+    | TRAMITACION · ANULAR · VALOR              | ANULADO          |
+    | TRAMITACION · ANULAR · OC                 | ANULADO          |
+    | TRAMITACION · ANULAR · todos              | ANULADO          |
+    | TRAMITACION · ANULAR · ADMINISTRATIVO     | rechazado (403)  |
+    | TRAMITACION · ANULAR · CONT               | rechazado (403)  |
 ```
 
 ### CA-ANU-05 · El número anulado no se reutiliza
@@ -1602,15 +2551,28 @@ Escenario: No existe borrado físico
   Y la fila del documento, sus adjuntos y sus movimientos siguen en la base de datos
 ```
 
-### CA-ANU-07 · No se anula un documento en estado terminal
+### CA-ANU-07 · Estados en los que se puede anular
 
-**Issue:** #27 · **Verifica:** BR-40, BR-51
+**Issue:** #27 · **Verifica:** BR-39, BR-40, BR-51
 
 ```gherkin
+Esquema del escenario: Se anula en REGISTRADO, EN_TRAMITE o DEVUELTO
+  Dado un "MEMO" en estado <estado>
+  Cuando "adm.carlos" lo anula con el motivo "ERROR_REGISTRO" y un comentario
+  Entonces el documento pasa a ANULADO
+  Y existe un movimiento ANULAR con estado_anterior <estado> y estado_nuevo ANULADO
+
+  Ejemplos:
+    | estado     |
+    | REGISTRADO |
+    | EN_TRAMITE |
+    | DEVUELTO   |
+
 Esquema del escenario: Los estados terminales no se anulan
   Dado un documento en estado <estado>
-  Cuando "adm.carlos" intenta anularlo con motivo
+  Cuando "adm.carlos" intenta anularlo con motivo y comentario
   Entonces la API responde 409
+  Y el documento sigue en estado <estado>
 
   Ejemplos:
     | estado    |
@@ -1619,9 +2581,25 @@ Esquema del escenario: Los estados terminales no se anulan
     | ANULADO   |
 ```
 
+### CA-ANU-08 · No se anula un documento FINALIZADO
+
+**Issue:** #27 · **Verifica:** BR-40, BR-51
+
+```gherkin
+Escenario: Un documento finalizado no se puede anular, aunque no sea terminal
+  Dado un "MEMO" en estado FINALIZADO
+  Y "adm.carlos" tiene "TRAMITACION · ANULAR · todos"
+  Cuando "adm.carlos" intenta anularlo con el motivo "ERROR_REGISTRO" y un comentario
+  Entonces la API responde 409 con el error "Un documento finalizado no se puede anular"
+  Y el documento sigue en estado FINALIZADO
+  Y no existe ningún movimiento ANULAR del documento
+  Y la ficha del documento no ofrece la acción «Anular»
+  Pero el documento todavía se puede archivar
+```
+
 ---
 
-## 17. Tablero SIG (#28)
+## 19. Tablero SIG (#28)
 
 Los escenarios del SIG usan este conjunto sembrado, registrado entre el `2026-11-02` y el `2026-11-27`. Todos los documentos se enviaron a trámite.
 
@@ -1707,78 +2685,127 @@ Escenario: Solo quien tiene SIG · VER ve el tablero
   Entonces no ve el menú SIG y la API responde 403
 ```
 
+### CA-SIG-05 · Indicadores de valor por clase de valor
+
+**Issue:** #28 · **Verifica:** BR-24, BR-80, BR-81
+
+```gherkin
+Escenario: Los documentos de valor se agrupan por la clase de su tipo
+  Dado el conjunto sembrado del SIG, donde "OC" es de la clase ORDEN_COMPRA y "CONT" de la clase CONTRATO
+  Cuando "ger.elena" agrupa los indicadores de valor del período "2026-11" por clase de valor
+  Entonces ve:
+    | clase de valor | documentos registrados | monto en trámite |
+    | ORDEN_COMPRA   | 3                      | 4600.00 USD      |
+    | CONTRATO       | 1                      | 0.00 USD         |
+  Y las clases COBRO y OTRO aparecen con 0 documentos
+
+Escenario: Un tipo nuevo se agrupa por su clase sin cambiar código
+  Dado que "adm.carlos" crea el tipo "OC2" (Orden de compra menor) con la clase ORDEN_COMPRA
+  Y se registra y envía a trámite un "OC2" de 300.00 USD en el período "2026-11"
+  Cuando "ger.elena" agrupa los indicadores de valor del período "2026-11" por clase de valor
+  Entonces la clase ORDEN_COMPRA muestra 4 documentos y 4900.00 USD en trámite
+```
+
+### CA-SIG-06 · Documentos confidenciales en el SIG
+
+**Issue:** #28 · **Verifica:** BR-62, BR-80
+
+```gherkin
+Escenario: Los confidenciales se cuentan, pero sin mostrar su detalle
+  Dado el conjunto sembrado del SIG, en el que A6 es confidencial
+  Y "ger.elena" no participa en el flujo de A6 ni tiene "EXPEDIENTES · VER_CONFIDENCIAL"
+  Cuando "ger.elena" abre el tablero SIG para el período "2026-11"
+  Entonces "Documentos registrados" sigue mostrando 10 y "Documentos administrativos" 6
+  Y el tiempo promedio de trámite sigue siendo 4 días hábiles
+  Pero al abrir el detalle de los documentos finalizados no ve el número, el asunto ni el enlace de A6
+```
+
 ---
 
 ## Puntos abiertos
 
-Los escenarios marcados abajo dependen de una decisión que las fuentes no cierran. Se deben resolver con un PR sobre [03-reglas-de-negocio.md](03-reglas-de-negocio.md) o [04-modelo-de-datos.md](04-modelo-de-datos.md) antes de implementar el issue correspondiente.
+Los puntos I-01 a I-06 de la versión 0.1 (zona horaria del año, reglas basadas en roles, umbral `>` o `≥`, tipo de cambio del umbral, estados anulables y permiso de archivar, y «montos en trámite») quedaron resueltos por [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.2, [04-modelo-de-datos.md](04-modelo-de-datos.md) v0.2 y [08-indicadores-sig.md](08-indicadores-sig.md), y sus escenarios se ajustaron.
+
+Los puntos que siguen dependen de una decisión que las fuentes todavía no cierran. Se deben resolver con un PR sobre 03 o 04 antes de implementar el issue correspondiente. Donde un escenario depende del punto, se indica el supuesto usado; donde no, el escenario se escribió para que su resultado no dependa de la decisión.
 
 | ID | Punto | Escenarios afectados | Supuesto usado aquí |
 | --- | --- | --- | --- |
-| I-01 | BR-02 no dice en qué zona horaria se determina el año del registro, y el modelo guarda las fechas en UTC | CA-RADM-09 | Zona horaria de la organización |
-| I-02 | BR-37 y BR-51 se apoyan en roles (`APROBADOR`, `ADMIN`) y no solo en permisos (BR-60) | CA-TRA-13, CA-ANU-04 | Se exigen ambos: el rol y el permiso |
-| I-03 | BR-38 dice que el monto «**supera** el umbral» (>), pero la columna se llama `umbral_monto.monto_desde`, que sugiere ≥ | CA-TRA-14 | Mayor estricto (>), según BR-38 |
-| I-04 | BR-38 no indica qué tipo de cambio usar ni qué pasa si no hay `tipo_cambio` para la fecha | CA-TRA-14 | El de la fecha del documento, como BR-81 |
-| I-05 | No se define qué estados se pueden anular ni qué permiso exige archivar (`accion_permiso` no tiene `ARCHIVAR`) | CA-ANU-07, CA-TRA-17 | Se anula cualquier estado no terminal; archiva el aprobador de la última etapa |
-| I-06 | «Montos en trámite» y las fórmulas de los indicadores no están definidas (se esperan en [08-indicadores-sig.md](08-indicadores-sig.md)) | CA-SIG-01 a CA-SIG-03 | En trámite = `EN_TRAMITE` + `DEVUELTO` |
+| I-07 | ~~Resuelto en BR-60 (módulo `TRAMITACION`).~~ Antes, 03 y 04 no fijaban el **módulo** de los permisos `ENVIAR`, `REENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REASIGNAR` y `ARCHIVAR` (BR-51 sí lo fija para `ANULAR`). | CA-TRA-01, CA-TRA-10, CA-TRA-11, CA-TRA-17, CA-TRA-23 | Módulo `TRAMITACION` |
+| I-08 | BR-41 no dice si el usuario asignado debe pertenecer al área de la etapa, que BR-36 exige. Si lo exige, la reasignación que pide BR-37 cuando la segregación bloquea a todos los usuarios del área no tiene destino posible | CA-TRA-24 | Basta con el rol de la etapa: la asignación expresa reemplaza la condición de área |
+| I-09 | BR-46 no precisa cómo se cuentan los «días hábiles transcurridos» durante un día hábil en curso (día completo o fracción) | CA-SEG-03, CA-SEG-05, CA-CFG-07 | Los instantes elegidos dan el mismo resultado con ambas lecturas; para la implementación se asume que solo cuentan los días hábiles completos posteriores a *D* |
+| I-10 | BR-81 no dice qué pasa si para la moneda solo hay tipos de cambio con fecha **posterior** a la de registro. Además, [08-indicadores-sig.md](08-indicadores-sig.md) (IND-18) informa «documentos sin tipo de cambio» en trámite, algo que BR-81 ya impide | Ninguno (CA-TRA-21 usa un tipo de cambio de fecha anterior) | Se trata como «sin tipo de cambio»: no se puede enviar a trámite |
+| I-11 | BR-08 no dice si, después del registro, quien edita el documento puede **quitar** la marca de confidencial cuando el tipo la exige por defecto | Ninguno (CA-RADM-16 usa un tipo no confidencial) | — |
+| I-12 | BR-62 no precisa si «los responsables de las etapas recorridas» son solo quienes actuaron en ellas o todos los usuarios con el rol y el área de esas etapas | Ninguno (CA-EXP-03 solo usa a quienes actuaron o son responsables de la etapa actual) | — |
+| I-13 | La moneda base está en dos lugares: `moneda.es_base` y el parámetro `moneda_base` (BR-90). No se define cuál prevalece ni si se puede cambiar la moneda base cuando ya hay documentos y tipos de cambio registrados | CA-CFG-01, CA-CFG-05, CA-CFG-06 | Ambos deben coincidir; solo se cambia mediante el parámetro |
+| I-14 | BR-90 no define los **rangos válidos** de los parámetros | CA-CFG-06 | Zona horaria IANA válida; moneda base activa del catálogo; porcentaje entero entre 1 y 100; los demás, enteros positivos |
+| I-15 | BR-75 no define el **canal** de envío del sello, sus destinatarios exactos, la hora del corte diario ni si la comparación con los sellos la hace el sistema o el auditor a mano | CA-BIT-08, CA-BIT-09, CA-BIT-10 | Se envía a los usuarios con `AUDITORIA · VERIFICAR`, y la verificación acepta un sello como dato de entrada opcional |
+| I-16 | Expedientes (#30): no se define el **alcance** del permiso para crear un expediente (no tiene categoría ni tipo), si la secuencia `EXP-AAAA-NNNNNN` se reinicia cada año, ni cómo se **vuelve a vincular** un documento desvinculado, porque la PK `(expediente_id, documento_id)` impide una segunda fila | CA-GEX-01, CA-GEX-02, CA-GEX-05 | Crear exige `EXPEDIENTES · CREAR` con cualquier alcance; asociar exige `EXPEDIENTES · EDITAR` y poder ver el documento; la secuencia se reinicia como BR-02; volver a vincular reactiva la fila existente |
+| I-17 | No se define si agregar o desactivar un **feriado** recalcula `etapa_vence_en` de las etapas en curso | Ninguno (CA-CFG-03 usa etapas que comienzan después del cambio) | — |
+| I-18 | BR-64 no dice si el contador de intentos fallidos se reinicia con un inicio de sesión correcto o solo al vencer el bloqueo, ni qué mensaje ve una cuenta bloqueada | Ninguno (CA-AUT-07 parte siempre de cero intentos) | — |
 
 ## Matriz de trazabilidad BR → CA
 
-Toda regla de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) tiene al menos un escenario. Los escenarios de soporte técnico CA-INF-01, CA-INF-04 y CA-AUT-01 no verifican una regla concreta.
+Las 57 reglas de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) tienen al menos un escenario. Los escenarios de soporte técnico CA-INF-01, CA-INF-04 y CA-AUT-01 no verifican una regla concreta. La matriz se obtiene de la línea **Verifica** de cada escenario.
 
 | BR | Regla | Escenarios | Total |
 | --- | --- | --- | :-: |
 | BR-01 | Número único SGD-AAAA-NNNNNN | CA-RADM-01, CA-RADM-08, CA-RADM-09, CA-RVAL-01 | 4 |
-| BR-02 | Correlativo global, sin huecos, reinicio anual | CA-INF-02, CA-RADM-08, CA-RADM-09, CA-RADM-10, CA-RVAL-01, CA-ANU-05 | 6 |
+| BR-02 | Correlativo global, sin huecos, reinicio anual en la zona horaria de la organización | CA-INF-02, CA-CFG-07, CA-RADM-08, CA-RADM-09, CA-RADM-10, CA-RVAL-01, CA-ANU-05 | 7 |
 | BR-03 | Número inmutable | CA-RADM-10, CA-RADM-11, CA-ANU-01, CA-ANU-05 | 4 |
 | BR-04 | Datos de auditoría | CA-RADM-01, CA-RVAL-01 | 2 |
 | BR-05 | Registro con PDF o manual | CA-RADM-01, CA-RADM-02, CA-RADM-04 | 3 |
-| BR-06 | PDF, tamaño máximo, SHA-256, versiones | CA-INF-03, CA-RADM-02, CA-RADM-03, CA-RADM-13, CA-BIT-06 | 5 |
+| BR-06 | PDF, tamaño máximo, SHA-256, versiones | CA-INF-03, CA-CFG-07, CA-RADM-02, CA-RADM-03, CA-RADM-13, CA-TRA-26, CA-BIT-06 | 7 |
 | BR-07 | Advertencia de posible duplicado | CA-RADM-12, CA-RVAL-09 | 2 |
+| BR-08 | Confidencial heredado del tipo | CA-TIP-13, CA-RADM-15, CA-RADM-16 | 3 |
 | BR-10 | Dos categorías en menús separados | CA-RBAC-02, CA-TIP-01, CA-TIP-02, CA-RADM-05, CA-RVAL-03, CA-TRA-15, CA-EXP-02 | 7 |
 | BR-11 | Tipo en una sola categoría; catálogo abierto | CA-TIP-01, CA-TIP-02 | 2 |
 | BR-12 | Categoría y tipo no cambian | CA-TIP-02, CA-RADM-14 | 2 |
-| BR-13 | Campos base administrativos | CA-INF-02, CA-RADM-01, CA-RADM-04, CA-RADM-05 | 4 |
-| BR-14 | Campos base de valor | CA-INF-02, CA-RVAL-01, CA-RVAL-02, CA-RVAL-03 | 4 |
+| BR-13 | Campos base administrativos | CA-INF-02, CA-RADM-01, CA-RADM-04, CA-RADM-05, CA-RVAL-10 | 5 |
+| BR-14 | Campos base de valor; fecha de vencimiento opcional | CA-INF-02, CA-RVAL-01, CA-RVAL-02, CA-RVAL-03, CA-RVAL-10 | 5 |
 | BR-15 | Subtipos solo en VALOR y del tipo elegido | CA-TIP-03, CA-RVAL-04, CA-RVAL-05 | 3 |
-| BR-16 | Monto > 0, 2 decimales, moneda ISO 4217 | CA-INF-02, CA-RVAL-01, CA-RVAL-06, CA-RVAL-07 | 4 |
-| BR-17 | Proveedor/acreedor del catálogo de terceros | CA-CAT-03, CA-CAT-04, CA-RVAL-01, CA-RVAL-08 | 4 |
+| BR-16 | Monto > 0, 2 decimales, moneda ISO 4217 | CA-INF-02, CA-CFG-01, CA-RVAL-01, CA-RVAL-06, CA-RVAL-07 | 5 |
+| BR-17 | Proveedor/acreedor del catálogo; crear con ADMINISTRACION · CREAR · VALOR | CA-CAT-03, CA-CAT-04, CA-RVAL-01, CA-RVAL-08 | 4 |
 | BR-18 | Campos adicionales por tipo | CA-TIP-01, CA-TIP-04, CA-RADM-06, CA-RADM-07 | 4 |
 | BR-19 | Tipos de dato permitidos | CA-TIP-04, CA-TIP-05, CA-RADM-07 | 3 |
-| BR-20 | Clave única, inmutable, distinta de campos base | CA-TIP-06, CA-TIP-07, CA-TIP-08 | 3 |
-| BR-21 | Campo con datos solo se desactiva | CA-TIP-09 | 1 |
+| BR-20 | Clave única, inmutable, distinta de las columnas base | CA-TIP-06, CA-TIP-07, CA-TIP-08 | 3 |
+| BR-21 | Los campos nunca se eliminan, solo se desactivan | CA-TIP-09 | 1 |
 | BR-22 | Obligatoriedad nueva solo hacia adelante | CA-TIP-10 | 1 |
 | BR-23 | Tipo o subtipo desactivado | CA-TIP-11, CA-RVAL-05 | 2 |
+| BR-24 | Clase de valor de los tipos de valor | CA-TIP-12, CA-SIG-05 | 2 |
 | BR-30 | Flujo vigente con etapas ordenadas | CA-FLU-01, CA-FLU-02, CA-FLU-03, CA-FLU-05 | 4 |
 | BR-31 | Versionado del flujo | CA-FLU-03 | 1 |
-| BR-32 | REGISTRADO → EN_TRAMITE | CA-RADM-01, CA-RVAL-01, CA-FLU-05, CA-TRA-01 | 4 |
+| BR-32 | REGISTRADO → EN_TRAMITE | CA-TIP-11, CA-RADM-01, CA-RVAL-01, CA-FLU-05, CA-TRA-01, CA-TRA-21 | 6 |
 | BR-33 | Aprobar con validaciones | CA-TRA-02, CA-TRA-03, CA-TRA-04 | 3 |
-| BR-34 | Rechazar con motivo | CA-TRA-05, CA-TRA-06 | 2 |
-| BR-35 | Devolver con observación a etapa anterior | CA-TRA-07, CA-TRA-08, CA-TRA-09, CA-TRA-10 | 4 |
-| BR-36 | Rol, área y permiso de la etapa | CA-TRA-02, CA-TRA-11 | 2 |
-| BR-37 | Segregación de funciones | CA-TRA-12, CA-TRA-13 | 2 |
-| BR-38 | Umbral de monto agrega etapa | CA-FLU-04, CA-TRA-14 | 2 |
-| BR-39 | Movimientos inmutables | CA-RADM-01, CA-TRA-01, CA-TRA-02, CA-TRA-05, CA-TRA-07, CA-TRA-16, CA-EXP-01, CA-ANU-01 | 8 |
-| BR-40 | Archivado y estados terminales | CA-TRA-05, CA-TRA-17, CA-ANU-07 | 3 |
-| BR-45 | Plazo en días hábiles | CA-SEG-01, CA-SEG-02 | 2 |
-| BR-46 | Semáforo | CA-SEG-03, CA-SEG-04, CA-SEG-05 | 3 |
-| BR-47 | Avisos | CA-TRA-01, CA-TRA-07, CA-SEG-03, CA-SEG-04, CA-SEG-06 | 5 |
-| BR-48 | Devolución reinicia el plazo | CA-SEG-07 | 1 |
-| BR-50 | Sin borrado físico | CA-INF-03, CA-CAT-05, CA-TIP-09, CA-RADM-13, CA-TRA-16, CA-EXP-04, CA-ANU-06 | 7 |
-| BR-51 | Anulación con permiso y motivo | CA-EXP-04, CA-ANU-01, CA-ANU-02, CA-ANU-03, CA-ANU-04, CA-ANU-07 | 6 |
-| BR-52 | Edición solo en REGISTRADO o DEVUELTO | CA-TIP-10, CA-RADM-14, CA-TRA-10 | 3 |
-| BR-60 | Permiso módulo + acción + alcance | CA-RBAC-01, CA-RBAC-02, CA-RBAC-03, CA-RBAC-04, CA-CAT-02, CA-RVAL-08, CA-TRA-11, CA-BIT-07 | 8 |
-| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-RBAC-02, CA-RBAC-05, CA-RVAL-08, CA-TRA-11, CA-BIT-07, CA-AUD-03, CA-ANU-03, CA-SIG-04 | 12 |
-| BR-62 | Visibilidad y confidencialidad | CA-RBAC-03, CA-SEG-01, CA-EXP-01, CA-EXP-02, CA-EXP-03 | 5 |
-| BR-63 | Cambios de configuración en la bitácora | CA-RBAC-01, CA-RBAC-05, CA-RBAC-06, CA-CAT-02, CA-TIP-01, CA-TIP-04, CA-TIP-09, CA-FLU-01, CA-FLU-04 | 9 |
-| BR-70 | Registro en bitácora en la misma transacción | CA-RBAC-01, CA-RBAC-06, CA-CAT-01, CA-CAT-05, CA-RADM-01, CA-RADM-12, CA-RADM-14, CA-BIT-01, CA-AUD-02, CA-ANU-01 | 10 |
+| BR-34 | Rechazar con motivo y comentario | CA-CFG-04, CA-TRA-05, CA-TRA-06 | 3 |
+| BR-35 | Devolver a etapa anterior o al registrador; reenviar recorre de nuevo | CA-CFG-04, CA-TRA-07, CA-TRA-08, CA-TRA-09, CA-TRA-10, CA-TRA-18, CA-TRA-20, CA-TRA-22, CA-SEG-07 | 9 |
+| BR-36 | Rol, área y permiso de la etapa; responsable asignado | CA-TRA-02, CA-TRA-11, CA-TRA-23 | 3 |
+| BR-37 | Segregación de funciones por pasada | CA-TRA-12, CA-TRA-13, CA-TRA-22, CA-TRA-24 | 4 |
+| BR-38 | Etapa adicional por monto (≥), reevaluada al reenviar | CA-FLU-04, CA-TRA-14, CA-TRA-19, CA-TRA-20, CA-TRA-21 | 5 |
+| BR-39 | Movimientos inmutables | CA-RADM-01, CA-TRA-01, CA-TRA-02, CA-TRA-05, CA-TRA-07, CA-TRA-16, CA-TRA-23, CA-EXP-01, CA-ANU-01, CA-ANU-07 | 10 |
+| BR-40 | Archivado y estados terminales | CA-TRA-05, CA-TRA-17, CA-ANU-07, CA-ANU-08 | 4 |
+| BR-41 | Asignación y reasignación por la jefatura | CA-TRA-23, CA-TRA-24, CA-TRA-25 | 3 |
+| BR-45 | Plazo en días hábiles (zona horaria de la organización) | CA-CFG-03, CA-SEG-01, CA-SEG-02 | 3 |
+| BR-46 | Semáforo con floor y porcentaje configurable | CA-CFG-07, CA-SEG-03, CA-SEG-04, CA-SEG-05 | 4 |
+| BR-47 | Avisos | CA-TRA-01, CA-TRA-07, CA-TRA-18, CA-TRA-23, CA-SEG-03, CA-SEG-04, CA-SEG-06, CA-SEG-08, CA-SEG-09 | 9 |
+| BR-48 | Devolución y reenvío reinician el plazo | CA-TRA-10, CA-TRA-18, CA-SEG-07 | 3 |
+| BR-50 | Sin borrado físico | CA-INF-03, CA-CAT-05, CA-CFG-01, CA-CFG-03, CA-CFG-04, CA-TIP-09, CA-RADM-13, CA-TRA-16, CA-TRA-25, CA-EXP-04, CA-GEX-03, CA-ANU-06 | 12 |
+| BR-51 | Anulación: estados, permiso por alcance, motivo y comentario | CA-RBAC-07, CA-CFG-04, CA-EXP-04, CA-ANU-01, CA-ANU-02, CA-ANU-03, CA-ANU-04, CA-ANU-07, CA-ANU-08 | 9 |
+| BR-52 | Edición según estado y quién está a cargo | CA-TIP-10, CA-RADM-14, CA-RADM-16, CA-TRA-10, CA-TRA-18, CA-TRA-20, CA-TRA-26 | 7 |
+| BR-60 | Permiso módulo + acción + alcance, sin nombres de rol | CA-INF-02, CA-RBAC-01, CA-RBAC-02, CA-RBAC-03, CA-RBAC-04, CA-RBAC-07, CA-CAT-02, CA-CAT-03, CA-RVAL-08, CA-TRA-11, CA-GEX-01, CA-GEX-05, CA-BIT-07, CA-ANU-04 | 14 |
+| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-AUT-06, CA-RBAC-02, CA-RBAC-05, CA-CFG-06, CA-RVAL-08, CA-TRA-11, CA-TRA-17, CA-GEX-05, CA-BIT-07, CA-AUD-03, CA-ANU-03, CA-SIG-04 | 16 |
+| BR-62 | Visibilidad, confidencialidad y 404 | CA-RBAC-03, CA-RADM-15, CA-SEG-01, CA-EXP-01, CA-EXP-02, CA-EXP-03, CA-GEX-02, CA-GEX-04, CA-SIG-06 | 9 |
+| BR-63 | Cambios de configuración y bloqueos en la bitácora | CA-AUT-07, CA-AUT-08, CA-RBAC-01, CA-RBAC-05, CA-RBAC-06, CA-CAT-02, CA-CFG-06, CA-TIP-01, CA-TIP-04, CA-TIP-09, CA-TIP-12, CA-TIP-13, CA-FLU-01, CA-FLU-04 | 14 |
+| BR-64 | Sin registro público; bloqueo por intentos fallidos | CA-AUT-06, CA-AUT-07, CA-AUT-08, CA-CFG-07 | 4 |
+| BR-70 | Bitácora en la misma transacción | CA-RBAC-01, CA-RBAC-06, CA-CAT-01, CA-CAT-05, CA-CFG-01, CA-CFG-02, CA-CFG-03, CA-CFG-06, CA-RADM-01, CA-RADM-12, CA-RADM-14, CA-RADM-16, CA-GEX-01, CA-GEX-02, CA-GEX-03, CA-BIT-01, CA-BIT-04, CA-AUD-02, CA-AUD-04, CA-ANU-01 | 20 |
 | BR-71 | Bitácora de solo inserción | CA-INF-02, CA-BIT-02 | 2 |
-| BR-72 | Cadena de hash | CA-BIT-03, CA-BIT-05 | 2 |
-| BR-73 | Verificación de integridad | CA-BIT-04, CA-BIT-05, CA-BIT-06 | 3 |
-| BR-74 | Consulta y exportación CSV | CA-AUD-01, CA-AUD-02, CA-AUD-03 | 3 |
-| BR-80 | Indicadores solo de datos registrados | CA-SIG-01, CA-SIG-03, CA-SIG-04 | 3 |
-| BR-81 | Montos en moneda base | CA-SIG-01, CA-SIG-03 | 2 |
+| BR-72 | Cadena de hash | CA-BIT-03, CA-BIT-05, CA-BIT-09, CA-BIT-10 | 4 |
+| BR-73 | Verificación de integridad (AUDITORIA · VERIFICAR) | CA-BIT-04, CA-BIT-05, CA-BIT-06, CA-BIT-07, CA-BIT-09, CA-BIT-10 | 6 |
+| BR-74 | Consulta, exportación CSV y registro de toda exportación | CA-AUD-01, CA-AUD-02, CA-AUD-03, CA-AUD-04 | 4 |
+| BR-75 | Sello diario como anclaje externo | CA-BIT-08, CA-BIT-09, CA-BIT-10 | 3 |
+| BR-80 | Indicadores solo de datos registrados | CA-SIG-01, CA-SIG-03, CA-SIG-04, CA-SIG-05, CA-SIG-06 | 5 |
+| BR-81 | Montos en moneda base; sentido y falta de tipo de cambio | CA-CFG-02, CA-TRA-14, CA-TRA-21, CA-SIG-01, CA-SIG-03, CA-SIG-05 | 6 |
 | BR-82 | Anulados fuera de tiempos y cumplimiento | CA-SIG-02 | 1 |
+| BR-90 | Parámetros configurables | CA-AUT-07, CA-CFG-05, CA-CFG-06, CA-CFG-07, CA-RADM-03, CA-RADM-09, CA-SEG-02, CA-SEG-05 | 8 |
 
 ---
 
@@ -1787,3 +2814,4 @@ Toda regla de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) tiene al menos 
 | Versión | Fecha | Cambios |
 | --- | --- | --- |
 | 0.1 | 2026-12-06 | Versión inicial: criterios de aceptación por módulo (issues #14 a #28) y matriz de trazabilidad |
+| 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: datos de prueba con parámetros, permisos por rol, motivos, clase de valor y moneda sin tipo de cambio; escenarios ajustados (zona horaria y `ON CONFLICT` en la numeración, duplicados, campos que nunca se eliminan, devolución con motivo y destino, umbral `≥`, vencimiento al final del día hábil con `floor`, anulación por alcance y solo en `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO`, confidencialidad sin nombres de rol); escenarios nuevos para BR-08, BR-24, BR-41, BR-64, BR-75 y BR-90, devolución al registrador, umbral exactamente igual, falta de tipo de cambio y anulación de un FINALIZADO; secciones nuevas para #29 (`CFG`) y #30 (`GEX`); matriz con las 57 reglas; puntos abiertos actualizados |

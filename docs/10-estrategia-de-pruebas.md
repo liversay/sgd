@@ -1,6 +1,6 @@
 ---
 title: "SGD — Estrategia de pruebas"
-version: "0.1"
+version: "0.2"
 date: 2026-12-06
 ---
 
@@ -40,10 +40,10 @@ El desarrollo lo hacen agentes que usan las skills de Superpowers (`test-driven-
 
 | Nivel | Herramientas | Alcance | Qué **no** hace | Tiempo objetivo |
 | --- | --- | --- | --- | --- |
-| **Unitarias** | Vitest; puertos falsos en memoria (`RelojFijo`, `CalendarioHabilEnMemoria`, `DocumentoRepositorioEnMemoria`, `BitacoraEnMemoria`, `AlmacenArchivosEnMemoria`) | Entidades, value objects y reglas del dominio (`apps/api/src/dominio`); casos de uso (`apps/api/src/aplicacion`); esquemas Zod de `packages/shared` | No abre conexiones, no lee archivos reales, no usa Hono ni Drizzle | Suite completa < 30 s |
+| **Unitarias** | Vitest; puertos falsos en memoria (`RelojFijo`, `CalendarioHabilEnMemoria`, `ParametrosEnMemoria`, `TipoCambioEnMemoria`, `DocumentoRepositorioEnMemoria`, `BitacoraEnMemoria`, `AlmacenArchivosEnMemoria`, `EnvioSellosEnMemoria`) | Entidades, value objects y reglas del dominio (`apps/api/src/dominio`); casos de uso (`apps/api/src/aplicacion`); esquemas Zod de `packages/shared` | No abre conexiones, no lee archivos reales, no usa Hono ni Drizzle | Suite completa < 30 s |
 | **Integración** | Vitest + PostgreSQL real: **Testcontainers** en local y **servicio Docker** (`services: postgres`) en CI; Hono `app.request()` | Repositorios Drizzle, migraciones, `CHECK`, triggers, índices, transacciones y concurrencia; la API completa (middleware de sesión, RBAC, Zod, mapeo de errores, bitácora) sin levantar un servidor HTTP | No usa navegador; no mockea la base de datos | Suite completa < 5 min |
 | **Componentes** | Vitest (entorno `jsdom`) + Testing Library + **MSW** + `user-event` | Pantallas y componentes de `apps/web`: formularios dinámicos, bandejas, semáforo, menús por categoría, ocultamiento de acciones según permisos, invalidación de TanStack Query | No llama a la API real; las respuestas de MSW se construyen con los esquemas de `packages/shared` | Suite completa < 2 min |
-| **E2E** | Playwright (Chromium en CI; Firefox y WebKit en el job nocturno) sobre **Docker Compose** (`api` sirviendo la SPA compilada + `db` + volumen `pdfs`) | Recorridos de usuario de punta a punta que demuestran los `CA-xx`: registrar, tramitar, devolver, rechazar, anular, consultar, auditar, ver el SIG | No prueba combinaciones exhaustivas (eso es trabajo de los niveles inferiores) | Suite completa < 10 min |
+| **E2E** | Playwright (Chromium en CI; Firefox y WebKit en el job nocturno) sobre **Docker Compose** (`api` sirviendo la SPA compilada + `db` + volumen `pdfs`) | Recorridos de usuario de punta a punta que demuestran los `CA-xx`: registrar, tramitar, devolver (a una etapa o al registrador), reasignar, rechazar, anular, consultar y gestionar expedientes, auditar, ver el SIG, configurar catálogos y parámetros | No prueba combinaciones exhaustivas (eso es trabajo de los niveles inferiores) | Suite completa < 10 min |
 
 ### 2.1 Puertos falsos y pruebas de contrato
 
@@ -53,22 +53,22 @@ Los falsos en memoria viven en `apps/api/test/falsos/` e implementan los mismos 
 
 Leyenda: **U** unitaria · **I** integración · **C** componente · **E** E2E.
 
-### 3.1 Numeración concurrente sin huecos (BR-01 a BR-03)
+### 3.1 Numeración concurrente sin huecos (BR-01 a BR-03, BR-90)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Formato `SGD-AAAA-NNNNNN` (relleno a 6 dígitos, año del `Reloj`); el número no se puede modificar en la entidad (BR-03); el caso de uso pide el número al puerto `SecuenciaDocumento` dentro de la transacción. |
-| I | `UPDATE secuencia_documento … RETURNING` incrementa de uno en uno; reinicio en `000001` al cambiar de año (con `RelojFijo` en 31-dic 23:59 y 1-ene 00:00); creación de la fila del año nuevo sin carrera; restricción única `(anio, correlativo)`. |
+| U | Formato `SGD-AAAA-NNNNNN` (relleno a 6 dígitos); el año `AAAA` se obtiene del `Reloj` **en la zona horaria de la organización** que da el puerto `Parametros` (BR-02, BR-90), no en UTC: con `RelojFijo` en `2027-01-01T04:30Z` y `zona_horaria = America/Panama` el año es 2026, y en `2027-01-01T05:00:05Z` es 2027; el número no se puede modificar en la entidad (BR-03); el caso de uso pide el número al puerto `SecuenciaDocumento` dentro de la transacción. |
+| I | La sentencia del modelo, `INSERT INTO secuencia_documento (anio, ultimo) VALUES ($1, 1) ON CONFLICT (anio) DO UPDATE SET ultimo = secuencia_documento.ultimo + 1 RETURNING ultimo`, incrementa de uno en uno; el primer registro de un año crea la fila con `ultimo = 1` (reinicio en `000001`); **varios primeros registros del año en paralelo** no fallan por clave duplicada y dejan una sola fila (CA-RADM-09); restricción única `(anio, correlativo)`. |
 | I | **Rollback no deja huecos:** un registro que falla después de obtener el número (p. ej. violación de `CHECK`) revierte también el incremento, y el siguiente registro recibe ese mismo correlativo. |
 | I | **Prueba de concurrencia:** ver abajo. |
 | E | `CA` de registro: el número aparece en pantalla y en el detalle, y un documento anulado conserva su número. |
 
 **Prueba de concurrencia** (`apps/api/test/integracion/numeracion.concurrencia.int.test.ts`):
 
-1. Partir de una base sin documentos del año (`RelojFijo` en una fecha fija).
+1. Partir de una base sin documentos del año y **sin la fila del año** en `secuencia_documento` (`RelojFijo` en una fecha fija), de modo que la carrera también cubra la creación de la fila por `ON CONFLICT`.
 2. Lanzar **N = 50** registros en paralelo con `Promise.all`, cada uno en **su propia conexión** del pool (pool con al menos 10 conexiones) y mezclando ambas categorías (BR-02: el correlativo es global).
 3. Forzar que **algunos fallen** después de obtener el número (p. ej. 5 con datos que violan el `CHECK`).
-4. Verificar: los correlativos confirmados son exactamente `1..45`, sin repetidos y sin huecos; `secuencia_documento.ultimo = 45`; no hay errores de interbloqueo.
+4. Verificar: los correlativos confirmados son exactamente `1..45`, sin repetidos y sin huecos; `secuencia_documento.ultimo = 45` y hay una sola fila del año; no hay errores de clave duplicada ni de interbloqueo.
 5. Repetir el escenario 20 veces en el mismo test (`for`) para aumentar la probabilidad de detectar carreras.
 
 Esta suite **no** usa aislamiento por transacción (necesita commits reales); usa limpieza por `TRUNCATE` (§5.4).
@@ -78,75 +78,76 @@ Esta suite **no** usa aislamiento por transacción (necesita commits reales); us
 | Nivel | Qué se prueba |
 | --- | --- |
 | U | El generador del esquema Zod a partir de `campo_definicion` (en `packages/shared`): un caso por tipo de dato de BR-19 (`it.each`), con valores válidos e inválidos; `obligatorio`; `validacion` (`min`, `max`, `longitudMax`, `regex`); `lista` acepta solo una opción definida y `lista_multiple` solo un subconjunto; claves desconocidas rechazadas. |
-| U | BR-20: clave única por tipo, inmutable y distinta de los campos base. BR-21: un campo con datos no se elimina, se desactiva; un campo desactivado no se exige ni se ofrece en registros nuevos. BR-22: un campo que pasa a obligatorio se exige al registrar o editar después del cambio, pero no invalida los documentos existentes al leerlos. BR-23: tipo o subtipo inactivo rechazado en registros nuevos. |
-| I | `datos_extra` se guarda y se recupera con los tipos correctos (fechas, decimales como texto exacto); la API devuelve `422` con el detalle por campo cuando la validación falla; la consulta por `datos_extra` usa el índice GIN. |
+| U | BR-20: clave única por tipo, inmutable y distinta de los nombres de columna base (`remitente`, `destinatario`, `asunto`, `monto`, `moneda_codigo`, `tercero_id`, `subtipo_documento_id`, `descripcion`, `fecha_vencimiento`; un caso por nombre con `it.each`). BR-21: **ningún** campo se elimina, tenga o no datos; solo se desactiva, y un campo desactivado no se exige ni se ofrece en registros nuevos. BR-22: un campo que pasa a obligatorio se exige al registrar o editar después del cambio, pero no invalida los documentos existentes al leerlos. BR-23: tipo o subtipo inactivo rechazado en registros nuevos. |
+| I | `datos_extra` se guarda y se recupera con los tipos correctos (fechas, decimales como texto exacto); la API devuelve `422` con el detalle por campo cuando la validación falla; la consulta por `datos_extra` usa el índice GIN; no existe ninguna ruta para eliminar un campo (BR-21). |
 | C | El formulario de registro muestra los campos del tipo en su `orden`, con el control adecuado a cada tipo de dato; no muestra los campos inactivos; muestra los mensajes de error por campo; al cambiar de tipo, cambia el formulario. |
 | E | El administrador agrega un campo a un tipo y el formulario de registro lo muestra **sin reiniciar la aplicación** (outcome «sin cambios de código»). |
 
-### 3.3 `CHECK` por categoría (BR-13, BR-14, BR-16)
+### 3.3 `CHECK` por categoría (BR-13, BR-14, BR-16, BR-24)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Las entidades `DocumentoAdministrativo` y `DocumentoValor` rechazan datos incompletos o cruzados; monto > 0 y con máximo 2 decimales (BR-16); subtipo perteneciente al tipo (BR-15). |
-| I | **La base de datos es la última barrera:** se insertan filas directamente con Drizzle, saltándose el dominio, y se espera el error de violación del `CHECK` con el nombre de la restricción. Matriz `it.each`: administrativo sin asunto; administrativo con monto; valor sin tercero; valor con remitente; valor con `monto = 0`; valor con `monto < 0`. Un caso válido por categoría confirma que el `CHECK` no rechaza de más. |
+| U | Las entidades `DocumentoAdministrativo` y `DocumentoValor` rechazan datos incompletos o cruzados; `fecha_vencimiento` es opcional en valor y prohibida en administrativo (BR-14); monto > 0 y con máximo 2 decimales (BR-16); subtipo perteneciente al tipo (BR-15); un tipo de categoría `VALOR` exige `clase_valor` (BR-24); la marca de confidencial se hereda del tipo y el registrador no la puede quitar si el tipo la exige (BR-08). |
+| I | **La base de datos es la última barrera:** se insertan filas directamente con Drizzle, saltándose el dominio, y se espera el error de violación del `CHECK` con el nombre de la restricción. Matriz `it.each`: administrativo sin asunto; administrativo con monto; administrativo con `fecha_vencimiento`; valor sin tercero; valor con remitente; valor con `monto = 0`; valor con `monto < 0`; permiso con categoría y tipo a la vez (BR-60). Un caso válido por categoría confirma que el `CHECK` no rechaza de más. |
 | I | La migración contiene las restricciones: la prueba consulta `pg_constraint` y verifica que existen. |
 
-### 3.4 Transiciones de la máquina de estados (BR-32 a BR-35, BR-40, BR-51, BR-52)
+### 3.4 Transiciones de la máquina de estados (BR-32 a BR-35, BR-40, BR-41, BR-51, BR-52)
 
 La máquina de estados completa se describe en [07-flujos-tramitacion.md](07-flujos-tramitacion.md); la tabla de la prueba debe coincidir con ella.
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | **Tabla exhaustiva** de `estado × acción` (7 estados × 8 acciones de `accion_tramite`): cada par se declara permitido (con su estado destino) o prohibido (con su error de dominio), y la prueba recorre toda la tabla. Así, agregar un estado o una acción sin decidir sus transiciones rompe la prueba. |
-| U | BR-33: aprobar con las validaciones de la etapa incumplidas (campo requerido, adjunto, comentario) falla; aprobar en una etapa intermedia avanza; aprobar en la última finaliza. BR-34: rechazar sin motivo falla. BR-35: devolver exige observación y una etapa **anterior**; devolver a la misma etapa o a una posterior falla. BR-40/BR-51: los estados terminales no aceptan acciones. BR-52: editar solo en `REGISTRADO` o `DEVUELTO`. BR-31: el documento sigue con la versión de flujo con que empezó aunque exista una nueva. |
+| U | **Tabla exhaustiva** de `estado × acción` (7 estados × 9 acciones de `accion_tramite`: `REGISTRAR`, `ENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`): cada par se declara permitido (con su estado destino) o prohibido (con su error de dominio), y la prueba recorre toda la tabla. Así, agregar un estado o una acción sin decidir sus transiciones rompe la prueba. |
+| U | BR-33: aprobar con las validaciones de la etapa incumplidas (campo requerido, adjunto, comentario) falla; aprobar en una etapa intermedia avanza; aprobar en la última finaliza. BR-34: rechazar exige un motivo de tipo `RECHAZO` y un comentario. BR-35: devolver exige un motivo de tipo `DEVOLUCION`, un comentario y un destino, que es una etapa **anterior** o el **registrador**; desde la etapa 1 solo se puede devolver al registrador; devolver a la misma etapa o a una posterior falla; al reenviar, el documento vuelve a la etapa de destino (o a la primera, si el destino era el registrador) y **recorre de nuevo** todas las etapas siguientes. BR-40: los estados terminales no aceptan acciones. BR-51: solo se anula en `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO`; anular un `FINALIZADO` falla aunque no sea terminal. BR-52: los datos se editan solo en `REGISTRADO` (registrador o usuario del área del registro con `REGISTRO · EDITAR`) o en `DEVUELTO` (quien quedó a cargo); en `EN_TRAMITE` el responsable de la etapa actual solo agrega adjuntos. BR-41: reasignar no cambia el estado ni reinicia el plazo. BR-31: el documento sigue con la versión de flujo con que empezó aunque exista una nueva. |
 | I | Cada acción genera exactamente un `movimiento` y un evento de `bitacora` **en la misma transacción** (BR-39, BR-70): si falla la escritura de la bitácora, no queda ni el cambio de estado ni el movimiento. Los movimientos no se pueden modificar (BR-39). |
 | I | API: `POST /api/v1/documentos/:id/acciones/{aprobar,rechazar,devolver,…}` devuelve `409` ante una transición inválida y `422` ante datos faltantes. |
-| C | La pantalla de trámite muestra solo las acciones válidas para el estado y exige el motivo u observación antes de enviar. |
-| E | Recorridos completos: registrar → enviar → aprobar (n etapas) → finalizado → archivado; devolución y reenvío; rechazo; anulación. |
+| C | La pantalla de trámite muestra solo las acciones válidas para el estado (sin «Anular» en `FINALIZADO`), ofrece solo los motivos activos del tipo que corresponde a la acción y exige motivo, comentario y destino antes de enviar. |
+| E | Recorridos completos: registrar → enviar → aprobar (n etapas) → finalizado → archivado; devolución a una etapa y reenvío; devolución al registrador, edición y reenvío; rechazo; anulación. |
 
-### 3.5 Segregación de funciones (BR-36, BR-37)
+### 3.5 Segregación de funciones y reasignación (BR-36, BR-37, BR-41)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Un usuario que aprobó la etapa *k* no puede aprobar la etapa *k+1* del mismo documento; sí puede aprobar la etapa *k+2*. En un documento de valor, quien lo registró no puede aprobarlo en ninguna etapa. BR-36: actuar exige el rol responsable **y** el área de la etapa **y** el permiso; faltar cualquiera de los tres falla. |
-| U | Escenario con devolución: el historial que se considera "consecutivo" es el de aprobaciones efectivas (ver vacío V7 al final). |
+| U | Un usuario que aprobó la etapa *k* no puede aprobar la etapa *k+1* del mismo documento **en la misma pasada**; sí puede aprobar la etapa *k+2*. En un documento de valor, quien lo registró no puede aprobarlo en ninguna etapa. BR-36: actuar exige el rol responsable **y** el área de la etapa **y** el permiso; faltar cualquiera de los tres falla; si la etapa tiene un responsable asignado, solo él puede actuar. |
+| U | BR-37 con devolución: una devolución abre una **pasada nueva**, de modo que las aprobaciones de la pasada anterior no bloquean; **reenviar no cuenta como aprobación** (CA-TRA-22). |
+| U | BR-41: solo la jefatura del área de la etapa (`area.jefe_usuario_id`) con el permiso de reasignar asigna o reasigna, y solo a un usuario con el rol de la etapa; la reasignación genera un movimiento `REASIGNAR` con `usuario_destino_id` y no cambia `etapa_vence_en`; al desactivar un usuario, sus documentos asignados vuelven a la bandeja del área (`responsable_usuario_id` nulo). |
 | I | La API devuelve `403` con un código de error específico (`SEGREGACION_FUNCIONES`) y no registra movimiento. |
-| E | Un `CA` demuestra que el registrador de un documento de valor no ve el botón *Aprobar* y que la API lo rechaza si se intenta directamente. |
+| E | Un `CA` demuestra que el registrador de un documento de valor no ve el botón *Aprobar* y que la API lo rechaza si se intenta directamente; otro, que la jefatura reasigna un documento y solo el asignado puede actuar. |
 
 ### 3.6 Umbral de monto (BR-38, BR-81)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Con `TipoCambio` falso: monto en moneda extranjera convertido a moneda base con el tipo de cambio de la fecha del documento; **casos límite** `umbral − 0,01`, `umbral` y `umbral + 0,01`; varios umbrales en el mismo flujo; documento administrativo nunca agrega etapa. |
-| U | La etapa adicional se inserta en la posición definida por el flujo y queda sujeta a BR-36 y BR-37. |
-| I | Conversión con `numeric` exacto (sin errores de coma flotante); falta de tipo de cambio para la fecha produce un error explícito, no un umbral ignorado. |
-| E | Un documento de valor sobre el umbral muestra la etapa adicional en su seguimiento y requiere esa aprobación para finalizar. |
+| U | Con `TipoCambio` falso: monto en moneda extranjera × `tipo_cambio.valor` (unidades de moneda base por 1 unidad de la moneda), con el **último** tipo de cambio registrado en la fecha de registro o antes (BR-81); **casos límite** `umbral − 0,01` (no aplica), `umbral` (**sí aplica**, la comparación es `>=`) y `umbral + 0,01` (aplica); varios umbrales en el mismo flujo; documento administrativo nunca agrega etapa. |
+| U | La etapa adicional ocupa su propio `orden` en el flujo, se salta cuando no aplica y queda sujeta a BR-36 y BR-37. El umbral se evalúa al **enviar** y se **reevalúa al reenviar** (un monto editado durante una devolución puede agregar o quitar la etapa, CA-TRA-20). |
+| I | Conversión con `numeric` exacto (sin errores de coma flotante). Si la moneda no tiene **ningún** tipo de cambio, enviar a trámite falla con `422` y el documento sigue en `REGISTRADO`, sin movimiento `ENVIAR` (BR-81, CA-TRA-21). |
+| E | Un documento de valor con monto igual o superior al umbral muestra la etapa adicional en su seguimiento y requiere esa aprobación para finalizar. |
 
 ### 3.7 Semáforo con reloj y calendario inyectables (BR-45 a BR-48)
 
-El dominio nunca llama a `new Date()`: usa los puertos `Reloj` y `CalendarioHabil`.
+El dominio nunca llama a `new Date()`: usa los puertos `Reloj`, `CalendarioHabil` y `Parametros` (zona horaria y porcentaje de aviso, BR-90).
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Tabla `it.each` con `RelojFijo` y `CalendarioHabilEnMemoria`: plazo de 4 días hábiles y umbral de 75 % → *en tiempo* antes del 75 %, *por vencer* desde el 75 % hasta el plazo, *vencido* después; entrada en viernes con fin de semana de por medio; feriado dentro del plazo; feriado el día de vencimiento; umbral configurado distinto de 75 %; devolución que reinicia el plazo de la etapa destino (BR-48). |
-| U | Cálculo de `etapa_vence_en` al entrar en una etapa. BR-47: se genera un aviso al entrar en la bandeja, al pasar a *por vencer* (al responsable) y al pasar a *vencido* (a la jefatura), **una sola vez** por transición. |
-| I | El job de semáforo, ejecutado con `RelojFijo` avanzado manualmente, actualiza la columna `semaforo` y crea las `notificacion`; dos ejecuciones simultáneas no duplican avisos gracias al *advisory lock*; el uso del índice `(etapa_actual_id, semaforo)`. |
+| U | Tabla `it.each` con `RelojFijo`, `CalendarioHabilEnMemoria` y `ParametrosEnMemoria`: una etapa con plazo *N* que comienza el día *D* vence al **final del N-ésimo día hábil posterior a D** en la zona horaria de la organización (BR-45); umbral de aviso `floor(N × porcentaje)` con los casos `N = 1, 2, 3, 4` al 75 % (umbrales 0, 1, 2, 3) y `N = 4` al 50 % (BR-46); *en tiempo* antes del umbral, *por vencer* desde el umbral hasta el vencimiento, *vencido* después; entrada en viernes con fin de semana de por medio; feriado dentro del plazo; feriado el día de vencimiento; entrada a las 22:30 de Panamá, que en UTC ya es el día siguiente; devolución y reenvío que reinician el plazo (BR-48). Los instantes de prueba evitan la frontera de un día hábil en curso (punto abierto P-02). |
+| U | Cálculo de `etapa_vence_en` al entrar en una etapa; la reasignación no lo cambia (BR-41). BR-47: se genera un aviso **una sola vez** por transición: `ASIGNADO` al entrar en la bandeja, `POR_VENCER` y `DEVUELTO` al responsable (el usuario asignado o, si no hay, los usuarios del área con el rol de la etapa), `VENCIDO` también a la jefatura del área o, si no tiene jefe, a la del área padre, y `FINALIZADO`, `RECHAZADO` y `ANULADO` al registrador. |
+| I | El job de plazos, ejecutado con `RelojFijo` avanzado manualmente, actualiza la columna `semaforo` y crea las `notificacion`; dos ejecuciones simultáneas no duplican avisos gracias al *advisory lock*; el uso del índice `(etapa_actual_id, semaforo)`. El intervalo del job se lee del parámetro `job_plazos_minutos` (BR-90). |
 | C | El componente semáforo muestra el color, el texto y el tiempo restante correctos para cada estado (con accesibilidad: el estado no se comunica solo por color). |
 | E | Con la hora del servidor fijada por variable de entorno de prueba (§6), un documento aparece *por vencer* en la bandeja. |
 
-### 3.8 RBAC por alcance (BR-60 a BR-63)
+### 3.8 RBAC por alcance y cuentas (BR-60 a BR-64)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | El evaluador de permisos: alcance *todos*, por categoría y por tipo; un usuario con varios roles obtiene la unión; sin permiso explícito se deniega (BR-61); un permiso por tipo no concede otros tipos de la misma categoría. |
-| U | Visibilidad (BR-62): un documento confidencial lo ven solo los participantes de su flujo, los auditores y los administradores. |
-| I | **Matriz de autorización** de la API con `app.request()`: para cada ruta protegida, una sesión sin permiso recibe `403` y una sesión con el permiso exacto recibe `2xx`; una petición sin sesión recibe `401`. Una prueba recorre el registro de rutas de Hono y **falla si alguna ruta no declara su permiso**. |
-| I | Los **listados y búsquedas** filtran en SQL por alcance y confidencialidad (un usuario nunca recibe documentos que no puede ver, ni en el total de la paginación). |
-| I | BR-63: otorgar o revocar un permiso deja un evento en la bitácora. |
+| U | El evaluador de permisos: alcance *todos*, por categoría y por tipo; un usuario con varios roles obtiene la unión; sin permiso explícito se deniega (BR-61); un permiso por tipo no concede otros tipos de la misma categoría. Ninguna regla compara nombres de rol: las pruebas usan también un rol personalizado con los mismos permisos y esperan el mismo resultado (BR-60, CA-RBAC-07). La anulación se decide por el alcance de `TRAMITACION · ANULAR` (BR-51) y la creación de terceros desde el registro por `ADMINISTRACION · CREAR` con alcance `VALOR` (BR-17). |
+| U | Visibilidad (BR-62): un documento confidencial lo ven solo los participantes de su flujo (registrador, responsables de las etapas recorridas y de la actual, y asignados) y quienes tienen `EXPEDIENTES · VER_CONFIDENCIAL`. |
+| I | **Matriz de autorización** de la API con `app.request()`: para cada ruta protegida, una sesión sin permiso recibe `403` y una sesión con el permiso exacto recibe `2xx`; una petición sin sesión recibe `401`. Un documento que el usuario **no puede ver** responde `404`, no `403`, en todas las rutas que lo reciben por id o número (BR-62). Una prueba recorre el registro de rutas de Hono y **falla si alguna ruta no declara su permiso**. |
+| I | Los **listados y búsquedas** filtran en SQL por alcance y confidencialidad (un usuario nunca recibe documentos que no puede ver, ni en el total de la paginación); en el SIG los confidenciales se cuentan, pero sin detalle. |
+| I | BR-63: otorgar o revocar un permiso, y bloquear o desbloquear una cuenta, deja un evento en la bitácora. BR-64: no existe ruta pública de alta de cuentas; tras `login_max_intentos` intentos fallidos la cuenta queda bloqueada `login_bloqueo_minutos` minutos (con `RelojFijo`), y una contraseña correcta durante el bloqueo no abre sesión. |
 | C | Los menús *Administrativos* y *De valor* y los botones de acción se ocultan según los permisos de la sesión (comodidad de interfaz; la seguridad real se prueba en la API). |
 | E | Un usuario de consulta no puede llegar por URL directa a una pantalla de administración ni ejecutar acciones. |
 
-### 3.9 Cadena de hash de la bitácora y detección de alteraciones (BR-70 a BR-74)
+### 3.9 Cadena de hash de la bitácora, sello diario y detección de alteraciones (BR-70 a BR-75)
 
 | Nivel | Qué se prueba |
 | --- | --- |
@@ -154,29 +155,48 @@ El dominio nunca llama a `new Date()`: usa los puertos `Reloj` y `CalendarioHabi
 | I | La inserción concurrente (N transacciones en paralelo) produce una cadena válida gracias al `pg_advisory_xact_lock`. |
 | I | El rol de base de datos de la aplicación **no puede** hacer `UPDATE` ni `DELETE` sobre `bitacora` (se espera error de permisos o del trigger) (BR-71). |
 | I | **Detección de alteraciones:** con una conexión de superusuario (solo disponible en la base de pruebas) se modifica el campo `despues` de un evento intermedio; la verificación de integridad reporta ese `id`. Variantes: borrar un evento, modificar el `hash` almacenado, modificar el primer y el último evento. |
-| I | La exportación a CSV respeta los filtros y deja su propio evento en la bitácora (BR-74). |
+| I | La verificación exige `AUDITORIA · VERIFICAR` y su resultado queda en la bitácora (BR-73). |
+| I | La exportación a CSV respeta los filtros; **toda** exportación del sistema (bitácora, SIG, listados) deja su propio evento en la bitácora (BR-74): una prueba recorre las rutas de exportación y falla si alguna no registra el evento. |
+| U | **Sello diario** (BR-75): el caso de uso toma el último `id` y el último `hash` de la bitácora, guarda una fila en `sello_bitacora` y lo entrega al puerto `EnvioSellos` (falso en memoria). El verificador, con un sello como entrada, informa «Alterada» si el evento del sello ya no existe (truncado) o si su hash actual no coincide con el del sello (recálculo completo). |
+| I | Con superusuario: se eliminan los últimos eventos, o se modifica un evento y se **recalculan todos los hashes siguientes**; la verificación sin sello no lo detecta y la verificación con el sello guardado sí (CA-BIT-09, CA-BIT-10). El job del sello genera una fila por día. |
 | E | El auditor ejecuta la verificación desde la interfaz y ve el resultado "cadena íntegra"; exporta CSV y el archivo se descarga. |
 
 ### 3.10 SHA-256 de los PDF (BR-06, BR-73)
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | El cálculo del hash con un vector conocido; el caso de uso rechaza un tipo distinto de `application/pdf` y un tamaño mayor al límite configurado; un adjunto nuevo crea la versión `n+1` y no reemplaza la anterior. |
+| U | El cálculo del hash con un vector conocido; el caso de uso rechaza un tipo distinto de `application/pdf` y un tamaño mayor al límite del parámetro `pdf_max_mb` (BR-90); un adjunto nuevo crea la versión `n+1` y no reemplaza la anterior. |
 | I | El adaptador de archivos guarda en `AAAA/MM/<documento_id>/v<n>.pdf` (en un directorio temporal por prueba), y el `sha256` guardado coincide con el del archivo fixture `test/fixtures/pdf/minimo.pdf`, cuyo hash está escrito en la prueba. Un archivo con extensión `.pdf` pero contenido que no es PDF (sin la firma `%PDF-`) se rechaza. |
 | I | Si se modifica un byte del archivo en el volumen, la verificación de integridad (BR-73) reporta ese adjunto. |
 | E | Subir un PDF al registrar y descargarlo desde el detalle; el hash se muestra en la ficha del adjunto. |
 
-### 3.11 Indicadores del SIG con datos sembrados (BR-80 a BR-82)
+### 3.11 Indicadores del SIG con datos sembrados (BR-24, BR-62, BR-80 a BR-82)
 
 Las fórmulas de cada indicador están en [08-indicadores-sig.md](08-indicadores-sig.md); los valores esperados de la prueba se calculan a mano con esas fórmulas.
 
 | Nivel | Qué se prueba |
 | --- | --- |
 | U | Las funciones puras de cálculo (promedios, porcentajes de cumplimiento, tasas de devolución y rechazo) con datos en memoria, incluidos los casos con divisor cero. |
-| I | **Escenario sembrado** `escenarioSig` (`apps/api/test/semillas/escenario-sig.ts`): un conjunto pequeño y **calculable a mano** (≈ 20 documentos de ambas categorías, en dos áreas, con aprobaciones, devoluciones, rechazos, vencimientos, 2 anulados y montos en dos monedas con tipos de cambio conocidos) y un `RelojFijo`. Cada indicador tiene su valor esperado escrito en la prueba: volumen por período/área/categoría/tipo, tiempo promedio por trámite y por área, cumplimiento de plazos, cuellos de botella, carga por responsable, tasas de devolución y rechazo, y montos en trámite en moneda base (BR-81). |
-| I | BR-82: los anulados no afectan tiempos ni cumplimiento y aparecen en su contador propio. BR-80: no existe ninguna ruta para cargar cifras manualmente. RBAC: solo los roles con `SIG · VER` acceden. |
+| I | **Escenario sembrado** `escenarioSig` (`apps/api/test/semillas/escenario-sig.ts`): un conjunto pequeño y **calculable a mano** (≈ 20 documentos de ambas categorías, en dos áreas, con aprobaciones, devoluciones, rechazos, vencimientos, 2 anulados y montos en dos monedas con tipos de cambio conocidos) y un `RelojFijo`. Cada indicador tiene su valor esperado escrito en la prueba: volumen por período/área/categoría/tipo, tiempo promedio por trámite y por área, cumplimiento de plazos, cuellos de botella, carga por responsable, tasas de devolución y rechazo, montos en trámite en moneda base (BR-81: monto × `tipo_cambio.valor` del último tipo de cambio en la fecha de registro o antes) y agrupación por **clase de valor** del tipo (BR-24). |
+| I | BR-82: los anulados no afectan tiempos ni cumplimiento y aparecen en su contador propio. BR-80: no existe ninguna ruta para cargar cifras manualmente. BR-62: un documento confidencial se cuenta en los totales, pero no aparece en el detalle para quien no puede verlo. RBAC: solo quienes tienen `SIG · VER` acceden. Los cortes de período usan la zona horaria de la organización (BR-90). |
 | C | El tablero muestra los valores devueltos por MSW y aplica los filtros (período, área, categoría, tipo). |
 | E | Con la semilla E2E, el tablero muestra los totales esperados. |
+
+### 3.12 Parámetros y catálogos de configuración (BR-90, #29)
+
+| Nivel | Qué se prueba |
+| --- | --- |
+| U | Cada caso de uso lee sus valores del puerto `Parametros` y no de constantes ni de variables de entorno: con `ParametrosEnMemoria` se cambia `zona_horaria`, `semaforo_porcentaje_aviso`, `pdf_max_mb`, `login_max_intentos` y `login_bloqueo_minutos`, y el resultado cambia en consecuencia (CA-CFG-07). Validación de los valores (zona horaria IANA, moneda del catálogo, rangos; ver punto abierto P-05). Tipo de cambio: único por `(moneda, fecha)`, valor > 0. Motivos: cada acción acepta solo motivos activos de su tipo. |
+| I | Cambiar un parámetro exige `ADMINISTRACION · CONFIGURAR` (`403` sin él) y deja un evento con `entidad = parametro`, `entidad_id = <clave>`, `antes` y `despues` (BR-63). Monedas, tipos de cambio, feriados y motivos se **desactivan** y nunca se borran (BR-50); siempre hay una sola moneda con `es_base = true`. La semilla de producción tiene los valores por defecto de BR-90 (CA-CFG-05). |
+| E | El administrador agrega un feriado y el vencimiento de una etapa que comienza después lo excluye. |
+
+### 3.13 Expedientes (#30)
+
+| Nivel | Qué se prueba |
+| --- | --- |
+| U | El código `EXP-AAAA-NNNNNN` lo asigna el sistema con su propia secuencia (no consume la de documentos); la relación es una de `PRINCIPAL`, `ANEXO`, `RESPUESTA`, `REFERENCIA`; un documento activo no se asocia dos veces al mismo expediente. |
+| I | Desvincular marca `documento_expediente.activo = false` y no borra la fila (BR-50); cada asociación y desvinculación deja su evento en la bitácora (BR-70); asociar un documento que el usuario no puede ver responde `404` y la consulta de un expediente no muestra ni cuenta los documentos confidenciales que el usuario no puede ver (BR-62). |
+| E | Crear un expediente, asociar dos documentos y verlos en la consulta del primero (CA-EXP-01, CA-GEX-02). |
 
 ## 4. Relación con los criterios de aceptación
 
@@ -212,7 +232,7 @@ describe('AprobarEtapa', () => {
   it('BR-37: quien aprobó la etapa anterior no puede aprobar la siguiente', ...);
 });
 
-test('CA-12: el revisor devuelve un documento a la etapa 1 con observación', ...);
+test('CA-TRA-07: el aprobador devuelve un documento a la etapa 1 con motivo y comentario', ...);
 ```
 
 - Una prueba que cubre varias reglas las cita todas: `BR-35, BR-48: devolver reinicia el plazo de la etapa destino`.
@@ -226,7 +246,7 @@ test('CA-12: el revisor devuelve un documento a la etapa 1 con observación', ..
 | **Fábricas de persistencia** | `apps/api/test/fabricas/` | Insertan en la BD de pruebas datos válidos con sus dependencias: `crearTipo(db, { categoria: 'VALOR' })`, `crearUsuarioConRoles(db, ['APROBADOR'])`, `crearDocumentoEnTramite(db, { etapa: 2 })`. Devuelven la fila creada. |
 | **Sesiones de prueba** | `apps/api/test/auth.ts` | `sesionDe(usuario)` crea una sesión de Better Auth y devuelve las cabeceras (cookie) para `app.request()`. |
 | **Datos de la interfaz** | `apps/web/src/test/msw/` | *Handlers* de MSW y datos de ejemplo construidos y **validados con los esquemas Zod** de `packages/shared`, para que los mocks no se desvíen del contrato real. |
-| **Semillas** | `apps/api/src/infraestructura/db/semillas/` | `base` (monedas, roles, permisos, áreas, tipos, flujos, feriados), `e2e` (usuarios por rol con contraseñas conocidas y documentos en cada estado), `sig` (escenario de §3.11) y `volumen` (100 mil documentos, §7.1). Son idempotentes y deterministas (generador con semilla fija). |
+| **Semillas** | `apps/api/src/infraestructura/db/semillas/` | `base` (parámetros de BR-90, monedas, tipos de cambio, motivos, roles, permisos, áreas, tipos con su clase de valor, flujos, feriados), `e2e` (usuarios por rol con contraseñas conocidas y documentos en cada estado), `sig` (escenario de §3.11) y `volumen` (100 mil documentos, §7.1). Son idempotentes y deterministas (generador con semilla fija). |
 
 Reglas: los valores por defecto de builders y fábricas siempre son **válidos**; la prueba solo explicita lo que importa para su aserción; los identificadores y correos se generan únicos para que las pruebas puedan correr en paralelo.
 
@@ -234,7 +254,7 @@ Reglas: los valores por defecto de builders y fábricas siempre son **válidos**
 
 1. **Una base por worker:** el `globalSetup` de la suite de integración levanta PostgreSQL (Testcontainers en local; en CI se usa el servicio del job), ejecuta las migraciones una sola vez en `sgd_plantilla` y cada worker de Vitest crea `sgd_test_<worker>` con `CREATE DATABASE … TEMPLATE sgd_plantilla`. Esto evita conflictos entre workers sin reaplicar migraciones.
 2. **Por defecto, transacción por prueba:** cada prueba corre dentro de una transacción que se revierte al final (`conRollback`); los casos de uso reciben esa transacción como unidad de trabajo (las transacciones internas pasan a ser *savepoints*).
-3. **Excepción, limpieza explícita:** las pruebas que necesitan commits reales (concurrencia, *advisory locks*, job de semáforo, cadena de bitácora) se marcan con `describe.sequential` y limpian con `TRUNCATE … RESTART IDENTITY CASCADE` en `afterEach`, volviendo a cargar la semilla `base`.
+3. **Excepción, limpieza explícita:** las pruebas que necesitan commits reales (concurrencia, *advisory locks*, job de plazos, job del sello, cadena de bitácora) se marcan con `describe.sequential` y limpian con `TRUNCATE … RESTART IDENTITY CASCADE` en `afterEach`, volviendo a cargar la semilla `base`.
 4. **Archivos:** cada prueba que usa el almacén de PDF recibe un directorio temporal propio que se borra al terminar.
 5. **E2E:** el Compose de pruebas parte de un volumen vacío, aplica migraciones y las semillas `base` + `e2e`. Cada prueba crea sus propios documentos por la API (fixtures de Playwright) con asuntos únicos, de modo que no dependen del orden.
 
@@ -257,11 +277,11 @@ Reglas: los valores por defecto de builders y fábricas siempre son **válidos**
 | `BETTER_AUTH_SECRET` | cadena ficticia de 32+ caracteres | |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | |
 | `PDF_DIR` | directorio temporal | volumen de PDF |
-| `PDF_MAX_MB` | `1` | permite probar el límite con fixtures pequeños |
-| `TZ` | `UTC` | determinismo de fechas |
-| `ZONA_HORARIA_ORG` | p. ej. `America/Panama` | cálculo de días hábiles (ver vacío V5) |
+| `TZ` | `UTC` | determinismo de fechas: el proceso trabaja en UTC y la zona de la organización solo se aplica a través del parámetro `zona_horaria` |
 | `JOB_SEMAFORO_ACTIVO` | `false` | el job se dispara a mano en las pruebas |
 | `RELOJ_FIJO` | vacío; en E2E, una fecha ISO | fija el `Reloj` del servidor; **la API rechaza arrancar con esta variable si `NODE_ENV=production`** |
+
+Los valores configurables **no** van en variables de entorno: son parámetros de la tabla `parametro` (BR-90), y el dominio los lee a través del puerto `Parametros`. La semilla `base` de pruebas carga `zona_horaria = America/Panama`, `moneda_base = USD`, `semaforo_porcentaje_aviso = 75`, `pdf_max_mb = 1` (para probar el límite con fixtures pequeños), `job_plazos_minutos = 15`, `login_max_intentos = 5` y `login_bloqueo_minutos = 15`. Una prueba que necesita otro valor lo cambia en su propia transacción (integración) o en `ParametrosEnMemoria` (unitaria), y CA-CFG-05 verifica los valores por defecto de una instalación real con la semilla de producción (`pdf_max_mb = 20`).
 
 Los PDF de prueba viven en `test/fixtures/pdf/` (uno mínimo válido, uno que supera el límite y uno con extensión `.pdf` que no es PDF) con su SHA-256 documentado.
 
@@ -271,14 +291,14 @@ Los PDF de prueba viven en `test/fixtures/pdf/` (uno mínimo válido, uno que su
 
 Se ejecutan en el job nocturno `perf` (y a demanda), no en cada PR, sobre el Compose con la semilla `volumen`: **100 mil documentos** repartidos en ambas categorías, 20 tipos, 3 años, con movimientos y bitácora proporcionales.
 
-| Escenario | Medición | Objetivo propuesto (ver vacío V9) |
+| Escenario | Medición | Objetivo propuesto (ver punto abierto P-01) |
 | --- | --- | --- |
 | Búsqueda por número | p95 de `GET /api/v1/documentos?numero=` | < 200 ms |
 | Búsqueda combinada (tipo + estado + rango de fechas + texto en asunto/descripción) con paginación | p95 con 10 usuarios concurrentes | < 500 ms |
 | Búsqueda por un campo de `datos_extra` | p95 | < 500 ms |
 | Bandeja de un responsable con filtro de semáforo | p95 | < 300 ms |
 | Tablero del SIG para un año completo, sin filtros y con filtros por área/tipo | p95 | < 2 s |
-| Job de semáforo sobre todos los documentos en trámite | duración total | < 30 s |
+| Job de plazos sobre todos los documentos en trámite | duración total | < 30 s, muy por debajo del intervalo `job_plazos_minutos` |
 
 Además, una prueba de integración ejecuta `EXPLAIN` sobre las consultas de búsqueda, bandeja y SIG con la semilla `volumen` y falla si aparece un `Seq Scan` sobre `documento` o `movimiento` en las consultas filtradas. La herramienta de carga es **k6**; el resultado (JSON + resumen) se publica como artefacto y una regresión mayor al 20 % respecto a la última ejecución abre un issue.
 
@@ -358,3 +378,17 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | ¿Dónde se prueba un formulario dinámico? | Componente (y un E2E del recorrido) |
 | ¿Dónde se demuestra un `CA`? | E2E o integración, con el `CA-xx` en el nombre |
 | ¿Quién garantiza que todo esto se cumple? | El pipeline: sin checks en verde no hay merge |
+
+## 11. Puntos abiertos
+
+Las propuestas que la versión 0.1 de este documento hacía para cubrir vacíos de las fuentes ya son reglas y se incorporaron arriba: la zona horaria de la organización es un parámetro (BR-90, BR-02, BR-45) y no una variable de entorno (§6); la secuencia de numeración usa `INSERT … ON CONFLICT` (§3.1, [04-modelo-de-datos.md](04-modelo-de-datos.md)); la segregación se evalúa por pasada y reenviar no es aprobar (BR-37, §3.5), y el sello diario de la bitácora es el anclaje externo que detecta truncados y recálculos (BR-75, §3.9).
+
+Siguen abiertos estos puntos, que afectan a la estrategia de pruebas. Los puntos abiertos de las reglas, con los escenarios que dependen de ellos, están en [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md#puntos-abiertos).
+
+| ID | Punto | Qué prueba afecta | Mientras tanto |
+| --- | --- | --- | --- |
+| P-01 | Los objetivos de rendimiento de §7.1 no tienen fuente: ni [01-problema-outcome.md](01-problema-outcome.md) ni [02-arquitectura.md](02-arquitectura.md) fijan tiempos de respuesta | Job `perf` (§7.1) | Se usan los objetivos propuestos; una regresión abre un issue, pero no bloquea el merge |
+| P-02 | BR-46 no precisa cómo se cuentan los «días hábiles transcurridos» durante un día hábil en curso (09, I-09) | Tablas del semáforo (§3.7) | Los instantes de prueba evitan esa frontera |
+| P-03 | BR-75 no define el canal de envío del sello, sus destinatarios, la hora del corte diario ni si el sistema compara un sello externo (09, I-15) | Puerto `EnvioSellos` y verificador con sello (§3.9) | El envío se prueba con un falso en memoria y la verificación acepta un sello como entrada opcional |
+| P-04 | 03 y 04 no fijan el módulo de los permisos de tramitación distintos de `ANULAR` (09, I-07) | Matriz de autorización de la API (§3.8) | Se usa el módulo `TRAMITACION` |
+| P-05 | BR-90 no define los rangos válidos de los parámetros (09, I-14) | Validación de parámetros (§3.12) | Zona horaria IANA válida, moneda base activa del catálogo, porcentaje entre 1 y 100 y los demás enteros positivos |
