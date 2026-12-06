@@ -79,7 +79,7 @@ Cada regla tiene un identificador `BR-xx` que se cita en el modelo de datos, la 
 
 | ID | Regla |
 | --- | --- |
-| BR-60 | Un permiso es la combinación **módulo + acción + alcance**. El alcance es una categoría, un tipo de documento específico o *todos*, nunca categoría y tipo a la vez. Un usuario puede hacer algo solo si alguno de sus roles tiene el permiso activo. Las reglas no dependen del nombre de los roles, solo de sus permisos. |
+| BR-60 | Un permiso es la combinación **módulo + acción + alcance**. El alcance es una categoría, un tipo de documento específico o *todos*, nunca categoría y tipo a la vez. Un usuario puede hacer algo solo si alguno de sus roles tiene el permiso activo. Las reglas no dependen del nombre de los roles, solo de sus permisos. Las acciones de trámite (`ENVIAR`, `REENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`) pertenecen al módulo `TRAMITACION`. |
 | BR-61 | Por defecto todo está denegado: si un permiso no está otorgado, no existe. |
 | BR-62 | Un usuario consulta solo los documentos de las categorías y tipos para los que tiene `VER`. Un documento **confidencial** solo lo ven quienes participaron o participan en su flujo (el registrador, los responsables de las etapas recorridas y la actual, y los asignados) y quienes tienen `EXPEDIENTES · VER_CONFIDENCIAL`. Un documento que el usuario no puede ver responde como **inexistente**. En los indicadores del SIG, los confidenciales se cuentan, pero sin mostrar su detalle. |
 | BR-63 | Los cambios de usuarios, roles, permisos, flujos, tipos, campos y parámetros, y los bloqueos y desbloqueos de cuentas, quedan en la bitácora. |
