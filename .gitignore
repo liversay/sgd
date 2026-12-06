@@ -1,0 +1,26 @@
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Dependencias y builds (para la etapa de implementación)
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Editores
+.vscode/
+.idea/
+
+# Herramientas locales
+.claude/settings.local.json
+.worktrees/
+
+# Datos locales
+data/pdfs/
