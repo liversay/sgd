@@ -1,8 +1,8 @@
 ---
 title: "Sistema de Gestión Documental — Problema / Outcome"
 author: "Simon Espino"
-date: 2026-12-06
-version: "0.2"
+date: 2026-12-08
+version: "0.3"
 ---
 
 # Sistema de Gestión Documental (SGD)
@@ -50,9 +50,9 @@ Cada documento debe registrarse, pasar por las áreas que deben revisarlo y qued
 
 | Rol | Qué necesita lograr |
 | --- | --- |
-| **Registrador** (recepción / mesa de entrada) | Registrar un documento rápido (PDF o manual) en el menú de su categoría y obtener su número de registro |
+| **Registrador** (recepción / mesa de entrada) | Registrar un documento rápido en el menú de su categoría, a mano o cargando un PDF del que el sistema extrae los datos, y obtener su número de registro |
 | **Revisor** (analista de área) | Ver su bandeja de pendientes, revisar y aprobar, rechazar o devolver con observaciones |
-| **Aprobador** (jefe de área) | Aprobar en su etapa, autorizar los documentos de valor y supervisar la carga y los plazos de su área |
+| **Aprobador** (jefe de oficina) | Aprobar en su etapa, autorizar los documentos de valor, reasignar y supervisar la carga y los plazos de su oficina. **Solo ve los datos de su oficina** |
 | **Usuario de consulta** | Saber el estado y la ubicación de un documento y ver su expediente |
 | **Gerencia / Dirección** | Ver indicadores de volumen, tiempos, cumplimiento y montos en trámite para tomar decisiones |
 | **Administrador** | Mantener catálogos (incluidos los tipos, subtipos y campos de cada tipo), configurar flujos y gestionar usuarios, roles y permisos |
@@ -73,36 +73,37 @@ Cada documento debe registrarse, pasar por las áreas que deben revisarlo y qued
 | De (remitente) | ✔ | — |
 | Para (destinatario) | ✔ | — |
 | Asunto | ✔ | — |
-| Monto (y moneda) | — | ✔ |
+| Monto (en balboas, B/.) | — | ✔ |
+| Fecha de vencimiento (opcional) | — | ✔ |
 | Proveedor / acreedor | — | ✔ |
 | Descripción | ✔ | ✔ |
 | Campos adicionales definidos para el tipo | ✔ | ✔ |
-| PDF adjunto (opcional) | ✔ | ✔ |
+| Datos extraídos de un PDF (opcional; el PDF **no se guarda**, solo su huella) | ✔ | ✔ |
 | **Datos de auditoría:** id, número de registro, fecha y usuario de creación, fecha y usuario de última modificación | ✔ | ✔ |
 
 ### 4.2 Resultado por módulo
 
 | Módulo | Resultado para el usuario | Criterio de éxito |
 | --- | --- | --- |
-| **Registro de documentos administrativos** | Desde el menú *Administrativos*, ingresa un documento cargando un PDF o registrando sus datos a mano (tipo, de, para, asunto, descripción y los campos adicionales del tipo). El sistema le asigna un número de registro único (p. ej. `SGD-2026-000123`) | Ningún documento queda sin número y no hay números repetidos |
-| **Registro de documentos de valor** | Desde el menú *De valor*, ingresa un documento con tipo, subtipo, monto, proveedor/acreedor, descripción y los campos adicionales del tipo. El sistema le asigna un número único | Ningún documento de valor queda sin monto ni proveedor/acreedor; no hay números repetidos |
-| **Mantenimiento de tipos y campos** | Crea tipos de documento dentro de una categoría, sus subtipos (en los de valor) y los **campos adicionales** de cada tipo: nombre, etiqueta, tipo de dato, obligatorio, orden, opciones y si está activo | Agregar un tipo o un campo no requiere cambios de código, y los formularios de registro lo muestran de inmediato |
-| **Tramitación (workflows)** | El documento sigue el flujo de su tipo, con etapas en orden. En cada etapa, el responsable puede **aprobar** (pasa a la siguiente etapa o finaliza), **rechazar** (cierra el trámite con motivo) o **devolver** (regresa a una etapa anterior con observación). Los documentos de valor que superan un monto definido requieren una aprobación adicional. Las bandejas están separadas por categoría | Ningún documento avanza sin cumplir las validaciones de su etapa (campos obligatorios, adjuntos, comentario, rol autorizado) |
-| **Seguimiento** | Consulta el estado, la etapa, el área y el responsable actual, y el tiempo que lleva el documento en la etapa. Ve un semáforo de plazos: **en tiempo**, **por vencer** y **vencido** | El estado se conoce sin preguntar a nadie, y el aviso de *por vencer* aparece antes del vencimiento |
+| **Registro de documentos administrativos** | Desde el menú *Administrativos*, ingresa un documento a mano o **cargando un PDF del que el sistema extrae** tipo, de, para, asunto, descripción y los campos adicionales del tipo, para que el usuario los revise y confirme. El sistema le asigna un número de registro único (p. ej. `SGD-2026-000123`) y el trámite **empieza en ese momento** | Ningún documento queda sin número y no hay números repetidos |
+| **Registro de documentos de valor** | Desde el menú *De valor*, ingresa un documento, a mano o extrayendo los datos de un PDF, con tipo, subtipo, monto en B/., proveedor/acreedor, descripción y los campos adicionales del tipo. El sistema le asigna un número único y el trámite empieza | Ningún documento de valor queda sin monto ni proveedor/acreedor; no hay números repetidos |
+| **Mantenimiento de tipos y campos** | Crea tipos de documento dentro de una categoría, sus subtipos (en los de valor) y los **campos adicionales** de cada tipo (nombre, etiqueta, tipo de dato, obligatorio, orden, opciones y si está activo) y las **reglas de extracción** que indican dónde está cada campo en el PDF | Agregar un tipo o un campo no requiere cambios de código, y los formularios de registro lo muestran de inmediato |
+| **Tramitación (workflows)** | El documento sigue el flujo de su tipo, con etapas en orden. En cada etapa, el responsable puede **aprobar** (pasa a la siguiente etapa o finaliza), **rechazar** (cierra el trámite con motivo) o **devolver** (regresa a una etapa anterior o a la oficina de origen, con motivo y observación). Los documentos de valor que alcanzan un monto definido requieren una aprobación adicional. El jefe de la oficina puede reasignar un documento a otro usuario. Las bandejas están separadas por categoría | Ningún documento avanza sin cumplir las validaciones de su etapa (campos obligatorios, comentario, rol autorizado) |
+| **Seguimiento** | Consulta el estado, la etapa, la oficina y el responsable actual, y el tiempo que lleva el documento en la oficina. Ve un semáforo con un plazo de **30 días hábiles por oficina**: **en tiempo**, **por vencer** y **vencido** | El estado se conoce sin preguntar a nadie, y el aviso de *por vencer* aparece antes del vencimiento |
 | **Consulta de expedientes** | Busca por número, tipo, área, estado, fechas, remitente, proveedor/acreedor o asunto. Ve el expediente con sus documentos asociados y la línea de tiempo del trámite | Un expediente completo y su historial se encuentran en una sola búsqueda |
-| **Administración** | Mantiene los catálogos (áreas, terceros, monedas y tipos de cambio, feriados, motivos de rechazo/devolución/anulación, parámetros, etc.), configura los flujos de cada tipo (etapas en orden, responsable, plazo, validaciones y umbrales de monto) y gestiona usuarios, roles y los permisos de cada rol | Cambiar un flujo o un catálogo no requiere cambios de código |
-| **Seguridad (RBAC)** | Cada usuario ve y hace solo lo que su rol permite. El administrador define los permisos de cada rol desde una pantalla, combinando **módulo + acción + categoría/tipo de documento** (p. ej. *Tramitación · Aprobar · Memorando*, *Registro · Crear · De valor*) | Cero accesos o acciones fuera de los permisos del rol |
+| **Administración** | Mantiene los catálogos (oficinas con su jefe, terceros, **días feriados**, motivos de rechazo/devolución/anulación, parámetros, etc.), configura los flujos de cada tipo (etapas en orden, oficina y rol responsable, validaciones y umbrales de monto) y gestiona usuarios, roles y los permisos de cada rol | Cambiar un flujo o un catálogo no requiere cambios de código |
+| **Seguridad (RBAC)** | Cada usuario ve y hace solo lo que su rol permite. El administrador define los permisos de cada rol desde una pantalla, combinando **módulo + acción + categoría/tipo de documento + oficina** (p. ej. *Tramitación · Aprobar · Memorando · su oficina*). Los jefes solo ven los datos de su oficina | Cero accesos o acciones fuera de los permisos del rol |
 | **Auditoría y trazabilidad** | Toda acción sobre un documento queda registrada (**quién, qué, cuándo**, sobre qué documento y los valores antes y después) en una bitácora que no se puede editar ni borrar. Ningún documento se elimina: un documento anulado queda marcado con su motivo. El auditor puede **verificar que la bitácora no fue alterada**, consultarla con filtros y exportarla a CSV | El 100 % de las acciones queda en la bitácora, se puede consultar y exportar, y cualquier alteración se detecta |
-| **Información gerencial (SIG)** | Ve indicadores por período, área, categoría y tipo: volumen, tiempos por trámite y por área, cumplimiento de plazos, cuellos de botella, carga de trabajo, tasa de devoluciones y rechazos, y montos en trámite de los documentos de valor | Los indicadores salen directamente de lo registrado, sin recopilar datos a mano |
+| **Información gerencial (SIG)** | Ve indicadores por período, área, categoría y tipo: volumen, tiempos por trámite y por área, cumplimiento de plazos, cuellos de botella, carga de trabajo, tasa de devoluciones y rechazos, y montos en trámite (en B/.) de los documentos de valor. Cada jefe ve los indicadores de su oficina y Gerencia ve los de todas | Los indicadores salen directamente de lo registrado, sin recopilar datos a mano |
 
 ### 4.3 Ciclo de vida del documento
 
 ```
-Registrado → En trámite (etapa 1 … n) → Finalizado → Archivado
-Desvíos:   Devuelto (vuelve a una etapa anterior)
+Registro = inicio del trámite → En trámite (oficina 1 … n) → Finalizado → Archivado
+Desvíos:   Devuelto (vuelve a una oficina anterior o a la de origen)
            Rechazado (cierra con motivo)
            Anulado (con motivo; no se borra)
-Semáforo:  en tiempo · por vencer · vencido
+Semáforo:  30 días hábiles por oficina → en tiempo · por vencer · vencido
 ```
 
 ---
@@ -120,3 +121,4 @@ Semáforo:  en tiempo · por vencer · vencido
 | --- | --- | --- |
 | 0.1 | 2026-12-02 | Versión inicial |
 | 0.2 | 2026-12-06 | Catálogo de tipos abierto; categorías administrativo y de valor con menús y campos propios; mantenimiento de campos por tipo; rol Gerencia y módulo SIG; anulación y bitácora verificable |
+| 0.3 | 2026-12-08 | El trámite empieza al registrar; plazo de 30 días hábiles por oficina; montos en B/.; el PDF sirve para extraer datos y no se guarda; los jefes solo ven su oficina; mantenimiento de feriados |
