@@ -32,7 +32,7 @@ También: [CHANGELOG](CHANGELOG.md) · [AI Development Log](AI_DEVELOPMENT_LOG.m
 | --- | --- |
 | Frontend | React SPA · shadcn/ui · Tailwind CSS · TanStack Query |
 | Backend | Node.js · Hono (monolito con Clean Architecture) |
-| Datos | PostgreSQL · Drizzle ORM · volumen para los PDF |
+| Datos | PostgreSQL · Drizzle ORM (los PDF no se almacenan: solo se extraen sus datos) |
 | Autenticación | Better Auth + RBAC propio |
 | Ejecución | Docker Compose |
 | Pruebas | Vitest · Testing Library · Playwright · GitHub Actions |

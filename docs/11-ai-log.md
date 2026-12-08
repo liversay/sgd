@@ -47,3 +47,37 @@ Registro detallado de cada sesión de desarrollo asistida por IA: **qué se pidi
 - Pedir a los agentes que **reporten vacíos sin editar las fuentes** fue muy útil: aparecieron los mismos vacíos desde varios ángulos, lo que ayudó a priorizar.
 - Escribir primero los documentos base y después paralelizar evitó conflictos de edición.
 - La IA tendió a adelantar decisiones técnicas que no le correspondían (iteración 1). Para próximas sesiones: **preguntar antes de proponer tecnología**.
+
+---
+
+## Sesión 2 — 2026-12-08 — Cierre de puntos abiertos y decisiones del product owner
+
+**Herramienta:** Claude Code (Opus) como coordinador, con 3 subagentes revisores en paralelo.
+
+### Prompt
+> Dime todos los puntos abiertos aquí en el chat para realizar los cambios pertinentes.
+
+La IA juntó en 26 decisiones (D-01 a D-26) los aproximadamente 40 puntos abiertos repartidos en los documentos 05 a 10, cada una con una propuesta. El humano respondió indicando solo lo que cambiaba; el resto de las propuestas quedó aceptado.
+
+### Decisiones del humano
+
+| Decisión | Efecto |
+| --- | --- |
+| La zona horaria es Panamá | `America/Panama`, fija en el MVP (BR-90) |
+| Los jefes solo ven los datos de su área | BR-65 y `permiso.alcance_oficina` (`TODAS`/`PROPIA`) |
+| El trámite empieza al registrar el documento (D-01, D-02) | Se eliminan el estado `REGISTRADO` y la acción `ENVIAR` (BR-32) |
+| El semáforo es de 30 días por oficina | Plazo único de 30 días hábiles por oficina, como parámetro (BR-45); las etapas ya no tienen plazo propio |
+| Todas las áreas tienen jefe (D-05) | BR-42 y `CHECK` en `area`; no se escala a áreas padre |
+| Los montos siempre son en B/. | Se eliminan monedas, tipos de cambio y conversiones (BR-16, BR-81) |
+| Debe existir un mantenimiento de días feriados (D-13) | BR-46, con recálculo de vencimientos |
+| El PDF sirve para tomar sus campos y registrarlos automáticamente; no habrá repositorio de archivos | Extracción en memoria con reglas por tipo (BR-06, BR-25); se eliminan `adjunto` y el volumen de PDF; se guarda solo el hash. Issue #32 |
+
+**Supuesto de la IA, pendiente de validar:** «30 días por oficina» se interpretó como **días hábiles**, porque el mantenimiento de feriados solo tiene efecto si se cuentan días hábiles.
+
+### Ejecución
+1. El coordinador actualizó `01` (v0.3), `02` (v0.2), `03` (v0.3) y `04` (v0.3). Además creó el issue #32 y actualizó los issues #16, #17, #19, #20, #23, #28 y #29.
+2. Se lanzaron en paralelo 3 subagentes revisores que alinearon `05`+`06`, `07`+`08` y `09`+`10` con la v0.3 y eliminaron las secciones de puntos abiertos ya resueltos.
+
+### Lecciones
+- Juntar los puntos abiertos en una sola lista, cada uno con su propuesta, permitió que el humano respondiera solo con las excepciones.
+- Las decisiones de negocio del humano cambiaron supuestos estructurales (almacenamiento de PDF, monedas, inicio del trámite) que la IA había dado por sentados. Conviene validar esos supuestos al principio.

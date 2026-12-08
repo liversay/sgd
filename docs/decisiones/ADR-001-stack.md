@@ -22,7 +22,7 @@ El SGD necesita una interfaz web con formularios dinámicos (los campos varían 
 | Base de datos | **PostgreSQL** | Transacciones, `jsonb` + GIN, búsqueda de texto, `numeric` exacto para los montos |
 | Validación | **Zod** (en `packages/shared`) | Un mismo esquema en el cliente y en el servidor, y esquemas dinámicos para los campos adicionales |
 | Arquitectura | **Monolito** con Clean Architecture | Ver [02-arquitectura.md](../02-arquitectura.md) |
-| Ejecución | **Docker Compose** | API, PostgreSQL y un volumen de PDF reproducibles en cualquier equipo |
+| Ejecución | **Docker Compose** | API y PostgreSQL reproducibles en cualquier equipo |
 | Pruebas | Vitest, Testing Library, Playwright | Ver [10-estrategia-de-pruebas.md](../10-estrategia-de-pruebas.md) |
 | Lenguaje | **TypeScript** estricto en todo el monorepo | Contratos compartidos entre la web y la API |
 
