@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.2"
-date: 2026-12-06
+version: "0.3"
+date: 2026-12-08
 ---
 
 # Contrato de la API REST
@@ -17,18 +17,18 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
 | Tema | Convención |
 | --- | --- |
 | Prefijo y versión | Todas las rutas de negocio cuelgan de `/api/v1`. Un cambio incompatible crea `/api/v2`; mientras tanto solo se agregan campos opcionales o rutas nuevas. |
-| Formato | `application/json; charset=utf-8` en request y response, salvo la carga de PDF (`multipart/form-data`), la descarga de PDF (`application/pdf`) y las exportaciones (`text/csv`). |
-| Nombres en el JSON | **camelCase** en el JSON y **snake_case** en la BD. El mapeo lo hace la capa de infraestructura (Drizzle). Ejemplos: `tipo_documento_id` → `tipoDocumentoId`, `datos_extra` → `datosExtra`, `etapa_vence_en` → `etapaVenceEn`, `moneda_codigo` → `monedaCodigo`. **Excepciones:** las claves dentro de `datosExtra` son las `clave` de `campo_definicion` y se envían tal cual, en `snake_case` (BR-20); lo mismo ocurre con las claves de `parametro` (`zona_horaria`, `pdf_max_mb`…) y con los nombres de columna de `camposRequeridos` (`tercero_id`). |
-| Rutas | En español, en minúsculas y con guiones (`/tipos-documento`, `/linea-tiempo`). Los recursos van en plural. |
-| Enumeraciones | Se envían con el mismo valor que en la BD: `ADMINISTRATIVO`, `EN_TRAMITE`, `POR_VENCER`, `APROBAR`, `lista_multiple`, etc. |
-| Identificadores | `uuid` (UUID v7) salvo `moneda.codigo` (`char(3)`), `parametro.clave` (`varchar(50)`) y `bitacora.id` (entero). |
-| Fechas | Instantes en ISO 8601 UTC (`2026-12-06T14:30:00Z`); fechas sin hora como `AAAA-MM-DD`. Los días hábiles, el año del correlativo y los cortes por día se calculan en la zona horaria de la organización (parámetro `zona_horaria`, BR-90). |
-| Montos | Como **cadena decimal** (`"15000.50"`) para no perder precisión (`numeric(18,2)`, BR-16). Los tipos de cambio también son cadenas (`numeric(18,6)`). |
-| Envoltura | Un recurso se responde como `{ "datos": {…} }` y puede incluir `"advertencias": […]` (p. ej. BR-07). Una lista se responde como `{ "datos": […], "paginacion": {…} }` (§3). |
+| Formato | `application/json; charset=utf-8` en request y response, salvo la extracción de datos de un PDF (`multipart/form-data`, §5.5), la descarga de un sello (§5.14) y las exportaciones (`text/csv`). La API **no sirve ni almacena PDF** (BR-06). |
+| Nombres en el JSON | **camelCase** en el JSON y **snake_case** en la BD. El mapeo lo hace la capa de infraestructura (Drizzle). Ejemplos: `tipo_documento_id` → `tipoDocumentoId`, `datos_extra` → `datosExtra`, `oficina_vence_en` → `oficinaVenceEn`, `pdf_origen_sha256` → `pdfOrigenSha256`, `alcance_oficina` → `alcanceOficina`. **Excepciones:** las claves dentro de `datosExtra` son las `clave` de `campo_definicion` y se envían tal cual, en `snake_case` (BR-20); lo mismo ocurre con las claves de `parametro` (`plazo_oficina_dias`, `pdf_max_mb`…), con los nombres de columna de `camposRequeridos` (`tercero_id`) y con el `campo` de una regla de extracción. |
+| Rutas | En español, en minúsculas y con guiones (`/tipos-documento`, `/reglas-extraccion`, `/linea-tiempo`). Los recursos van en plural. |
+| Enumeraciones | Se envían con el mismo valor que en la BD: `ADMINISTRATIVO`, `EN_TRAMITE`, `POR_VENCER`, `APROBAR`, `PROPIA`, `lista_multiple`, etc. |
+| Identificadores | `uuid` (UUID v7) salvo `parametro.clave` (`varchar(50)`) y `bitacora.id` (entero). |
+| Fechas | Instantes en ISO 8601 UTC (`2026-12-07T14:30:00Z`); fechas sin hora como `AAAA-MM-DD`. Los días hábiles, el año del correlativo, los cortes por día y el sello diario se calculan con la hora de Panamá (`America/Panama`, fija en el MVP, BR-90). |
+| Montos | Siempre en **balboas (B/.)** (BR-16), como **cadena decimal** con 2 decimales (`"15000.50"`) para no perder precisión (`numeric(18,2)`). No hay campo de moneda ni conversiones. La SPA los muestra como `B/. 15,000.50`. |
+| Envoltura | Un recurso se responde como `{ "datos": {…} }` y puede incluir `"advertencias": […]` (p. ej. BR-07, BR-43). Una lista se responde como `{ "datos": […], "paginacion": {…} }` (§3). |
 | Creación | `201 Created` con el recurso en `datos` y la cabecera `Location`. |
-| Acciones | Las operaciones que no son CRUD (aprobar, devolver, reasignar, verificar…) son `POST` sobre un sub-recurso verbal: `/…/acciones/aprobar`, `/…/verificaciones`. |
-| Activar / desactivar | Catálogos, campos, permisos y vínculos con expedientes se desactivan con `PATCH { "activo": false }` y se reactivan con `{ "activo": true }`. La bitácora registra la acción como `<entidad>.desactivar` o `<entidad>.activar` (BR-63, BR-70). |
-| Borrado | La API **no tiene rutas `DELETE`**. Nada se borra físicamente: documentos, movimientos, adjuntos, catálogos, campos, permisos ni vínculos con expedientes (BR-21, BR-50), y tampoco los eventos de la bitácora (BR-71). |
+| Acciones | Las operaciones que no son CRUD (aprobar, devolver, reasignar, extraer, verificar…) son `POST` sobre un sub-recurso verbal: `/…/acciones/aprobar`, `/…/extraer`, `/…/verificaciones`. |
+| Activar / desactivar | Catálogos, campos, reglas de extracción, feriados, permisos y vínculos con expedientes se desactivan con `PATCH { "activo": false }` y se reactivan con `{ "activo": true }`. La bitácora registra la acción como `<entidad>.desactivar` o `<entidad>.activar` (BR-63, BR-70). |
+| Borrado | La API **no tiene rutas `DELETE`**. Nada se borra físicamente: documentos, movimientos, catálogos, campos, feriados, permisos, asignaciones de roles ni vínculos con expedientes (BR-21, BR-46, BR-50), y tampoco los eventos de la bitácora (BR-71). |
 | Concurrencia | `GET` de un recurso editable devuelve `ETag` (derivado de `actualizadoEn`). Los `PATCH` y `PUT` exigen `If-Match`; si el recurso cambió, la API responde `412` (§2). |
 | Trazabilidad | Cada respuesta incluye `X-Request-Id`. El mismo valor aparece como `traceId` en los errores y se guarda en el contexto de auditoría. |
 | Exportaciones | Toda exportación (bitácora, SIG, listados de documentos y de expedientes) se transmite como CSV UTF-8 con BOM y deja un evento `<recurso>.exportar` en la bitácora con los filtros usados (BR-74). |
@@ -45,7 +45,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
   | GET | `/api/auth/get-session` | Sesión actual (lo usa el middleware y la SPA al arrancar) |
 
 - La sesión viaja en una **cookie** emitida por Better Auth con `HttpOnly`, `Secure` (en producción) y `SameSite=Lax`. La API no acepta tokens en cabeceras `Authorization`.
-- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (área, roles, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo.
+- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo.
 - El perfil, los permisos efectivos y los parámetros que necesita la SPA se obtienen con `GET /api/v1/sesion` (§5.1).
 
 ### 1.3 Protección CSRF
@@ -62,11 +62,12 @@ Cada ruta declara el permiso que exige como **módulo · acción · alcance** (B
 - **Alcance `<tipo>`**: se compara con el tipo del documento (y por tanto con su categoría). Lo satisface un permiso activo con ese `tipo_documento_id`, con su `categoria` o con alcance *todos*.
 - **Alcance `<categoría>`**: lo fija la ruta (`ADMINISTRATIVO` en `/documentos/administrativos`, `VALOR` en `/documentos/valor` y en la creación de terceros). Lo satisface un permiso con esa categoría o con alcance *todos*. En los listados, los resultados se **filtran** a los tipos que el usuario puede ver.
 - **Alcance `todos`**: el permiso debe tener `categoria` y `tipo_documento_id` nulos.
-- Un permiso nunca tiene categoría y tipo a la vez (BR-60), y solo cuentan los permisos con `activo = true`.
+- **Alcance de oficina** (BR-60, BR-65): cada permiso tiene además `alcanceOficina`, `TODAS` o `PROPIA`. Con `PROPIA`, el permiso solo cubre los **datos de la oficina del usuario** (`usuario.area_id`): los documentos que se originaron en ella (`area_origen_id`), los que están en ella (`area_actual_id`) y los que pasaron por ella según sus movimientos (`movimiento.area_id`). Se aplica en el detalle, las acciones, los listados, las bandejas, el seguimiento, los expedientes, las exportaciones y el SIG. Si el usuario tiene el mismo permiso con `TODAS` en otro rol, prevalece `TODAS` (los permisos se suman).
+- Un permiso nunca tiene categoría y tipo a la vez (BR-60), y solo cuentan los permisos con `activo = true` de roles activos asignados con `usuario_rol.activo = true`.
 - Lo que no está otorgado está denegado (BR-61) → `403 SIN_PERMISO`.
-- Además del permiso, las acciones de trámite verifican el **rol responsable y el área** de la etapa y, si la hay, la **asignación** a un usuario concreto (BR-36, BR-41).
+- Además del permiso, las acciones de trámite verifican el **rol responsable y la oficina** de la etapa o, si lo hay, que el usuario sea el **responsable asignado**; la asignación reemplaza la condición de pertenecer a la oficina (BR-36, BR-41).
 - Ninguna ruta depende del nombre de un rol: solo de los permisos (BR-60).
-- Un documento que el usuario **no puede ver**, porque no tiene `VER` sobre su tipo o porque es confidencial y no participa en su flujo (BR-62), se responde como `404 NO_ENCONTRADO`, para no revelar su existencia. Si lo puede ver pero le falta el permiso de la acción, la respuesta es `403 SIN_PERMISO`.
+- Un documento que el usuario **no puede ver**, porque no tiene `VER` sobre su tipo, porque su permiso es `PROPIA` y el documento no es de su oficina, o porque es confidencial y el usuario no está entre quienes pueden verlo (BR-62), se responde como `404 NO_ENCONTRADO`, para no revelar su existencia. Si lo puede ver pero le falta el permiso de la acción, la respuesta es `403 SIN_PERMISO`.
 
 ## 2. Formato de error
 
@@ -96,28 +97,28 @@ Todos los errores usan la misma estructura:
 | `codigo` | ✔ | Código estable, en mayúsculas, para que la SPA decida qué mostrar (tabla siguiente) |
 | `mensaje` | ✔ | Texto en español, apto para mostrar al usuario |
 | `regla` | — | Regla `BR-xx` violada, cuando la hay |
-| `detalles` | — | Errores por campo. `campo` usa la ruta del JSON en camelCase (`monto`, `datosExtra.clave`, `etapas[2].plazoDiasHabiles`); `codigo` es el código de Zod o del dominio (`requerido`, `formato`, `minimo`, `maximo`, `no_permitido`, `inactivo`, `duplicado`) |
+| `detalles` | — | Errores por campo. `campo` usa la ruta del JSON en camelCase (`monto`, `datosExtra.clave`, `etapas[2].areaId`); `codigo` es el código de Zod o del dominio (`requerido`, `formato`, `minimo`, `maximo`, `no_permitido`, `inactivo`, `duplicado`) |
 | `traceId` | ✔ | Igual a `X-Request-Id` |
 
 ### 2.1 Códigos HTTP
 
 | HTTP | `codigo` | Cuándo | Reglas típicas |
 | --- | --- | --- | --- |
-| 400 | `SOLICITUD_INVALIDA` | JSON mal formado, `multipart` sin la parte `datos`, parámetros de consulta inválidos | — |
+| 400 | `SOLICITUD_INVALIDA` | JSON mal formado, `multipart` sin la parte `archivo` o `tipoDocumentoId`, parámetros de consulta inválidos | — |
 | 401 | `NO_AUTENTICADO` | Sin sesión, sesión vencida, usuario sin perfil o inactivo | — |
-| 403 | `SIN_PERMISO` | Falta el permiso módulo · acción · alcance, el usuario no es responsable de la etapa, no es el asignado, no tiene el documento a su cargo o no es la jefatura del área | BR-36, BR-41, BR-51, BR-52, BR-60, BR-61 |
+| 403 | `SIN_PERMISO` | Falta el permiso módulo · acción · alcance (incluido el de oficina), el usuario no es responsable de la etapa, no es el asignado, no tiene el documento a su cargo o no es el jefe de la oficina | BR-36, BR-41, BR-51, BR-52, BR-60, BR-61, BR-65 |
 | 403 | `CSRF_INVALIDO` | `Origin` / `Referer` ausente o no confiable | — |
-| 404 | `NO_ENCONTRADO` | El recurso no existe, no pertenece a la categoría de la ruta o el usuario no lo puede ver (por alcance o por confidencialidad) | BR-10, BR-62 |
-| 409 | `TRANSICION_INVALIDA` | La acción no es válida para el estado actual del documento (p. ej. aprobar un `REGISTRADO`, editar datos en `EN_TRAMITE`, anular un `FINALIZADO`) | BR-32 a BR-35, BR-40, BR-41, BR-51, BR-52 |
-| 409 | `RECURSO_DUPLICADO` | Violación de unicidad: código de tipo, clave de campo, identificación de tercero, tipo de cambio o feriado de la misma fecha, permiso repetido… | BR-17, BR-20 |
+| 404 | `NO_ENCONTRADO` | El recurso no existe, no pertenece a la categoría de la ruta o el usuario no lo puede ver (por alcance, por oficina o por confidencialidad) | BR-10, BR-62, BR-65 |
+| 409 | `TRANSICION_INVALIDA` | La acción no es válida para el estado actual del documento (p. ej. editar datos en `EN_TRAMITE`, reenviar un documento que no está `DEVUELTO`, anular un `FINALIZADO`) | BR-33 a BR-35, BR-40, BR-41, BR-51, BR-52 |
+| 409 | `RECURSO_DUPLICADO` | Violación de unicidad: código de tipo, clave de campo, regla de extracción del mismo campo, identificación de tercero, feriado de la misma fecha, motivo repetido… | BR-17, BR-20, BR-25, BR-46 |
 | 412 | `EDICION_CONCURRENTE` | `If-Match` no coincide con el `ETag` actual | — |
-| 413 | `ARCHIVO_DEMASIADO_GRANDE` | El PDF supera el tamaño máximo (parámetro `pdf_max_mb`) | BR-06, BR-90 |
+| 413 | `ARCHIVO_DEMASIADO_GRANDE` | El PDF enviado a `/extraer` supera el tamaño máximo (parámetro `pdf_max_mb`) | BR-06, BR-90 |
 | 415 | `TIPO_ARCHIVO_NO_SOPORTADO` | El archivo no es `application/pdf` (se verifica la firma `%PDF`, no solo la extensión) | BR-06 |
 | 422 | `VALIDACION` | El cuerpo no cumple el esquema Zod (campos base o adicionales); siempre trae `detalles` | BR-13 a BR-20, BR-22 |
-| 422 | `REGLA_NEGOCIO` | Los datos son válidos pero violan una regla de dominio; siempre trae `regla` | BR-08, BR-12, BR-15, BR-33, BR-35, BR-37, BR-38, BR-41, BR-60, BR-81… |
-| 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, exportaciones) | — |
+| 422 | `REGLA_NEGOCIO` | Los datos son válidos pero violan una regla de dominio; siempre trae `regla` (p. ej. un PDF sin texto seleccionable, una oficina activa sin jefe) | BR-06, BR-08, BR-12, BR-15, BR-25, BR-30, BR-33, BR-35, BR-37, BR-38, BR-41, BR-42, BR-60… |
+| 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, extracción de PDF, exportaciones) | — |
 | 500 | `ERROR_INTERNO` | Error no controlado; el detalle técnico solo va al log | — |
-| 503 | `SERVICIO_NO_DISPONIBLE` | BD o volumen de PDF no disponibles | — |
+| 503 | `SERVICIO_NO_DISPONIBLE` | Base de datos no disponible | — |
 
 **Criterio 409 frente a 422:** `409` indica un conflicto con el **estado actual** del recurso (otro usuario pudo cambiarlo; refrescar puede resolverlo). `422` indica que la petición **por sí misma** incumple una regla.
 
@@ -134,6 +135,8 @@ Todas las rutas que devuelven listas están paginadas.
 | Filtros | `estado=EN_TRAMITE,DEVUELTO` | Igualdad; varios valores separados por coma equivalen a «o» |
 | Rangos | `creadoDesde=2026-11-01&creadoHasta=2026-11-30` | Sufijos `Desde` / `Hasta` (inclusive) en fechas, `Min` / `Max` en números (`montoMin`) |
 | `activo` | `activo=true` | En catálogos. Por defecto se devuelven solo los activos; `activo=false` o `activo=todos` muestra los inactivos |
+
+Los listados de documentos, bandejas, expedientes, exportaciones y SIG se filtran **en SQL, antes de paginar**, por el alcance de tipo o categoría, por el **alcance de oficina** (BR-65) y por la confidencialidad (BR-62), de modo que `total` y las páginas solo cuentan lo que el usuario puede ver. Con permisos `PROPIA`, los filtros `areaActualId` y `areaOrigenId` solo aceptan la oficina del usuario; otra oficina devuelve una lista vacía.
 
 ```json
 {
@@ -160,7 +163,10 @@ La bitácora admite además paginación por cursor (`despuesDeId`) porque su `id
   "descripcion": "Se solicita revisión de cláusulas de penalidad.",
   "datosExtra": { "referencia_externa": "OP-2026-88", "fecha_recepcion": "2026-12-05" },
   "confidencial": false,
+  "pdfOrigenNombre": "memo-88.pdf",
+  "pdfOrigenSha256": "9f2c4b7a0d1e3f5a6b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3be1",
   "areaOrigen": { "id": "0193…ar01", "codigo": "REC", "nombre": "Recepción" },
+  "areaActual": { "id": "0193…ar05", "codigo": "LEG", "nombre": "Legal" },
   "estado": "EN_TRAMITE",
   "flujo": { "id": "0193…f001", "version": 3 },
   "etapaActual": {
@@ -169,22 +175,22 @@ La bitácora admite además paginación por cursor (`despuesDeId`) porque su `id
     "rol": { "id": "0193…r002", "codigo": "REVISOR", "nombre": "Revisor" }
   },
   "responsable": null,
-  "etapaIngresoEn": "2026-12-06T13:10:00Z",
-  "etapaVenceEn": "2026-12-09T13:10:00Z",
+  "oficinaIngresoEn": "2026-12-09T14:10:00Z",
+  "oficinaVenceEn": "2027-01-23T04:59:59Z",
   "semaforo": "EN_TIEMPO",
-  "motivoAnulacion": null,
-  "adjuntoVigente": { "version": 1, "nombreOriginal": "memo-88.pdf", "tamanoBytes": 482113, "sha256": "9f2c…e1" },
   "accionesDisponibles": ["APROBAR", "RECHAZAR", "DEVOLVER"],
-  "creadoEn": "2026-12-06T12:58:41Z",
+  "creadoEn": "2026-12-07T12:58:41Z",
   "creadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" },
-  "actualizadoEn": "2026-12-06T13:10:00Z",
-  "actualizadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" }
+  "actualizadoEn": "2026-12-09T14:10:00Z",
+  "actualizadoPor": { "id": "0193…u021", "nombreCompleto": "Luis Gómez" }
 }
 ```
 
-- `responsable` es el usuario asignado a la etapa actual (BR-41) o el que quedó a cargo en `DEVUELTO` (BR-35), con `{ id, nombreCompleto }`; `null` significa que el documento está en la bandeja del área (`documento.responsable_usuario_id`).
-- `areaOrigen` es el área del registrador al registrar y no cambia.
-- `accionesDisponibles` la calcula el servidor para el usuario que consulta (permiso, rol y área, asignación, segregación y estado; [06-seguridad-rbac.md §4](06-seguridad-rbac.md)). Valores posibles: `EDITAR`, `AGREGAR_ADJUNTO`, `ENVIAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`.
+- `pdfOrigenNombre` y `pdfOrigenSha256` son el nombre y el hash del PDF del que se extrajeron los datos, como evidencia de su origen; son `null` en un registro manual. **El archivo no se guarda** y no hay ruta para descargarlo (BR-06).
+- `areaOrigen` es la oficina del registrador al registrar y no cambia. `areaActual` es la oficina donde está el documento: la de la etapa actual o, si se devolvió a la oficina de origen, esa oficina; es `null` en los estados terminales.
+- `responsable` es el usuario asignado (BR-41) o, en un documento devuelto a la oficina de origen, el registrador (BR-35), con `{ id, nombreCompleto }`; `null` significa que el documento está en la bandeja de la oficina (`documento.responsable_usuario_id`).
+- `oficinaIngresoEn` es la entrada a la oficina actual y `oficinaVenceEn` el fin del trigésimo día hábil (parámetro `plazo_oficina_dias`) en hora de Panamá (BR-45). El ejemplo supone feriados activos el 8 y el 25 de diciembre y el 1 de enero (BR-46). `semaforo` lo mantiene el job (BR-47). Los tres son `null` en los estados terminales.
+- `accionesDisponibles` la calcula el servidor para el usuario que consulta (permiso con su alcance de oficina, rol y oficina de la etapa, asignación, jefatura, segregación y estado; [06-seguridad-rbac.md §4](06-seguridad-rbac.md)). Valores posibles: `EDITAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`.
 
 ### 4.2 Documento de valor
 
@@ -196,152 +202,161 @@ Igual que el anterior, sin `remitente`, `destinatario` ni `asunto` (BR-14), y co
   "tipo": { "id": "0193…b201", "codigo": "OC", "nombre": "Orden de compra", "claseValor": "ORDEN_COMPRA" },
   "subtipo": { "id": "0193…s003", "codigo": "SERV", "nombre": "Servicios" },
   "monto": "48500.00",
-  "monedaCodigo": "USD",
-  "montoMonedaBase": "48500.00",
   "tercero": { "id": "0193…t044", "tipoIdentificacion": "RUC", "identificacion": "155-123-456", "razonSocial": "Limpiezas del Istmo, S.A." },
   "fechaVencimiento": null
 }
 ```
 
+- `monto` está siempre en balboas (B/.), es mayor que 0 y tiene como máximo 2 decimales (BR-16). Es el valor que se compara con los umbrales de las etapas adicionales (BR-38).
 - `fechaVencimiento` es el campo base opcional de BR-14 (`AAAA-MM-DD`), que se usa en cobros y contratos y alimenta el SIG.
 - `tipo.claseValor` es la clase de valor del tipo (`ORDEN_COMPRA`, `COBRO`, `CONTRATO`, `OTRO`; BR-24).
-- `montoMonedaBase` es un valor calculado (no existe como columna) con el tipo de cambio vigente a la **fecha de registro**: el último `tipo_cambio` de esa moneda con `fecha` igual o anterior (BR-81). Es el que se compara con los umbrales (BR-38). Si la moneda es la base, es igual a `monto`; si no hay ningún tipo de cambio para la moneda, es `null` y el documento no se puede enviar a trámite (BR-81).
 
 ## 5. Endpoints
 
-Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión» significa que basta con estar autenticado.
+Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión» significa que basta con estar autenticado. El alcance de oficina (`TODAS` o `PROPIA`) no se repite en cada fila: se aplica según §1.4 a todas las rutas de los módulos `REGISTRO`, `TRAMITACION`, `SEGUIMIENTO`, `EXPEDIENTES` y `SIG`.
 
 ### 5.1 Sesión
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/sesion` | Sesión | BR-60, BR-61, BR-90 | Usuario actual: `id`, `nombreCompleto`, `cargo`, `area`, `esJefeDe[]` (áreas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (módulo, acción, categoría, tipoDocumentoId). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `monedaBase`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | Usuario actual: `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
 
 ### 5.2 Documentos administrativos — `/documentos/administrativos`
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/documentos/administrativos` | `SEGUIMIENTO · VER · ADMINISTRATIVO` (filtra por tipo y confidencialidad) | BR-10, BR-62 | Consulta. Filtros: `numero`, `tipoDocumentoId`, `estado`, `semaforo`, `areaId` (área de la etapa actual), `areaOrigenId`, `responsableUsuarioId`, `remitente`, `destinatario`, `asunto`, `creadoDesde`, `creadoHasta`, `confidencial`, `q`. Orden: `numero`, `creadoEn`, `actualizadoEn`, `etapaVenceEn` |
-| GET | `/documentos/administrativos/exportar` | `SEGUIMIENTO · EXPORTAR · ADMINISTRATIVO` | BR-62, BR-74 | CSV con los mismos filtros de la consulta y el mismo filtrado por alcance y confidencialidad. Registra `documento.exportar` |
-| POST | `/documentos/administrativos/verificar-duplicados` | `REGISTRO · CREAR · <tipo>` | BR-07 | Comprobación previa (opcional) de posibles duplicados con los datos del formulario: mismo tipo, mismo remitente y mismo asunto en los últimos 7 días. No guarda nada |
-| POST | `/documentos/administrativos` | `REGISTRO · CREAR · <tipo>` | BR-01 a BR-08, BR-10 a BR-13, BR-18 a BR-23, BR-32, BR-70 | Registro (§6.1). `multipart/form-data` si trae PDF, `application/json` si es manual |
-| GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62 | Detalle (§4.1). Devuelve `ETag` |
-| PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4) |
+| GET | `/documentos/administrativos` | `SEGUIMIENTO · VER · ADMINISTRATIVO` (filtra por tipo, oficina y confidencialidad) | BR-10, BR-62, BR-65 | Consulta. Filtros: `numero`, `tipoDocumentoId`, `estado`, `semaforo`, `areaActualId`, `areaOrigenId`, `responsableUsuarioId`, `remitente`, `destinatario`, `asunto`, `creadoDesde`, `creadoHasta`, `confidencial`, `q`. Orden: `numero`, `creadoEn`, `actualizadoEn`, `oficinaVenceEn` |
+| GET | `/documentos/administrativos/exportar` | `SEGUIMIENTO · EXPORTAR · ADMINISTRATIVO` | BR-62, BR-65, BR-74 | CSV con los mismos filtros de la consulta y el mismo filtrado por alcance, oficina y confidencialidad. Registra `documento.exportar` |
+| POST | `/documentos/administrativos/extraer` | `REGISTRO · CREAR · <tipo>` | BR-06, BR-07, BR-25, BR-90 | Paso 1 del registro desde PDF (§5.5). `multipart/form-data`. **No guarda nada** |
+| POST | `/documentos/administrativos/verificar-duplicados` | `REGISTRO · CREAR · <tipo>` | BR-07 | Comprobación previa (opcional) de posibles duplicados con los datos del formulario: mismo tipo, mismo remitente y mismo asunto en los últimos 7 días, o mismo `pdfOrigenSha256`. No guarda nada |
+| POST | `/documentos/administrativos` | `REGISTRO · CREAR · <tipo>` | BR-01 a BR-08, BR-10 a BR-13, BR-18 a BR-23, BR-30 a BR-32, BR-45, BR-48, BR-70 | Registro (§6.1), siempre `application/json`. El documento nace `EN_TRAMITE` en la primera etapa que aplica |
+| GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.1). Devuelve `ETag` |
+| PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
 ### 5.3 Documentos de valor — `/documentos/valor`
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/documentos/valor` | `SEGUIMIENTO · VER · VALOR` (filtra por tipo y confidencialidad) | BR-10, BR-62 | Consulta. Filtros: `numero`, `tipoDocumentoId`, `claseValor`, `subtipoDocumentoId`, `terceroId`, `monedaCodigo`, `montoMin`, `montoMax`, `fechaVencimientoDesde`, `fechaVencimientoHasta`, `estado`, `semaforo`, `areaId`, `areaOrigenId`, `responsableUsuarioId`, `creadoDesde`, `creadoHasta`, `confidencial`, `q`. Orden: `numero`, `creadoEn`, `monto`, `etapaVenceEn`, `fechaVencimiento` |
-| GET | `/documentos/valor/exportar` | `SEGUIMIENTO · EXPORTAR · VALOR` | BR-62, BR-74 | CSV con los mismos filtros. Registra `documento.exportar` |
-| POST | `/documentos/valor/verificar-duplicados` | `REGISTRO · CREAR · <tipo>` | BR-07 | Igual que en administrativos, comparando tipo, tercero, monto y moneda en los últimos 7 días |
-| POST | `/documentos/valor` | `REGISTRO · CREAR · <tipo>`; si crea el tercero en línea, además `ADMINISTRACION · CREAR · VALOR` | BR-01 a BR-08, BR-10 a BR-12, BR-14 a BR-23, BR-32, BR-70 | Registro (§6.2) |
-| GET | `/documentos/valor/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62 | Detalle (§4.2). Devuelve `ETag` |
-| PATCH | `/documentos/valor/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-14 a BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4) |
+| GET | `/documentos/valor` | `SEGUIMIENTO · VER · VALOR` (filtra por tipo, oficina y confidencialidad) | BR-10, BR-62, BR-65 | Consulta. Filtros: `numero`, `tipoDocumentoId`, `claseValor`, `subtipoDocumentoId`, `terceroId`, `montoMin`, `montoMax`, `fechaVencimientoDesde`, `fechaVencimientoHasta`, `estado`, `semaforo`, `areaActualId`, `areaOrigenId`, `responsableUsuarioId`, `creadoDesde`, `creadoHasta`, `confidencial`, `q`. Orden: `numero`, `creadoEn`, `monto`, `oficinaVenceEn`, `fechaVencimiento` |
+| GET | `/documentos/valor/exportar` | `SEGUIMIENTO · EXPORTAR · VALOR` | BR-62, BR-65, BR-74 | CSV con los mismos filtros. Registra `documento.exportar` |
+| POST | `/documentos/valor/extraer` | `REGISTRO · CREAR · <tipo>` | BR-06, BR-07, BR-25, BR-90 | Paso 1 del registro desde PDF (§5.5). **No guarda nada** |
+| POST | `/documentos/valor/verificar-duplicados` | `REGISTRO · CREAR · <tipo>` | BR-07 | Igual que en administrativos, comparando tipo, tercero y monto en los últimos 7 días, o el mismo `pdfOrigenSha256` |
+| POST | `/documentos/valor` | `REGISTRO · CREAR · <tipo>`; si crea el tercero en línea, además `ADMINISTRACION · CREAR · VALOR` | BR-01 a BR-08, BR-10 a BR-12, BR-14 a BR-23, BR-30 a BR-32, BR-38, BR-45, BR-48, BR-70 | Registro (§6.2) |
+| GET | `/documentos/valor/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.2). Devuelve `ETag` |
+| PATCH | `/documentos/valor/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-14 a BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
 ### 5.4 Edición de un documento (BR-52)
 
 `PATCH /documentos/{administrativos|valor}/:id` con `If-Match` y solo los campos que cambian.
 
-- Solo en los estados `REGISTRADO` o `DEVUELTO`; en otro estado → `409 TRANSICION_INVALIDA` con `regla: "BR-52"`. En `EN_TRAMITE` solo se pueden agregar adjuntos (§5.5).
-- Solo la edita quien tiene el documento **a su cargo** ([06-seguridad-rbac.md §4.3](06-seguridad-rbac.md)):
-  - en `REGISTRADO`, el usuario que lo registró o un usuario del área de origen (`areaOrigen`) con `REGISTRO · EDITAR` sobre el tipo;
-  - en `DEVUELTO`, quien quedó a cargo según BR-35: el registrador, si se le devolvió a él, o el responsable de la etapa de destino (el asignado, si lo hay; si no, un usuario con el rol y el área de esa etapa).
-  
+- Solo en el estado `DEVUELTO`; en otro estado → `409 TRANSICION_INVALIDA` con `regla: "BR-52"`.
+- Siempre exige `REGISTRO · EDITAR` sobre el tipo, y solo la edita quien quedó **a su cargo** según BR-35 ([06-seguridad-rbac.md §4.3](06-seguridad-rbac.md)):
+  - devuelto a una **etapa**: el usuario asignado, si lo hay; si no, un usuario con el rol y la oficina de esa etapa;
+  - devuelto a la **oficina de origen**: el responsable (el registrador o a quien lo haya reasignado el jefe) o, si no hay responsable porque el registrador se desactivó, un usuario de la oficina de origen (BR-41).
+
   Otro usuario → `403 SIN_PERMISO` con `regla: "BR-52"`.
-- `numero`, `categoria`, `estado`, `areaOrigenId`, `responsableUsuarioId` y las columnas de auditoría no se aceptan en el cuerpo (BR-03, BR-04, BR-12) → `422 VALIDACION` con `codigo: "no_permitido"`.
-- `tipoDocumentoId` solo se puede cambiar en `REGISTRADO` y por otro tipo de la **misma categoría** (BR-12). En valor, el `subtipoDocumentoId` debe pertenecer al tipo y estar activo (BR-15).
-- `confidencial` se puede activar o desactivar; el cambio queda en la bitácora (BR-08).
-- En valor se pueden editar `monto`, `monedaCodigo` y `fechaVencimiento`. Si cambian durante una devolución, el umbral se vuelve a evaluar al reenviar (BR-38).
+- `numero`, `categoria`, `tipoDocumentoId`, `estado`, `areaOrigenId`, `areaActualId`, `responsableUsuarioId`, `pdfOrigenNombre`, `pdfOrigenSha256` y las columnas de auditoría no se aceptan en el cuerpo (BR-03, BR-04, BR-06, BR-12) → `422 VALIDACION` con `codigo: "no_permitido"`. En valor, el `subtipoDocumentoId` sí se puede cambiar, por otro activo del mismo tipo (BR-15).
+- `confidencial` se puede activar, o desactivar si el tipo no la exige; el cambio queda en la bitácora (BR-08).
+- En valor se pueden editar `monto`, `terceroId` y `fechaVencimiento`. Si cambia el monto, el umbral se vuelve a evaluar al reenviar (BR-38).
 - `datosExtra` se valida contra los campos **activos y vigentes al momento de la edición** (BR-22). Los valores de campos desactivados se conservan y no se pueden modificar (BR-21).
 - La bitácora guarda `antes` y `despues` (BR-52, BR-70).
 
 ```http
 PATCH /api/v1/documentos/administrativos/0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0001
-If-Match: "W/\"1733490041000\""
+If-Match: "W/\"1733840100000\""
 Content-Type: application/json
 
-{ "asunto": "Revisión del contrato de mantenimiento 2027 (versión corregida)" }
+{ "descripcion": "Se solicita revisión de cláusulas de penalidad. Tarifas actualizadas del anexo B: B/. 2,150.00 mensuales." }
 ```
 
 Respuesta `200` con el documento actualizado y un nuevo `ETag`.
 
-### 5.5 Adjuntos y versiones
+### 5.5 Extracción de datos desde un PDF (BR-06, BR-25)
 
-`{cat}` es `administrativos` o `valor`.
+El registro desde PDF se hace en **dos pasos**. El PDF solo sirve para **prellenar** el formulario: el SGD **no lo almacena** y no existen adjuntos, versiones ni descargas de archivos (BR-06).
 
-| Método | Ruta | Permiso | Reglas | Descripción |
-| --- | --- | --- | --- | --- |
-| GET | `/documentos/{cat}/:id/adjuntos` | `SEGUIMIENTO · VER · <tipo>` | BR-06, BR-62 | Lista de versiones: `version`, `nombreOriginal`, `tamanoBytes`, `sha256`, `mime`, `creadoEn`, `creadoPor` |
-| POST | `/documentos/{cat}/:id/adjuntos` | `REGISTRO · EDITAR · <tipo>` | BR-06, BR-50, BR-52, BR-70 | `multipart/form-data` con la parte `archivo`. Agrega la versión `n+1`; nunca reemplaza. Se acepta en `REGISTRADO` y `DEVUELTO` (quien tiene el documento a su cargo) y en `EN_TRAMITE` (el responsable de la etapa actual: el asignado o, si no hay, un usuario con el rol y el área de la etapa). En otro estado → `409 TRANSICION_INVALIDA` (`BR-52`) |
-| GET | `/documentos/{cat}/:id/adjuntos/:version` | `SEGUIMIENTO · VER · <tipo>` | BR-62 | Metadatos de una versión |
-| GET | `/documentos/{cat}/:id/adjuntos/:version/archivo` | `SEGUIMIENTO · VER · <tipo>` | BR-06, BR-62 | Descarga (`application/pdf`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`). Incluye la cabecera `X-Content-SHA256` |
+1. **Extraer:** `POST /documentos/{cat}/extraer` (`multipart/form-data`) con las partes `tipoDocumentoId` (texto) y `archivo` (el PDF). El *Extractor PDF* lee el texto **en memoria**, aplica las reglas de extracción activas del tipo (§5.10) y descarta el archivo al terminar la petición. No inserta nada en la base de datos ni en la bitácora.
+2. **Registrar:** el usuario revisa y corrige los valores y la SPA envía `POST /documentos/{cat}` con `application/json`, incluyendo el `pdfOrigen` que devolvió el paso 1 (§6.1, §6.2). Ningún valor extraído se guarda sin esa confirmación (BR-25).
 
-No existe `DELETE` de adjuntos (BR-50).
+Validaciones del paso 1: el tipo existe, está activo y es de la categoría de la ruta (BR-10, BR-23); tamaño máximo `pdf_max_mb` (`413`); firma `%PDF-` (`415`); si el PDF no tiene texto seleccionable (escaneado) → `422 REGLA_NEGOCIO` con `regla: "BR-06"`, y el documento se registra a mano.
+
+Respuesta `200`:
+
+| Propiedad | Contenido |
+| --- | --- |
+| `valores` | Valores propuestos para los campos base (en camelCase: `asunto`, `monto`, `terceroId`…) y para `datosExtra` (por clave). Un campo sin regla o cuyo valor no se encontró **no aparece** y se llena a mano (BR-25) |
+| `camposNoEncontrados` | Campos con regla activa cuyo valor no se encontró en el texto |
+| `observaciones` | Valores encontrados que no pasan la validación del campo (p. ej. un monto con 3 decimales o una opción que no existe), con el texto original; no se proponen |
+| `pdfOrigen` | `{ nombre, sha256, firma }`: nombre del archivo, SHA-256 de los bytes recibidos y una firma del servidor que el registro verifica (ver API-10 en §8) |
+| `advertencias` | Posible duplicado (BR-07): un documento ya registrado con el mismo `pdfOrigenSha256`, o con el mismo tipo, contraparte y dato clave en los últimos 7 días si se extrajeron |
 
 ### 5.6 Acciones de trámite
 
-Todas son `POST /documentos/{cat}/:id/acciones/<accion>` con cuerpo JSON. Cada una se ejecuta en **una transacción** que actualiza el documento, inserta el `movimiento` (BR-39) con `area_id`, `motivo_id` y `usuario_destino_id` cuando corresponde, y el evento de bitácora (BR-70, BR-72). Responden `200` con el documento actualizado (§4) y el `movimiento` creado:
+Todas son `POST /documentos/{cat}/:id/acciones/<accion>` con cuerpo JSON. Cada una se ejecuta en **una transacción** que actualiza el documento, inserta el `movimiento` (BR-39) con `area_id`, `motivo_id`, `etapa_destino_id` y `usuario_destino_id` cuando corresponde, y el evento de bitácora (BR-70, BR-72). Responden `200` con el documento actualizado (§4) y el `movimiento` creado:
 
 ```json
 { "datos": { "documento": { … }, "movimiento": { … } } }
 ```
 
+No existe una acción de envío: el trámite empieza al registrar (BR-32), con el movimiento `REGISTRAR`.
+
 | Acción (`accion_tramite`) | Ruta | Permiso | Estado origen → destino | Cuerpo | Reglas |
 | --- | --- | --- | --- | --- | --- |
-| `ENVIAR` | `/acciones/enviar` | `TRAMITACION · ENVIAR · <tipo>` y tener el documento a su cargo | `REGISTRADO` → `EN_TRAMITE` (primera etapa que aplique) | `{ "comentario"?: string }` | BR-23, BR-30, BR-31 (fija la versión vigente del flujo), BR-32, BR-38, BR-45, BR-47, BR-81 |
-| `APROBAR` | `/acciones/aprobar` | `TRAMITACION · APROBAR · <tipo>` | `EN_TRAMITE` → `EN_TRAMITE` (siguiente etapa que aplique) o `FINALIZADO` | `{ "comentario"?: string }` | BR-33, BR-36, BR-37, BR-38, BR-39, BR-45, BR-47 (§6.3) |
-| `RECHAZAR` | `/acciones/rechazar` | `TRAMITACION · RECHAZAR · <tipo>` | `EN_TRAMITE` → `RECHAZADO` | `{ "motivoId": uuid, "comentario": string }` | BR-34, BR-36, BR-39, BR-40, BR-47 |
-| `DEVOLVER` | `/acciones/devolver` | `TRAMITACION · DEVOLVER · <tipo>` | `EN_TRAMITE` → `DEVUELTO` | `{ "motivoId": uuid, "comentario": string, "etapaDestinoId": uuid \| null }` (`null` = al registrador) | BR-35, BR-36, BR-39, BR-47, BR-48 (§6.4) |
-| `REENVIAR` | `/acciones/reenviar` | `TRAMITACION · REENVIAR · <tipo>` y tener el documento a su cargo según BR-35 | `DEVUELTO` → `EN_TRAMITE` (etapa de destino, o primera etapa que aplique si el destino era el registrador) | `{ "comentario"?: string }` | BR-35, BR-36, BR-38, BR-39, BR-47, BR-48, BR-81 |
-| `REASIGNAR` | `/acciones/reasignar` | `TRAMITACION · REASIGNAR · <tipo>` y ser la jefatura del área de la etapa | `EN_TRAMITE` → `EN_TRAMITE`, o `DEVUELTO` → `DEVUELTO` (devuelto a una etapa) | `{ "usuarioDestinoId": uuid, "comentario"?: string }` | BR-36, BR-37, BR-39, BR-41, BR-47 (§6.5) |
+| `APROBAR` | `/acciones/aprobar` | `TRAMITACION · APROBAR · <tipo>` | `EN_TRAMITE` → `EN_TRAMITE` (siguiente etapa que aplique) o `FINALIZADO` | `{ "comentario"?: string }` | BR-33, BR-36, BR-37, BR-38, BR-39, BR-45, BR-48 (§6.3) |
+| `RECHAZAR` | `/acciones/rechazar` | `TRAMITACION · RECHAZAR · <tipo>` | `EN_TRAMITE` → `RECHAZADO` | `{ "motivoId": uuid, "comentario": string }` | BR-34, BR-36, BR-39, BR-40, BR-48 |
+| `DEVOLVER` | `/acciones/devolver` | `TRAMITACION · DEVOLVER · <tipo>` | `EN_TRAMITE` → `DEVUELTO` | `{ "motivoId": uuid, "comentario": string, "etapaDestinoId": uuid \| null }` (`null` = a la oficina de origen) | BR-35, BR-36, BR-39, BR-45, BR-48, BR-49 (§6.4) |
+| `REENVIAR` | `/acciones/reenviar` | `TRAMITACION · REENVIAR · <tipo>` y tener el documento a su cargo según BR-35 | `DEVUELTO` → `EN_TRAMITE` (etapa de destino, o primera etapa que aplique si el destino era la oficina de origen) | `{ "comentario"?: string }` | BR-35, BR-36, BR-37, BR-38, BR-39, BR-48, BR-49 |
+| `REASIGNAR` | `/acciones/reasignar` | `TRAMITACION · REASIGNAR · <tipo>` y ser el jefe de la oficina actual del documento | `EN_TRAMITE` → `EN_TRAMITE`, o `DEVUELTO` → `DEVUELTO` | `{ "usuarioDestinoId": uuid, "comentario"?: string }` | BR-36, BR-37, BR-39, BR-41, BR-48, BR-49 (§6.5) |
 | `ARCHIVAR` | `/acciones/archivar` | `TRAMITACION · ARCHIVAR · <tipo>` | `FINALIZADO` → `ARCHIVADO` | `{ "comentario"?: string }` | BR-39, BR-40 |
-| `ANULAR` | `/acciones/anular` | `TRAMITACION · ANULAR · <tipo>` | `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO` → `ANULADO` | `{ "motivoId": uuid, "comentario": string }` | BR-03, BR-39, BR-40, BR-47, BR-50, BR-51 |
+| `ANULAR` | `/acciones/anular` | `TRAMITACION · ANULAR · <tipo>` | `EN_TRAMITE` o `DEVUELTO` → `ANULADO` | `{ "motivoId": uuid, "comentario": string }` | BR-03, BR-39, BR-40, BR-48, BR-50, BR-51 |
 
 Reglas comunes:
 
 - Un estado origen distinto del indicado → `409 TRANSICION_INVALIDA`. `ARCHIVADO`, `RECHAZADO` y `ANULADO` son terminales (BR-40). Un documento `FINALIZADO` no se puede anular (BR-51).
-- `motivoId` y `comentario` son obligatorios en `RECHAZAR`, `DEVOLVER` y `ANULAR`; el comentario no puede ser solo espacios (BR-34, BR-35, BR-51). El motivo debe existir, estar activo y ser del `tipo` que corresponde (`RECHAZO`, `DEVOLUCION`, `ANULACION`); si no → `422 VALIDACION` en `motivoId`. Se guardan en `movimiento.motivo_id` y `movimiento.comentario`; en `ANULAR`, el comentario también en `documento.motivoAnulacion`.
+- `motivoId` y `comentario` son obligatorios en `RECHAZAR`, `DEVOLVER` y `ANULAR`; el comentario no puede ser solo espacios (BR-34, BR-35, BR-51). El motivo debe existir, estar activo y ser del `tipo` que corresponde (`RECHAZO`, `DEVOLUCION`, `ANULACION`); si no → `422 VALIDACION` en `motivoId`. Se guardan solo en `movimiento.motivo_id` y `movimiento.comentario`; el documento no tiene columna de motivo de anulación.
 - Si la etapa exige comentario (`requiereComentario`), `comentario` pasa a ser obligatorio en `APROBAR` (BR-30, BR-33).
-- Toda acción sobre una etapa (`APROBAR`, `RECHAZAR`, `DEVOLVER`) exige el rol responsable y el área de esa etapa y, si el documento tiene un responsable asignado, ser ese usuario (BR-36) → si no, `403 SIN_PERMISO` con `regla: "BR-36"`.
-- Al **enviar** y al **reenviar**, las etapas adicionales por monto se evalúan con `montoMonedaBase >= umbral` (BR-38); la que no aplica se salta. Si el documento es de valor, su moneda no es la base y no hay ningún tipo de cambio para ella → `422 REGLA_NEGOCIO` con `regla: "BR-81"`.
-- Al reenviar, el documento **recorre de nuevo** todas las etapas siguientes a la de destino (BR-35) y empieza una nueva pasada para la segregación de funciones (BR-37).
-- Una devolución, un reenvío y el paso a otra etapa reinician el plazo (BR-45, BR-48); una reasignación no (BR-41).
-- Las acciones generan los avisos de BR-47: `ASIGNADO` al nuevo responsable, `DEVUELTO` a quien queda a cargo y `FINALIZADO`, `RECHAZADO` o `ANULADO` al registrador.
+- Toda acción sobre una etapa (`APROBAR`, `RECHAZAR`, `DEVOLVER`) exige ser el responsable asignado o, si no hay, tener el rol responsable y pertenecer a la oficina de esa etapa (BR-36) → si no, `403 SIN_PERMISO` con `regla: "BR-36"`.
+- Al **registrar** y al **reenviar**, las etapas adicionales por monto se evalúan con `monto >= montoDesde` (BR-38); la que no aplica se salta. Si al reenviar la etapa de destino era la adicional y el monto corregido ya no alcanza el umbral, el documento entra en la siguiente etapa que aplique.
+- Al reenviar, el documento **recorre de nuevo** todas las etapas siguientes a la de destino (BR-35) y empieza una nueva **pasada** para la segregación de funciones (BR-37). Reenviar no cuenta como aprobación.
+- **Plazo por oficina** (BR-45, BR-49): al entrar el documento en una oficina se fijan `oficinaIngresoEn` y `oficinaVenceEn` (30 días hábiles completos posteriores al día de entrada, en hora de Panamá, sin fines de semana ni feriados activos). Una aprobación que lleva el documento a una etapa de **otra** oficina reinicia el plazo; si la siguiente etapa es de la misma oficina, el plazo sigue corriendo. Devolver y reenviar reinician el plazo en la oficina a la que entra el documento, también en la oficina de origen. Reasignar no lo reinicia. En los estados terminales, los campos del plazo quedan en `null`.
+- Cada movimiento guarda `duracion_oficina_seg` (tiempo en la oficina hasta la acción) y `vencido` (si la acción ocurrió después de `oficinaVenceEn`), que usa el SIG.
+- Las acciones generan los avisos de BR-48: `ASIGNADO` al nuevo responsable (el asignado o, si no hay, los usuarios de la oficina con el rol de la etapa), `DEVUELTO` a quien queda a cargo y `FINALIZADO`, `RECHAZADO` o `ANULADO` al registrador.
 
 ### 5.7 Bandejas por categoría
 
-Las bandejas muestran los documentos que esperan una acción del usuario (BR-36, BR-41):
+Las bandejas muestran los documentos que esperan una acción del usuario (BR-35, BR-36, BR-41):
 
-- en `EN_TRAMITE`, o en `DEVUELTO` a una etapa, cuando el documento está **asignado** al usuario (`responsable_usuario_id`), o cuando no tiene asignado y la etapa actual tiene un rol y el área del usuario;
-- en `DEVUELTO` al registrador, solo en la bandeja de registrados de ese registrador.
+- en `EN_TRAMITE`, o en `DEVUELTO` a una etapa, cuando el documento está **asignado** al usuario (`responsable_usuario_id`), o cuando no tiene asignado y el usuario tiene el rol de la etapa actual y pertenece a su oficina;
+- en `DEVUELTO` a la oficina de origen, en la bandeja de devueltos del responsable (el registrador o a quien lo reasignó el jefe) o, si no hay responsable, de los usuarios de la oficina de origen con `REGISTRO · EDITAR` (BR-41).
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/bandejas/administrativos` | `TRAMITACION · VER · ADMINISTRATIVO` (filtra por tipo) | BR-10, BR-36, BR-41, BR-46, BR-62 | Bandeja administrativa. Filtros: `estado` (`EN_TRAMITE`, `DEVUELTO`), `semaforo`, `tipoDocumentoId`, `asignados` (`true` = solo los asignados al usuario), `q`. Con `vista=area`, la jefatura ve todos los documentos en etapas de sus áreas, asignados o no (requiere además `TRAMITACION · REASIGNAR`). Orden por defecto: `etapaVenceEn` |
-| GET | `/bandejas/valor` | `TRAMITACION · VER · VALOR` (filtra por tipo) | BR-10, BR-36, BR-41, BR-46, BR-62 | Bandeja de valor. Filtros adicionales: `subtipoDocumentoId`, `terceroId`, `montoMin`, `montoMax` |
-| GET | `/bandejas/administrativos/registrados` | `REGISTRO · VER · ADMINISTRATIVO` | BR-32, BR-35, BR-52 | Documentos a cargo del usuario como registrador: en `REGISTRADO` (registrados por él o por su área de origen, si tiene `REGISTRO · EDITAR`) pendientes de enviar, y en `DEVUELTO` al registrador |
-| GET | `/bandejas/valor/registrados` | `REGISTRO · VER · VALOR` | BR-32, BR-35, BR-52 | Ídem para valor |
-| GET | `/bandejas/resumen` | Sesión | BR-46 | Conteos por categoría y semáforo para los indicadores del menú (solo de las categorías que el usuario puede ver) |
+| GET | `/bandejas/administrativos` | `TRAMITACION · VER · ADMINISTRATIVO` (filtra por tipo y oficina) | BR-10, BR-36, BR-41, BR-47, BR-62, BR-65 | Bandeja administrativa. Filtros: `estado` (`EN_TRAMITE`, `DEVUELTO`), `semaforo`, `tipoDocumentoId`, `asignados` (`true` = solo los asignados al usuario), `q`. Con `vista=oficina`, el jefe ve todos los documentos que están en su oficina (`area_actual_id`), asignados o no (requiere ser jefe de la oficina y tener `TRAMITACION · REASIGNAR`). Orden por defecto: `oficinaVenceEn` |
+| GET | `/bandejas/valor` | `TRAMITACION · VER · VALOR` (filtra por tipo y oficina) | BR-10, BR-36, BR-41, BR-47, BR-62, BR-65 | Bandeja de valor. Filtros adicionales: `subtipoDocumentoId`, `terceroId`, `montoMin`, `montoMax` |
+| GET | `/bandejas/administrativos/devueltos` | `REGISTRO · VER · ADMINISTRATIVO` | BR-35, BR-41, BR-47, BR-52 | Documentos `DEVUELTO` a la oficina de origen a cargo del usuario, pendientes de corregir y reenviar |
+| GET | `/bandejas/valor/devueltos` | `REGISTRO · VER · VALOR` | BR-35, BR-41, BR-47, BR-52 | Ídem para valor |
+| GET | `/bandejas/resumen` | Sesión | BR-47, BR-65 | Conteos por categoría y semáforo para los indicadores del menú (solo de las categorías, tipos y oficinas que el usuario puede ver) |
 
-Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` (adm.) o `tercero` y `monto` (valor), `estado`, `etapaActual`, `responsable`, `etapaIngresoEn`, `etapaVenceEn`, `semaforo`.
+Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` (adm.) o `tercero` y `monto` (valor), `estado`, `etapaActual`, `areaActual`, `responsable`, `oficinaIngresoEn`, `oficinaVenceEn`, `semaforo`.
 
 ### 5.8 Seguimiento y línea de tiempo
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/documentos/{cat}/:id/seguimiento` | `SEGUIMIENTO · VER · <tipo>` | BR-30, BR-35, BR-38, BR-41, BR-45, BR-46, BR-62 | Estado, etapa, área, rol, `responsable` (asignado) o usuarios responsables, `etapaIngresoEn`, `etapaVenceEn`, `semaforo`, tiempo en la etapa (días hábiles y porcentaje del plazo) y el **recorrido** de la versión del flujo: etapas en orden, cada una marcada como `completada`, `actual`, `pendiente` o `saltada` (etapa adicional por monto que no aplica), con el número de pasada actual |
-| GET | `/documentos/{cat}/:id/movimientos` | `SEGUIMIENTO · VER · <tipo>` | BR-39, BR-62 | Movimientos del documento en orden cronológico (paginado), con `area`, `motivo` y `usuarioDestino` |
-| GET | `/documentos/{cat}/:id/linea-tiempo` | `SEGUIMIENTO · VER · <tipo>` | BR-39, BR-52, BR-62, BR-70 | Línea de tiempo combinada: movimientos de trámite (incluidas las reasignaciones), ediciones (con campos cambiados), versiones de adjuntos y vínculos y desvínculos con expedientes. Cada elemento: `ocurridoEn`, `clase` (`MOVIMIENTO`, `EDICION`, `ADJUNTO`, `EXPEDIENTE`), `accion`, `usuario`, `etapa`, `motivo`, `comentario`, `cambios` |
+| GET | `/documentos/{cat}/:id/seguimiento` | `SEGUIMIENTO · VER · <tipo>` | BR-30, BR-35, BR-38, BR-41, BR-45, BR-47, BR-62, BR-65, BR-83 | Estado, etapa, oficina actual (`areaActual`; *con el registrador* si está devuelto a la oficina de origen), rol, `responsable` (asignado) o usuarios responsables, `oficinaIngresoEn`, `oficinaVenceEn`, `semaforo`, tiempo en la oficina (días hábiles y porcentaje del plazo) y el **recorrido** de la versión del flujo: etapas en orden, cada una marcada como `completada`, `actual`, `pendiente` o `saltada` (etapa adicional por monto que no aplica), con el número de pasada actual |
+| GET | `/documentos/{cat}/:id/movimientos` | `SEGUIMIENTO · VER · <tipo>` | BR-39, BR-62, BR-65 | Movimientos del documento en orden cronológico (paginado), con `area`, `motivo`, `etapaDestino`, `usuarioDestino`, `duracionOficinaSeg` y `vencido` |
+| GET | `/documentos/{cat}/:id/linea-tiempo` | `SEGUIMIENTO · VER · <tipo>` | BR-39, BR-52, BR-62, BR-65, BR-70 | Línea de tiempo combinada: movimientos de trámite (incluidas las reasignaciones), ediciones (con campos cambiados) y vínculos y desvínculos con expedientes. Cada elemento: `ocurridoEn`, `clase` (`MOVIMIENTO`, `EDICION`, `EXPEDIENTE`), `accion`, `usuario`, `etapa`, `area`, `motivo`, `comentario`, `cambios` |
 
 ```json
 {
   "datos": [
-    { "ocurridoEn": "2026-12-06T12:58:41Z", "clase": "MOVIMIENTO", "accion": "REGISTRAR", "usuario": { "nombreCompleto": "Ana Pérez" }, "etapa": null, "comentario": null },
-    { "ocurridoEn": "2026-12-06T13:02:10Z", "clase": "EDICION", "accion": "documento.editar", "usuario": { "nombreCompleto": "Ana Pérez" }, "cambios": [ { "campo": "asunto", "antes": "Revision contrato", "despues": "Revisión del contrato de mantenimiento 2027" } ] },
-    { "ocurridoEn": "2026-12-06T13:05:00Z", "clase": "MOVIMIENTO", "accion": "ENVIAR", "usuario": { "nombreCompleto": "Ana Pérez" }, "etapa": { "orden": 1, "nombre": "Revisión de área" } }
+    { "ocurridoEn": "2026-12-07T12:58:41Z", "clase": "MOVIMIENTO", "accion": "REGISTRAR", "usuario": { "nombreCompleto": "Ana Pérez" }, "etapa": { "orden": 1, "nombre": "Revisión de área" }, "area": { "codigo": "REC", "nombre": "Recepción" }, "comentario": null },
+    { "ocurridoEn": "2026-12-09T14:10:00Z", "clase": "MOVIMIENTO", "accion": "APROBAR", "usuario": { "nombreCompleto": "Luis Gómez" }, "etapa": { "orden": 1, "nombre": "Revisión de área" }, "area": { "codigo": "OPE", "nombre": "Operaciones" }, "comentario": null },
+    { "ocurridoEn": "2026-12-10T15:15:00Z", "clase": "MOVIMIENTO", "accion": "DEVOLVER", "usuario": { "nombreCompleto": "María Ruiz" }, "etapa": { "orden": 2, "nombre": "Revisión legal" }, "area": { "codigo": "LEG", "nombre": "Legal" }, "motivo": { "codigo": "FALTA_DATO", "descripcion": "Falta un dato" }, "comentario": "Falta indicar las tarifas actualizadas del anexo B." },
+    { "ocurridoEn": "2026-12-10T16:02:00Z", "clase": "EDICION", "accion": "documento.editar", "usuario": { "nombreCompleto": "Luis Gómez" }, "cambios": [ { "campo": "descripcion", "antes": "Se solicita revisión de cláusulas de penalidad.", "despues": "Se solicita revisión de cláusulas de penalidad. Tarifas actualizadas del anexo B: B/. 2,150.00 mensuales." } ] },
+    { "ocurridoEn": "2026-12-10T16:05:00Z", "clase": "MOVIMIENTO", "accion": "REENVIAR", "usuario": { "nombreCompleto": "Luis Gómez" }, "etapa": { "orden": 1, "nombre": "Revisión de área" }, "area": { "codigo": "OPE", "nombre": "Operaciones" }, "comentario": "Se agregan las tarifas." }
   ],
-  "paginacion": { "pagina": 1, "tamano": 50, "total": 3, "totalPaginas": 1 }
+  "paginacion": { "pagina": 1, "tamano": 50, "total": 5, "totalPaginas": 1 }
 }
 ```
 
@@ -349,17 +364,17 @@ Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` 
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/expedientes` | `EXPEDIENTES · VER · todos` | — | Lista. Filtros: `codigo`, `q` (título y descripción), `numeroDocumento`, `creadoDesde`, `creadoHasta`, `activo` |
-| GET | `/expedientes/exportar` | `EXPEDIENTES · EXPORTAR · todos` | BR-62, BR-74 | CSV de la lista con los mismos filtros. Registra `expediente.exportar` |
-| POST | `/expedientes` | `EXPEDIENTES · CREAR · todos` | BR-70 | Crea: `{ titulo, descripcion? }`. El `codigo` (`EXP-AAAA-NNNNNN`) lo asigna el sistema |
-| GET | `/expedientes/:id` | `EXPEDIENTES · VER · todos` | BR-62 | Detalle con `documentos[]` vinculados activos (`documento` resumido + `relacion`); con `incluirDesvinculados=true` agrega los inactivos. Los documentos que el usuario no puede ver (por tipo o por confidencialidad) se omiten y se informa `documentosOcultos: n` |
+| GET | `/expedientes` | `EXPEDIENTES · VER · todos` | BR-65 | Lista. Filtros: `codigo`, `q` (título y descripción), `numeroDocumento`, `creadoDesde`, `creadoHasta`, `activo`. Con `PROPIA`, solo los expedientes de la oficina del usuario (ver API-11 en §8) |
+| GET | `/expedientes/exportar` | `EXPEDIENTES · EXPORTAR · todos` | BR-62, BR-65, BR-74 | CSV de la lista con los mismos filtros. Registra `expediente.exportar` |
+| POST | `/expedientes` | `EXPEDIENTES · CREAR · todos` | BR-70, BR-95 | Crea: `{ titulo, descripcion? }`. El `codigo` (`EXP-AAAA-NNNNNN`) lo asigna el sistema con la secuencia anual `secuencia_expediente`, que se reinicia cada año según la hora de Panamá |
+| GET | `/expedientes/:id` | `EXPEDIENTES · VER · todos` | BR-62, BR-65 | Detalle con `documentos[]` vinculados activos (`documento` resumido + `relacion`); con `incluirDesvinculados=true` agrega los inactivos. Los documentos que el usuario no puede ver (por tipo, por oficina o por confidencialidad) se omiten y se informa `documentosOcultos: n` |
 | PATCH | `/expedientes/:id` | `EXPEDIENTES · EDITAR · todos` | BR-50, BR-70 | Edita `titulo`, `descripcion` y `activo` (`codigo` no se modifica) |
-| POST | `/expedientes/:id/documentos` | `EXPEDIENTES · EDITAR · todos` y `SEGUIMIENTO · VER · <tipo>` del documento | BR-62, BR-70 | Vincula: `{ documentoId, relacion }` con `relacion` ∈ `PRINCIPAL`, `ANEXO`, `RESPUESTA`, `REFERENCIA`. Si existe un vínculo inactivo con ese documento, se reactiva. Evento `documento_expediente.vincular` |
-| PATCH | `/expedientes/:id/documentos/:documentoId` | `EXPEDIENTES · EDITAR · todos` y `SEGUIMIENTO · VER · <tipo>` del documento | BR-70 | Cambia la `relacion` |
-| PATCH | `/expedientes/:id/documentos/:documentoId` con `{ "activo": false }` | `EXPEDIENTES · EDITAR · todos` y `SEGUIMIENTO · VER · <tipo>` del documento | BR-50, BR-70 | **Desvincula** el documento del expediente sin borrar la relación (`documento_expediente.activo = false`). Evento `documento_expediente.desactivar` |
-| GET | `/expedientes/:id/linea-tiempo` | `EXPEDIENTES · VER · todos` | BR-39, BR-62 | Línea de tiempo combinada de todos los documentos visibles del expediente, con los vínculos y desvínculos |
+| POST | `/expedientes/:id/documentos` | `EXPEDIENTES · EDITAR · todos` y poder ver el documento (`SEGUIMIENTO · VER · <tipo>`) | BR-62, BR-65, BR-70, BR-95 | Vincula: `{ documentoId, relacion }` con `relacion` ∈ `PRINCIPAL`, `ANEXO`, `RESPUESTA`, `REFERENCIA`. Si existe un vínculo inactivo con ese documento, se **reactiva** (BR-95). Evento `documento_expediente.vincular` |
+| PATCH | `/expedientes/:id/documentos/:documentoId` | `EXPEDIENTES · EDITAR · todos` y poder ver el documento | BR-70, BR-95 | Cambia la `relacion` |
+| PATCH | `/expedientes/:id/documentos/:documentoId` con `{ "activo": false }` | `EXPEDIENTES · EDITAR · todos` y poder ver el documento | BR-50, BR-70, BR-95 | **Desvincula** el documento del expediente sin borrar la relación (`documento_expediente.activo = false`). Evento `documento_expediente.desactivar` |
+| GET | `/expedientes/:id/linea-tiempo` | `EXPEDIENTES · VER · todos` | BR-39, BR-62, BR-65 | Línea de tiempo combinada de todos los documentos visibles del expediente, con los vínculos y desvínculos |
 
-### 5.10 Tipos, subtipos y campos adicionales
+### 5.10 Tipos, subtipos, campos adicionales y reglas de extracción
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
@@ -374,17 +389,21 @@ Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` 
 | POST | `/tipos-documento/:id/campos` | `TIPOS_CAMPOS · CREAR · <tipo>` | BR-18 a BR-20, BR-63 | Crea un campo (§6.6) |
 | PATCH | `/tipos-documento/:id/campos/:campoId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-18, BR-20 a BR-22, BR-63 | Edita `etiqueta`, `obligatorio`, `orden`, `opciones`, `validacion`, `ayuda`, `activo`. `clave` no se acepta (BR-20). Un campo **nunca se elimina**: se desactiva con `{ "activo": false }`, tenga o no datos (BR-21) |
 | PUT | `/tipos-documento/:id/campos/orden` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-18, BR-63 | Reordena: `{ "orden": [campoId, …] }` |
-| GET | `/tipos-documento/:id/esquema-formulario` | `REGISTRO · CREAR · <tipo>` o `REGISTRO · EDITAR · <tipo>` | BR-08, BR-13 a BR-15, BR-18, BR-19, BR-21, BR-22 | Esquema del **formulario dinámico** del tipo (§6.7) |
+| GET | `/tipos-documento/:id/reglas-extraccion` | `TIPOS_CAMPOS · VER · <tipo>` | BR-25 | Reglas de extracción del tipo: `id`, `campo`, `metodo`, `etiqueta`, `patron`, `activo` (con `activo=todos` incluye las inactivas) |
+| POST | `/tipos-documento/:id/reglas-extraccion` | `TIPOS_CAMPOS · CREAR · <tipo>` | BR-20, BR-25, BR-63, BR-70 | Crea una regla (§6.9). Ya existe una regla para ese `campo` en el tipo → `409 RECURSO_DUPLICADO` |
+| GET | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · VER · <tipo>` | BR-25 | Detalle. Devuelve `ETag` |
+| PATCH | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-25, BR-50, BR-63, BR-70 | Edita `metodo`, `etiqueta`, `patron` y `activo`. `campo` no se modifica. Las reglas no se borran: se desactivan |
+| GET | `/tipos-documento/:id/esquema-formulario` | `REGISTRO · CREAR · <tipo>` o `REGISTRO · EDITAR · <tipo>` | BR-08, BR-13 a BR-16, BR-18, BR-19, BR-21, BR-22 | Esquema del **formulario dinámico** del tipo (§6.7) |
 
 ### 5.11 Flujos, etapas y umbrales
 
-Un flujo se configura como una **versión completa** (etapas y umbrales juntos). Modificarlo es publicar una versión nueva (BR-31); por eso no hay `PATCH` de etapas ni de umbrales.
+Un flujo se configura como una **versión completa** (etapas y umbrales juntos). Modificarlo es publicar una versión nueva (BR-31); por eso no hay `PATCH` de etapas ni de umbrales. Las etapas **no tienen plazo propio**: todas las oficinas usan el parámetro `plazo_oficina_dias` (BR-30, BR-45).
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
 | GET | `/tipos-documento/:id/flujos` | `ADMINISTRACION · VER · <tipo>` | BR-30, BR-31 | Versiones del flujo del tipo (`version`, `vigente`, `creadoEn`, `creadoPor`) |
-| GET | `/tipos-documento/:id/flujos/vigente` | `ADMINISTRACION · VER · <tipo>` | BR-30 | Versión vigente con etapas y umbrales |
-| POST | `/tipos-documento/:id/flujos` | `ADMINISTRACION · CONFIGURAR · <tipo>` | BR-30, BR-31, BR-38, BR-63, BR-70 | Publica una versión nueva, la marca `vigente` y quita la marca a la anterior. Los documentos en trámite siguen con su versión |
+| GET | `/tipos-documento/:id/flujos/vigente` | `ADMINISTRACION · VER · <tipo>` | BR-30, BR-43 | Versión vigente con etapas y umbrales, y las `advertencias` actuales de BR-43 |
+| POST | `/tipos-documento/:id/flujos` | `ADMINISTRACION · CONFIGURAR · <tipo>` | BR-30, BR-31, BR-38, BR-43, BR-63, BR-70 | Publica una versión nueva, la marca `vigente` y quita la marca a la anterior. Los documentos en trámite siguen con su versión. Responde `201` con `advertencias` (BR-43) |
 | GET | `/flujos/:flujoId` | `ADMINISTRACION · VER · <tipo>` | BR-31 | Una versión concreta |
 | GET | `/flujos/:flujoId/etapas` | `ADMINISTRACION · VER · <tipo>` | BR-30 | Etapas en orden |
 | GET | `/flujos/:flujoId/umbrales` | `ADMINISTRACION · VER · <tipo>` | BR-38 | Umbrales de monto con su etapa adicional |
@@ -394,18 +413,20 @@ Cuerpo de `POST /tipos-documento/:id/flujos`:
 ```json
 {
   "etapas": [
-    { "orden": 1, "nombre": "Revisión de compras", "areaId": "0193…ar02", "rolId": "0193…r002", "plazoDiasHabiles": 2,
-      "requiereAdjunto": true, "requiereComentario": false, "camposRequeridos": ["monto", "tercero_id", "plazo_entrega"], "esAdicional": false },
-    { "orden": 2, "nombre": "Aprobación de jefatura", "areaId": "0193…ar02", "rolId": "0193…r003", "plazoDiasHabiles": 2,
-      "requiereAdjunto": false, "requiereComentario": false, "camposRequeridos": [], "esAdicional": false },
-    { "orden": 3, "nombre": "Autorización de Dirección Financiera", "areaId": "0193…ar09", "rolId": "0193…r003", "plazoDiasHabiles": 3,
-      "requiereAdjunto": false, "requiereComentario": true, "camposRequeridos": [], "esAdicional": true }
+    { "orden": 1, "nombre": "Revisión de compras", "areaId": "0193…ar02", "rolId": "0193…r002",
+      "requiereComentario": false, "camposRequeridos": ["monto", "tercero_id", "plazo_entrega"], "esAdicional": false },
+    { "orden": 2, "nombre": "Aprobación de jefatura", "areaId": "0193…ar02", "rolId": "0193…r003",
+      "requiereComentario": false, "camposRequeridos": [], "esAdicional": false },
+    { "orden": 3, "nombre": "Autorización de Dirección Financiera", "areaId": "0193…ar09", "rolId": "0193…r003",
+      "requiereComentario": true, "camposRequeridos": [], "esAdicional": true }
   ],
   "umbrales": [ { "montoDesde": "25000.00", "etapaOrden": 3 } ]
 }
 ```
 
-Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecutivo desde 1 (las etapas adicionales ocupan su propia posición); área, rol y `camposRequeridos` existentes y activos (`camposRequeridos` admite los nombres de columna de los campos base de BR-20, como `tercero_id`, y las claves de los campos adicionales del tipo); `plazoDiasHabiles` > 0; `umbrales` solo en tipos `VALOR` y apuntando a una etapa con `esAdicional: true`, y toda etapa adicional con su umbral (BR-38). `montoDesde` está en la moneda base y la etapa aplica si `montoMonedaBase >= montoDesde` (BR-38, BR-81).
+Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecutivo desde 1 (las etapas adicionales ocupan su propia posición); oficina, rol y `camposRequeridos` existentes (`camposRequeridos` admite los nombres de columna de los campos base de BR-20, como `tercero_id`, y las claves de los campos adicionales del tipo); `umbrales` solo en tipos `VALOR` y apuntando a una etapa con `esAdicional: true`, y toda etapa adicional con su umbral (BR-38). `montoDesde` está en B/. y la etapa aplica si `monto >= montoDesde` (BR-16, BR-38). No se acepta `plazoDiasHabiles` (`422`, `no_permitido`).
+
+**Advertencias (BR-43)**, que no bloquean la publicación: una etapa cuya oficina no tiene usuarios activos con el rol de la etapa, o cuya oficina está desactivada. Por ejemplo: `{ "codigo": "ETAPA_SIN_USUARIOS", "regla": "BR-43", "etapaOrden": 3, "mensaje": "La oficina «Dirección Financiera» no tiene usuarios activos con el rol «Aprobador»." }`. El job de plazos avisa además al administrador (notificación `CONFIG_FLUJO`) mientras la situación persista en un flujo vigente.
 
 ### 5.12 Catálogos de administración
 
@@ -415,25 +436,22 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | POST | `/terceros` | `ADMINISTRACION · CREAR · VALOR` | BR-17, BR-70 | `{ tipoIdentificacion, identificacion, razonSocial, correo?, telefono? }`. Identificación repetida → `409 RECURSO_DUPLICADO` |
 | GET | `/terceros/:id` | `ADMINISTRACION · VER · todos` o `REGISTRO · CREAR · VALOR` | — | Detalle |
 | PATCH | `/terceros/:id` | `ADMINISTRACION · EDITAR · todos` | BR-17, BR-50, BR-70 | Edita datos y `activo` |
-| GET | `/monedas` | Sesión | BR-16 | Monedas (`codigo`, `nombre`, `esBase`, `activo`) |
-| POST | `/monedas` | `ADMINISTRACION · CREAR · todos` | BR-16, BR-70 | `{ codigo, nombre }` con `codigo` ISO 4217 |
-| PATCH | `/monedas/:codigo` | `ADMINISTRACION · EDITAR · todos` | BR-50, BR-70 | `nombre`, `activo`. `esBase` es de solo lectura: la moneda base se cambia con el parámetro `moneda_base` (BR-90). La moneda base no se puede desactivar (`422`) |
-| GET | `/monedas/:codigo/tipos-cambio` | `ADMINISTRACION · VER · todos` | BR-81 | Historial. Filtros: `fechaDesde`, `fechaHasta` |
-| POST | `/monedas/:codigo/tipos-cambio` | `ADMINISTRACION · CREAR · todos` | BR-70, BR-81 | `{ fecha, valor }`: unidades de moneda base por 1 unidad de la moneda. Misma `(moneda, fecha)` → `409` |
-| PATCH | `/tipos-cambio/:id` | `ADMINISTRACION · EDITAR · todos` | BR-70, BR-81 | Corrige `valor` |
-| GET | `/feriados` | `ADMINISTRACION · VER · todos` | BR-45 | Filtros: `anio`, `activo` |
-| POST | `/feriados` | `ADMINISTRACION · CREAR · todos` | BR-45, BR-70 | `{ fecha, descripcion }`. Fecha repetida → `409` |
-| PATCH | `/feriados/:id` | `ADMINISTRACION · EDITAR · todos` | BR-45, BR-50, BR-70 | Edita `descripcion` y `activo`. Un feriado inactivo deja de excluirse del cómputo de días hábiles; los vencimientos ya calculados no cambian |
+| GET | `/feriados` | `ADMINISTRACION · VER · todos` | BR-46 | Mantenimiento de feriados. Filtros: `anio`, `activo` |
+| GET | `/feriados/:id` | `ADMINISTRACION · VER · todos` | BR-46 | Detalle. Devuelve `ETag` |
+| POST | `/feriados` | `ADMINISTRACION · CREAR · todos` | BR-46, BR-63, BR-70 | `{ fecha, descripcion }`. Fecha repetida → `409 RECURSO_DUPLICADO` |
+| PATCH | `/feriados/:id` | `ADMINISTRACION · EDITAR · todos` | BR-46, BR-50, BR-63, BR-70 | Edita `fecha`, `descripcion` y `activo`. Un feriado no se borra: se desactiva, y deja de excluirse del cómputo de días hábiles |
 | GET | `/motivos` | Sesión (con `activo=false` o `activo=todos`, `ADMINISTRACION · VER · todos`) | BR-34, BR-35, BR-51 | Catálogo de motivos. Filtros: `tipo` (`RECHAZO`, `DEVOLUCION`, `ANULACION`), `activo`, `q` |
 | POST | `/motivos` | `ADMINISTRACION · CREAR · todos` | BR-70 | `{ tipo, codigo, descripcion }`. Mismo `(tipo, codigo)` → `409` |
 | PATCH | `/motivos/:id` | `ADMINISTRACION · EDITAR · todos` | BR-50, BR-70 | Edita `descripcion` y `activo`. `tipo` y `codigo` no se modifican, para no alterar la agrupación del SIG |
 | GET | `/parametros` | `ADMINISTRACION · VER · todos` | BR-90 | Lista de parámetros: `clave`, `valor`, `descripcion`, `actualizadoEn`, `actualizadoPor` |
 | GET | `/parametros/:clave` | `ADMINISTRACION · VER · todos` | BR-90 | Un parámetro. Devuelve `ETag` |
-| PATCH | `/parametros/:clave` | `ADMINISTRACION · CONFIGURAR · todos` | BR-63, BR-70, BR-90 | `{ "valor": … }` con `If-Match`. Las claves son fijas (no hay `POST` ni `DELETE`). Validación por clave: `zona_horaria` (zona IANA), `moneda_base` (moneda activa), `semaforo_porcentaje_aviso` (entero 1–99), `pdf_max_mb`, `job_plazos_minutos`, `login_max_intentos` y `login_bloqueo_minutos` (enteros > 0). Evento `parametro.editar` con `entidad_id` = clave |
-| GET | `/areas` | Sesión | — | Áreas (árbol con `areaPadreId`, `jefeUsuarioId`) |
-| POST | `/areas` | `ADMINISTRACION · CREAR · todos` | BR-70 | `{ codigo, nombre, areaPadreId?, jefeUsuarioId? }` |
-| GET | `/areas/:id` | `ADMINISTRACION · VER · todos` | — | Detalle con usuarios del área |
-| PATCH | `/areas/:id` | `ADMINISTRACION · EDITAR · todos` | BR-41, BR-47, BR-50, BR-70 | `nombre`, `areaPadreId`, `jefeUsuarioId` (jefatura que reasigna y recibe los avisos de *vencido*), `activo` |
+| PATCH | `/parametros/:clave` | `ADMINISTRACION · CONFIGURAR · todos` | BR-63, BR-70, BR-90 | `{ "valor": … }` con `If-Match`. Las claves son fijas (no hay `POST` ni `DELETE`). Rangos de BR-90 (`422` si no se cumplen): `zona_horaria` fija en `America/Panama` (no se puede cambiar en el MVP); `plazo_oficina_dias` entero de 1 a 365; `semaforo_porcentaje_aviso` de 1 a 99; `pdf_max_mb` de 1 a 50; `job_plazos_minutos` de 1 a 1440; `login_max_intentos` de 1 a 20; `login_bloqueo_minutos` de 1 a 1440; `sig_meta_a_tiempo` de 1 a 100. Evento `parametro.editar` con `entidad_id` = clave |
+| GET | `/areas` | Sesión | BR-42 | Oficinas (árbol con `areaPadreId` y `jefeUsuarioId`) |
+| POST | `/areas` | `ADMINISTRACION · CREAR · todos` | BR-42, BR-70 | `{ codigo, nombre, areaPadreId?, jefeUsuarioId }`. Una oficina activa debe tener jefe → sin `jefeUsuarioId` responde `422 REGLA_NEGOCIO` (`BR-42`). El jefe debe ser un usuario activo |
+| GET | `/areas/:id` | `ADMINISTRACION · VER · todos` | — | Detalle con los usuarios de la oficina |
+| PATCH | `/areas/:id` | `ADMINISTRACION · EDITAR · todos` | BR-41, BR-42, BR-43, BR-48, BR-50, BR-70 | `nombre`, `areaPadreId`, `jefeUsuarioId` (el jefe que reasigna y recibe los avisos de *vencido*) y `activo`. No se puede activar una oficina sin jefe ni quitarle el jefe a una oficina activa (`422`, BR-42). `areaPadreId` es solo organizativo: nada se escala a la oficina padre. Desactivar una oficina que usa un flujo vigente responde `200` con la advertencia de BR-43 |
+
+**Recálculo por feriados (BR-46):** al crear, editar o desactivar un feriado, la API guarda el cambio y su evento en la bitácora, y al confirmar la transacción lanza el job de plazos, que **recalcula** `oficinaVenceEn` y `semaforo` de todos los documentos en curso (`EN_TRAMITE` y `DEVUELTO`) y deja el recálculo en la bitácora (`feriado.recalcular_vencimientos`, con la cantidad de documentos afectados). La respuesta de `POST` y `PATCH` incluye `"recalculoPendiente": true`.
 
 ### 5.13 Seguridad: usuarios, roles y permisos
 
@@ -441,17 +459,17 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | --- | --- | --- | --- | --- |
 | GET | `/usuarios` | `SEGURIDAD · VER · todos` | — | Filtros: `areaId`, `rolId`, `activo`, `bloqueado`, `q` |
 | POST | `/usuarios` | `SEGURIDAD · CREAR · todos` | BR-63, BR-64, BR-70 | Crea el usuario en Better Auth (API de servidor) y su perfil `usuario`: `{ correo, nombreCompleto, cargo, areaId, rolIds[] }`. No hay registro público |
-| GET | `/usuarios/:id` | `SEGURIDAD · VER · todos` | BR-64 | Detalle con roles, `intentosFallidos` y `bloqueadoHasta` |
-| PATCH | `/usuarios/:id` | `SEGURIDAD · EDITAR · todos` | BR-41, BR-50, BR-63, BR-70 | `nombreCompleto`, `cargo`, `areaId`, `activo`. Desactivar revoca sus sesiones y devuelve sus documentos asignados a la bandeja del área (BR-41) |
+| GET | `/usuarios/:id` | `SEGURIDAD · VER · todos` | BR-64 | Detalle con roles activos, `intentosFallidos` y `bloqueadoHasta` |
+| PATCH | `/usuarios/:id` | `SEGURIDAD · EDITAR · todos` | BR-41, BR-42, BR-50, BR-63, BR-70 | `nombreCompleto`, `cargo`, `areaId`, `activo`. Desactivar revoca sus sesiones; sus documentos asignados vuelven a la bandeja de la oficina, y los que le estaban devueltos como registrador pasan a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (`responsable` en `null`, BR-41). No se puede desactivar al jefe de una oficina activa sin nombrar antes otro jefe (`422`, BR-42) |
 | POST | `/usuarios/:id/desbloquear` | `SEGURIDAD · EDITAR · todos` | BR-63, BR-64 | Pone `intentosFallidos` en 0 y `bloqueadoHasta` en `null`. Evento `usuario.desbloquear` |
 | POST | `/usuarios/:id/restablecer-contrasena` | `SEGURIDAD · EDITAR · todos` | BR-63 | Genera una contraseña temporal que se muestra una sola vez y revoca las sesiones. Evento `usuario.restablecer_contrasena` (sin la contraseña) |
-| PUT | `/usuarios/:id/roles` | `SEGURIDAD · CONFIGURAR · todos` | BR-60, BR-63, BR-70 | Reemplaza los roles: `{ "rolIds": [ … ] }` |
+| PUT | `/usuarios/:id/roles` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-63, BR-70 | Reemplaza los roles: `{ "rolIds": [ … ] }`. Un rol nuevo se inserta (o se reactiva si ya estaba inactivo) y uno quitado se **desactiva** (`usuario_rol.activo = false`); nunca se borra. Eventos `usuario_rol.asignar` y `usuario_rol.quitar` |
 | GET | `/roles` | `SEGURIDAD · VER · todos` | — | Roles (`codigo`, `nombre`, `activo`) |
 | POST | `/roles` | `SEGURIDAD · CREAR · todos` | BR-63 | Rol personalizado `{ codigo, nombre }` |
 | PATCH | `/roles/:id` | `SEGURIDAD · EDITAR · todos` | BR-50, BR-63 | `nombre`, `activo` |
-| GET | `/roles/:id/permisos` | `SEGURIDAD · VER · todos` | BR-60 | Permisos del rol; con `activo=todos` incluye los revocados |
-| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId? } ] }`. Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo) y uno quitado se **desactiva** (`activo = false`); nunca se borra. La bitácora registra `permiso.otorgar` y `permiso.revocar`. Enviar `categoria` y `tipoDocumentoId` a la vez, o una combinación de módulo, acción y alcance no válida ([06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
-| GET | `/permisos/catalogo` | `SEGURIDAD · VER · todos` | BR-60 | Valores de `modulo` y `accion_permiso` y las combinaciones válidas con sus alcances admitidos, para la pantalla de permisos |
+| GET | `/roles/:id/permisos` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Permisos del rol con su `alcanceOficina`; con `activo=todos` incluye los revocados |
+| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-65, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId?, alcanceOficina } ] }` (`alcanceOficina` ∈ `TODAS`, `PROPIA`). Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo), uno quitado se **desactiva** (`activo = false`) y uno que solo cambia de `alcanceOficina` se actualiza; nunca se borra. La bitácora registra `permiso.otorgar`, `permiso.revocar` y `permiso.editar`. Enviar `categoria` y `tipoDocumentoId` a la vez, o una combinación de módulo, acción y alcance no válida (por ejemplo `PROPIA` en un módulo de configuración, [06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
+| GET | `/permisos/catalogo` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Valores de `modulo`, `accion_permiso` y `alcance_oficina` y las combinaciones válidas con sus alcances admitidos, para la pantalla de permisos |
 
 ### 5.14 Bitácora (auditoría)
 
@@ -459,64 +477,56 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | --- | --- | --- | --- | --- |
 | GET | `/auditoria/bitacora` | `AUDITORIA · VER · todos` | BR-71, BR-74 | Consulta. Filtros: `usuarioId`, `entidad`, `entidadId`, `documentoId`, `numeroDocumento`, `accion`, `ocurridoDesde`, `ocurridoHasta`. Orden: `id` (por defecto descendente). Admite `despuesDeId` como cursor |
 | GET | `/auditoria/bitacora/:id` | `AUDITORIA · VER · todos` | BR-72 | Evento completo con `antes`, `despues`, `ip`, `userAgent`, `hashAnterior` y `hash` |
-| POST | `/auditoria/bitacora/verificaciones` | `AUDITORIA · VERIFICAR · todos` | BR-06, BR-72, BR-73, BR-75 | Verificación de integridad (§6.8). El resultado queda en la bitácora |
+| POST | `/auditoria/bitacora/verificaciones` | `AUDITORIA · VERIFICAR · todos` | BR-72, BR-73, BR-75 | Verificación de integridad, con un sello opcional (§6.8). El resultado queda en la bitácora |
 | GET | `/auditoria/bitacora/exportar` | `AUDITORIA · EXPORTAR · todos` | BR-74 | CSV (`text/csv; charset=utf-8`, con BOM para Excel) con los mismos filtros de la consulta, transmitido en *streaming*. Columnas: `id, ocurridoEn, usuario, accion, entidad, entidadId, documentoNumero, antes, despues, ip, hash`. Registra el evento `bitacora.exportar` con los filtros usados |
-| GET | `/auditoria/sellos` | `AUDITORIA · VER · todos` | BR-75 | Sellos diarios generados: `id`, `generadoEn`, `ultimoBitacoraId`, `ultimoHash`, `enviadoA`. Filtros: `generadoDesde`, `generadoHasta` |
+| GET | `/auditoria/sellos` | `AUDITORIA · VER · todos` | BR-75 | Sellos diarios generados a las 23:59, hora de Panamá: `id`, `generadoEn`, `ultimoBitacoraId`, `ultimoHash`, `notificados`. Filtros: `generadoDesde`, `generadoHasta` |
 | GET | `/auditoria/sellos/:id` | `AUDITORIA · VER · todos` | BR-75 | Un sello |
+| GET | `/auditoria/sellos/:id/descarga` | `AUDITORIA · VERIFICAR · todos` | BR-75 | Descarga el sello como archivo JSON (`application/json`, `Content-Disposition: attachment; filename="sello-AAAA-MM-DD.json"`) con `generadoEn`, `ultimoBitacoraId` y `ultimoHash`, para guardarlo fuera del sistema |
 
-No existen `POST`, `PATCH` ni `DELETE` sobre eventos de la bitácora ni sobre los sellos (BR-71): los eventos los inserta la capa de aplicación y los sellos los genera el job diario.
+No existen `POST`, `PATCH` ni `DELETE` sobre eventos de la bitácora ni sobre los sellos (BR-71): los eventos los inserta la capa de aplicación y los sellos los genera el job diario, que avisa a los usuarios con `AUDITORIA · VERIFICAR` con una notificación `SELLO_BITACORA` dentro del sistema (BR-75).
 
 ### 5.15 Notificaciones
 
-Cada usuario ve solo las suyas (BR-47).
+Cada usuario ve solo las suyas (BR-48).
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/notificaciones` | Sesión | BR-47 | Filtros: `leida`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`). Cada una trae el documento resumido (`id`, `numero`, `categoria`); si el documento dejó de ser visible para el usuario, se omite |
+| GET | `/notificaciones` | Sesión | BR-43, BR-48, BR-75 | Filtros: `leida`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`, `SELLO_BITACORA`, `CONFIG_FLUJO`). Las de un documento traen el documento resumido (`id`, `numero`, `categoria`); si el documento dejó de ser visible para el usuario, se omiten. `SELLO_BITACORA` trae el `selloId` y `CONFIG_FLUJO` el tipo y la etapa afectados |
 | GET | `/notificaciones/no-leidas/conteo` | Sesión | — | `{ "datos": { "total": 4 } }` |
 | POST | `/notificaciones/:id/leer` | Sesión | — | Marca como leída |
 | POST | `/notificaciones/leer-todas` | Sesión | — | Marca todas como leídas |
 
 ### 5.16 Indicadores SIG
 
-Todos son de solo lectura, se calculan a partir de documentos, movimientos y bitácora (BR-80) y aceptan los filtros comunes `desde`, `hasta` (fechas), `categoria`, `tipoDocumentoId`, `claseValor`, `areaId` y `agrupacion` (`dia`, `semana`, `mes`). Solo incluyen los tipos que el usuario puede ver por su alcance. Los documentos confidenciales se **cuentan** en los agregados, pero su detalle solo se muestra a quien puede verlos (BR-62). Las definiciones están en [08-indicadores-sig.md](08-indicadores-sig.md).
+Todos son de solo lectura, se calculan a partir de documentos, movimientos y bitácora (BR-80) y aceptan los filtros comunes `desde`, `hasta` (fechas), `categoria`, `tipoDocumentoId`, `claseValor`, `areaId` y `agrupacion` (`dia`, `semana`, `mes`). Solo incluyen los tipos que el usuario puede ver por su alcance. **Alcance de oficina (BR-65):** con `SIG · VER` en `PROPIA` (el jefe de oficina), los indicadores se limitan a los datos de la oficina del usuario y `areaId`, si se envía, debe ser esa oficina; con `TODAS` (Gerencia) se ven todas las oficinas. Los documentos confidenciales se **cuentan** en los agregados, pero su detalle solo se muestra a quien puede verlos (BR-62). Los anulados no cuentan en tiempos ni en cumplimiento (BR-82). Un documento devuelto a su oficina de origen cuenta en esa oficina como *con el registrador* (BR-83). Las definiciones están en [08-indicadores-sig.md](08-indicadores-sig.md).
 
 | Método | Ruta | Permiso | Reglas | Indicador |
 | --- | --- | --- | --- | --- |
-| GET | `/sig/indicadores/volumen` | `SIG · VER · <categoría/tipo>` | BR-80 | Documentos registrados, finalizados, rechazados y archivados por período |
-| GET | `/sig/indicadores/tiempos` | `SIG · VER · <categoría/tipo>` | BR-80, BR-82 | Tiempo promedio y percentil 90 por trámite, por etapa y por área (`movimiento.duracion_etapa_seg`, `movimiento.area_id`) |
-| GET | `/sig/indicadores/cumplimiento` | `SIG · VER · <categoría/tipo>` | BR-45, BR-46, BR-80, BR-82 | Porcentaje de acciones dentro de plazo (`movimiento.vencido`) |
-| GET | `/sig/indicadores/cuellos-botella` | `SIG · VER · <categoría/tipo>` | BR-46, BR-80 | Etapas y áreas con más documentos *por vencer* / *vencido* y mayor tiempo de espera |
-| GET | `/sig/indicadores/carga-trabajo` | `SIG · VER · <categoría/tipo>` | BR-41, BR-80 | Documentos pendientes por área y por usuario asignado |
-| GET | `/sig/indicadores/devoluciones-rechazos` | `SIG · VER · <categoría/tipo>` | BR-34, BR-35, BR-80 | Tasa de `DEVOLVER` y `RECHAZAR` sobre el total de acciones, agrupada por `motivo` |
-| GET | `/sig/indicadores/montos-en-tramite` | `SIG · VER · VALOR` | BR-24, BR-80, BR-81 | Suma de montos en `EN_TRAMITE` y `DEVUELTO`, en moneda base, por clase de valor, tipo, subtipo y tercero |
-| GET | `/sig/indicadores/vencimientos` | `SIG · VER · VALOR` | BR-14, BR-24, BR-80 | Cobros y contratos por tramo de `fechaVencimiento` (vencidos, 0–30, 31–60, 61–90 días) |
-| GET | `/sig/indicadores/anulados` | `SIG · VER · <categoría/tipo>` | BR-82 | Contador propio de documentos anulados, por motivo |
-| GET | `/sig/indicadores/exportar` | `SIG · EXPORTAR · <categoría/tipo>` | BR-74, BR-80 | CSV de un indicador (`indicador=<nombre>` y los mismos filtros). Registra `sig.exportar` |
+| GET | `/sig/indicadores/volumen` | `SIG · VER · <categoría/tipo>` | BR-65, BR-80 | Documentos registrados, finalizados, rechazados y archivados por período |
+| GET | `/sig/indicadores/tiempos` | `SIG · VER · <categoría/tipo>` | BR-65, BR-80, BR-82 | Tiempo promedio y percentil 90 por trámite y por oficina (`movimiento.duracion_oficina_seg`, `movimiento.area_id`) |
+| GET | `/sig/indicadores/cumplimiento` | `SIG · VER · <categoría/tipo>` | BR-45, BR-47, BR-65, BR-80, BR-82, BR-90 | Porcentaje de acciones dentro del plazo por oficina (`movimiento.vencido`), comparado con la meta `sig_meta_a_tiempo` |
+| GET | `/sig/indicadores/cuellos-botella` | `SIG · VER · <categoría/tipo>` | BR-47, BR-65, BR-80, BR-83 | Oficinas y etapas con más documentos *por vencer* / *vencido* y mayor tiempo de espera |
+| GET | `/sig/indicadores/carga-trabajo` | `SIG · VER · <categoría/tipo>` | BR-41, BR-65, BR-80, BR-83 | Documentos pendientes por oficina y por usuario asignado, con los devueltos a la oficina de origen como *con el registrador* |
+| GET | `/sig/indicadores/devoluciones-rechazos` | `SIG · VER · <categoría/tipo>` | BR-34, BR-35, BR-65, BR-80 | Tasa de `DEVOLVER` y `RECHAZAR` sobre el total de acciones, agrupada por `motivo` |
+| GET | `/sig/indicadores/montos-en-tramite` | `SIG · VER · VALOR` | BR-16, BR-24, BR-65, BR-80, BR-81 | Suma de montos en `EN_TRAMITE` y `DEVUELTO`, en B/., por clase de valor, tipo, subtipo y tercero |
+| GET | `/sig/indicadores/vencimientos` | `SIG · VER · VALOR` | BR-14, BR-24, BR-65, BR-80 | Cobros y contratos por tramo de `fechaVencimiento` (vencidos, 0–30, 31–60, 61–90 días), con su monto en B/. |
+| GET | `/sig/indicadores/anulados` | `SIG · VER · <categoría/tipo>` | BR-65, BR-82 | Contador propio de documentos anulados, por motivo |
+| GET | `/sig/indicadores/exportar` | `SIG · EXPORTAR · <categoría/tipo>` | BR-65, BR-74, BR-80 | CSV de un indicador (`indicador=<nombre>` y los mismos filtros), con el mismo alcance de oficina. Registra `sig.exportar` |
 
 ## 6. Ejemplos detallados
 
 ### 6.1 Registro de un documento administrativo
 
-**Con PDF** (`multipart/form-data`): la parte `datos` es un JSON y la parte `archivo` es el PDF. **Sin PDF** se envía el mismo JSON con `Content-Type: application/json` (BR-05).
+**Paso 1 (opcional) — extraer los datos de un PDF** (§5.5):
 
 ```http
-POST /api/v1/documentos/administrativos
+POST /api/v1/documentos/administrativos/extraer
 Content-Type: multipart/form-data; boundary=----sgd
 
 ------sgd
-Content-Disposition: form-data; name="datos"
-Content-Type: application/json
+Content-Disposition: form-data; name="tipoDocumentoId"
 
-{
-  "tipoDocumentoId": "0193a8e2-0000-7000-8000-00000000a101",
-  "remitente": "Gerencia de Operaciones",
-  "destinatario": "Departamento Legal",
-  "asunto": "Revisión del contrato de mantenimiento 2027",
-  "descripcion": "Se solicita revisión de las cláusulas de penalidad antes de la firma.",
-  "datosExtra": { "referencia_externa": "OP-2026-88", "fecha_recepcion": "2026-12-05" },
-  "confidencial": false
-}
+0193a8e2-0000-7000-8000-00000000a101
 ------sgd
 Content-Disposition: form-data; name="archivo"; filename="memo-88.pdf"
 Content-Type: application/pdf
@@ -525,7 +535,55 @@ Content-Type: application/pdf
 ------sgd--
 ```
 
-Proceso (una transacción): valida con el esquema del tipo (campos base BR-13 + adicionales activos BR-18 a BR-22), comprueba que el tipo sea `ADMINISTRATIVO` y esté activo (BR-10, BR-11, BR-23), asigna el número con `secuencia_documento` usando el año en la zona horaria de la organización (BR-01, BR-02, BR-90), guarda el PDF como versión 1 con su SHA-256 (BR-06), fija `areaOrigen` con el área del registrador, deja el estado en `REGISTRADO` (BR-32), inserta el movimiento `REGISTRAR` (BR-39) y el evento `documento.registrar` (BR-70).
+**Respuesta `200`** (nada se guardó):
+
+```json
+{
+  "datos": {
+    "valores": {
+      "remitente": "Gerencia de Operaciones",
+      "destinatario": "Departamento Legal",
+      "asunto": "Revisión del contrato de mantenimiento 2027",
+      "descripcion": "Se solicita revisión de las cláusulas de penalidad antes de la firma.",
+      "datosExtra": { "referencia_externa": "OP-2026-88" }
+    },
+    "camposNoEncontrados": ["datosExtra.fecha_recepcion"],
+    "observaciones": [],
+    "pdfOrigen": {
+      "nombre": "memo-88.pdf",
+      "sha256": "9f2c4b7a0d1e3f5a6b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3be1",
+      "firma": "v1.5d0c…a9"
+    }
+  },
+  "advertencias": []
+}
+```
+
+**Paso 2 — registrar.** El usuario completa `fecha_recepcion`, revisa los demás valores y confirma. **Sin PDF** se envía el mismo JSON sin `pdfOrigen` (BR-05).
+
+```http
+POST /api/v1/documentos/administrativos
+Content-Type: application/json
+```
+
+```json
+{
+  "tipoDocumentoId": "0193a8e2-0000-7000-8000-00000000a101",
+  "remitente": "Gerencia de Operaciones",
+  "destinatario": "Departamento Legal",
+  "asunto": "Revisión del contrato de mantenimiento 2027",
+  "descripcion": "Se solicita revisión de las cláusulas de penalidad antes de la firma.",
+  "datosExtra": { "referencia_externa": "OP-2026-88", "fecha_recepcion": "2026-12-05" },
+  "confidencial": false,
+  "pdfOrigen": {
+    "nombre": "memo-88.pdf",
+    "sha256": "9f2c4b7a0d1e3f5a6b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3be1",
+    "firma": "v1.5d0c…a9"
+  }
+}
+```
+
+Proceso (una transacción): valida con el esquema del tipo (campos base BR-13 + adicionales activos BR-18 a BR-22); comprueba que el tipo sea `ADMINISTRATIVO`, esté activo y tenga un flujo vigente (BR-10, BR-11, BR-23, BR-30); si trae `pdfOrigen`, verifica su firma (API-10) y guarda `pdf_origen_nombre` y `pdf_origen_sha256` (BR-06); asigna el número con `secuencia_documento` usando el año en hora de Panamá (BR-01, BR-02, BR-90); fija `areaOrigen` con la oficina del registrador; fija la versión vigente del flujo (BR-31) y deja el documento **`EN_TRAMITE` en la primera etapa que aplica** (BR-32, BR-38), con `areaActual`, `oficinaIngresoEn`, `oficinaVenceEn` y `semaforo = EN_TIEMPO` (BR-45, BR-47); inserta el movimiento `REGISTRAR` con esa etapa (BR-39) y el evento `documento.registrar` (BR-70). Después del commit avisa `ASIGNADO` a los responsables de la primera etapa (BR-48). Si el tipo no tiene flujo vigente → `422 REGLA_NEGOCIO` con `regla: "BR-30"`.
 
 **Confidencialidad (BR-08):** si se omite `confidencial`, se toma `confidencialPorDefecto` del tipo. El registrador puede enviar `true` aunque el tipo no lo exija, pero si el tipo es confidencial por defecto y envía `false` → `422 REGLA_NEGOCIO` con `regla: "BR-08"`.
 
@@ -533,7 +591,7 @@ Proceso (una transacción): valida con el esquema del tipo (campos base BR-13 + 
 
 ```http
 Location: /api/v1/documentos/administrativos/0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0001
-ETag: "W/\"1733489921000\""
+ETag: "W/\"1733576321000\""
 ```
 
 ```json
@@ -549,22 +607,32 @@ ETag: "W/\"1733489921000\""
     "descripcion": "Se solicita revisión de las cláusulas de penalidad antes de la firma.",
     "datosExtra": { "referencia_externa": "OP-2026-88", "fecha_recepcion": "2026-12-05" },
     "confidencial": false,
+    "pdfOrigenNombre": "memo-88.pdf",
+    "pdfOrigenSha256": "9f2c4b7a0d1e3f5a6b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3be1",
     "areaOrigen": { "id": "0193…ar01", "codigo": "REC", "nombre": "Recepción" },
-    "estado": "REGISTRADO",
-    "flujo": null,
-    "etapaActual": null,
+    "areaActual": { "id": "0193…ar03", "codigo": "OPE", "nombre": "Operaciones" },
+    "estado": "EN_TRAMITE",
+    "flujo": { "id": "0193…f001", "version": 3 },
+    "etapaActual": {
+      "id": "0193a8e2-0000-7000-8000-0000000e0001", "orden": 1, "nombre": "Revisión de área",
+      "area": { "id": "0193…ar03", "codigo": "OPE", "nombre": "Operaciones" },
+      "rol": { "id": "0193…r002", "codigo": "REVISOR", "nombre": "Revisor" }
+    },
     "responsable": null,
-    "semaforo": null,
-    "adjuntoVigente": { "version": 1, "nombreOriginal": "memo-88.pdf", "tamanoBytes": 482113, "sha256": "9f2c4b…e1" },
-    "accionesDisponibles": ["EDITAR", "AGREGAR_ADJUNTO", "ENVIAR", "ANULAR"],
-    "creadoEn": "2026-12-06T12:58:41Z",
+    "oficinaIngresoEn": "2026-12-07T12:58:41Z",
+    "oficinaVenceEn": "2027-01-22T04:59:59Z",
+    "semaforo": "EN_TIEMPO",
+    "accionesDisponibles": ["ANULAR"],
+    "creadoEn": "2026-12-07T12:58:41Z",
     "creadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" },
-    "actualizadoEn": "2026-12-06T12:58:41Z",
+    "actualizadoEn": "2026-12-07T12:58:41Z",
     "actualizadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" }
   },
   "advertencias": []
 }
 ```
+
+`oficinaVenceEn` es el fin del 21 de enero de 2027 en hora de Panamá: 30 días hábiles completos posteriores al 7 de diciembre, sin fines de semana ni los feriados activos del 8 y el 25 de diciembre y el 1 de enero (BR-45, BR-46).
 
 **Error de validación `422`**
 
@@ -584,6 +652,8 @@ ETag: "W/\"1733489921000\""
 
 ### 6.2 Registro de un documento de valor
 
+Registro manual (sin `pdfOrigen`):
+
 ```http
 POST /api/v1/documentos/valor
 Content-Type: application/json
@@ -594,7 +664,6 @@ Content-Type: application/json
   "tipoDocumentoId": "0193a8e2-0000-7000-8000-00000000b201",
   "subtipoDocumentoId": "0193a8e2-0000-7000-8000-00000000s003",
   "monto": "48500.00",
-  "monedaCodigo": "USD",
   "terceroId": "0193a8e2-0000-7000-8000-00000000t044",
   "fechaVencimiento": null,
   "descripcion": "Servicio de limpieza de oficinas, enero a diciembre de 2027.",
@@ -604,7 +673,7 @@ Content-Type: application/json
 
 En lugar de `terceroId` se puede enviar `"tercero": { "tipoIdentificacion": "RUC", "identificacion": "155-123-456", "razonSocial": "Limpiezas del Istmo, S.A." }` para crearlo en la misma transacción, si el usuario tiene `ADMINISTRACION · CREAR · VALOR` (o con alcance *todos*) (BR-17); si no → `403 SIN_PERMISO`. Enviar ambos → `422`.
 
-Validaciones específicas: tipo `VALOR` y activo (BR-10, BR-23); subtipo activo y del tipo elegido (BR-15); `monto` > 0 con máximo 2 decimales y moneda activa (BR-16); tercero activo (BR-17); `fechaVencimiento` opcional, como fecha `AAAA-MM-DD` (BR-14); `remitente`, `destinatario` y `asunto` no se aceptan (BR-14). El registro **no** exige tipo de cambio: si falta, `montoMonedaBase` es `null` y el envío a trámite se rechazará hasta que exista (BR-81).
+Validaciones específicas: tipo `VALOR`, activo y con flujo vigente (BR-10, BR-23, BR-30); subtipo activo y del tipo elegido (BR-15); `monto` en B/., como cadena decimal, mayor que 0 y con máximo 2 decimales (BR-16); no se acepta ningún campo de moneda (`422`, `no_permitido`); tercero activo (BR-17); `fechaVencimiento` opcional, como fecha `AAAA-MM-DD` (BR-14); `remitente`, `destinatario` y `asunto` no se aceptan (BR-14). La etapa adicional por monto se evalúa en el registro con `monto >= montoDesde` (BR-38): con B/. 48,500.00 y un umbral de B/. 25,000.00, el documento pasará por la etapa 3 del flujo de §5.11.
 
 **Respuesta `201 Created`** (con advertencia de posible duplicado, BR-07, que no bloquea y queda en la bitácora):
 
@@ -617,26 +686,31 @@ Validaciones específicas: tipo `VALOR` y activo (BR-10, BR-23); subtipo activo 
     "tipo": { "id": "0193a8e2-0000-7000-8000-00000000b201", "codigo": "OC", "nombre": "Orden de compra", "claseValor": "ORDEN_COMPRA" },
     "subtipo": { "id": "0193a8e2-0000-7000-8000-00000000s003", "codigo": "SERV", "nombre": "Servicios" },
     "monto": "48500.00",
-    "monedaCodigo": "USD",
-    "montoMonedaBase": "48500.00",
     "tercero": { "id": "0193a8e2-0000-7000-8000-00000000t044", "identificacion": "155-123-456", "razonSocial": "Limpiezas del Istmo, S.A." },
     "fechaVencimiento": null,
     "descripcion": "Servicio de limpieza de oficinas, enero a diciembre de 2027.",
     "datosExtra": { "plazo_entrega": 15, "centro_costo": "ADM-01", "forma_pago": ["TRANSFERENCIA"] },
     "confidencial": false,
-    "estado": "REGISTRADO",
+    "pdfOrigenNombre": null,
+    "pdfOrigenSha256": null,
+    "areaOrigen": { "id": "0193…ar01", "codigo": "REC", "nombre": "Recepción" },
+    "areaActual": { "id": "0193…ar02", "codigo": "COM", "nombre": "Compras" },
+    "estado": "EN_TRAMITE",
+    "etapaActual": { "id": "0193…e001", "orden": 1, "nombre": "Revisión de compras" },
     "responsable": null,
-    "adjuntoVigente": null,
-    "creadoEn": "2026-12-06T13:20:05Z",
+    "oficinaIngresoEn": "2026-12-07T13:20:05Z",
+    "oficinaVenceEn": "2027-01-22T04:59:59Z",
+    "semaforo": "EN_TIEMPO",
+    "creadoEn": "2026-12-07T13:20:05Z",
     "creadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" },
-    "actualizadoEn": "2026-12-06T13:20:05Z",
+    "actualizadoEn": "2026-12-07T13:20:05Z",
     "actualizadoPor": { "id": "0193…u010", "nombreCompleto": "Ana Pérez" }
   },
   "advertencias": [
     {
       "codigo": "POSIBLE_DUPLICADO",
       "regla": "BR-07",
-      "mensaje": "Existe un documento del mismo tipo, tercero, monto y moneda registrado hace 2 días.",
+      "mensaje": "Existe un documento del mismo tipo, proveedor y monto (B/. 48,500.00) registrado hace 2 días.",
       "documentos": [ { "id": "0193…0f9a", "numero": "SGD-2026-000117", "estado": "EN_TRAMITE" } ]
     }
   ]
@@ -652,9 +726,9 @@ Content-Type: application/json
 { "comentario": "Cotizaciones verificadas; precio dentro del presupuesto." }
 ```
 
-El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); rol y área de la etapa y, si hay responsable asignado, que sea el usuario (BR-36); que el usuario no haya aprobado la etapa anterior **en la misma pasada** y, en valor, que no sea quien registró el documento (BR-37); validaciones de la etapa: `camposRequeridos`, `requiereAdjunto`, `requiereComentario` (BR-33). Luego pasa a la siguiente etapa que aplique (la etapa adicional se incluye si `montoMonedaBase` es **mayor o igual** al umbral y se salta si no, BR-38) o a `FINALIZADO`, calcula `etapaVenceEn` con días hábiles en la zona horaria de la organización (BR-45), deja `responsable` en `null`, inserta el movimiento (BR-39) con `areaId`, `duracionEtapaSeg` y `vencido`, y genera la notificación `ASIGNADO` a los responsables de la nueva etapa, o `FINALIZADO` al registrador (BR-47).
+El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); que el usuario sea el asignado o, si no hay, que tenga el rol de la etapa y pertenezca a su oficina (BR-36); que no haya aprobado la etapa anterior **en la misma pasada** y, en valor, que no sea quien registró el documento (BR-37); validaciones de la etapa: `camposRequeridos` y `requiereComentario` (BR-33). Luego pasa a la siguiente etapa que aplique (la etapa adicional se incluye si `monto` es **mayor o igual** al umbral y se salta si no, BR-38) o a `FINALIZADO`. Si la nueva etapa es de otra oficina, fija `areaActual`, `oficinaIngresoEn` y `oficinaVenceEn` con 30 días hábiles en hora de Panamá (BR-45); si es de la misma oficina, el plazo sigue. Deja `responsable` en `null`, inserta el movimiento (BR-39) con `areaId`, `duracionOficinaSeg` y `vencido`, y genera la notificación `ASIGNADO` a los responsables de la nueva etapa, o `FINALIZADO` al registrador (BR-48).
 
-**Respuesta `200`**
+**Respuesta `200`** (la etapa 2 era de Compras, igual que la 1, y la etapa 3 es de Dirección Financiera):
 
 ```json
 {
@@ -668,11 +742,12 @@ El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); rol 
         "area": { "codigo": "DFI", "nombre": "Dirección Financiera" },
         "rol": { "codigo": "APROBADOR", "nombre": "Aprobador" }
       },
+      "areaActual": { "codigo": "DFI", "nombre": "Dirección Financiera" },
       "responsable": null,
-      "etapaIngresoEn": "2026-12-07T15:02:11Z",
-      "etapaVenceEn": "2026-12-10T15:02:11Z",
+      "oficinaIngresoEn": "2026-12-09T15:02:11Z",
+      "oficinaVenceEn": "2027-01-23T04:59:59Z",
       "semaforo": "EN_TIEMPO",
-      "actualizadoEn": "2026-12-07T15:02:11Z"
+      "actualizadoEn": "2026-12-09T15:02:11Z"
     },
     "movimiento": {
       "id": "0193…m031",
@@ -684,13 +759,15 @@ El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); rol 
       "estadoNuevo": "EN_TRAMITE",
       "comentario": "Cotizaciones verificadas; precio dentro del presupuesto.",
       "usuario": { "id": "0193…u021", "nombreCompleto": "Luis Gómez" },
-      "ocurridoEn": "2026-12-07T15:02:11Z",
-      "duracionEtapaSeg": 93600,
+      "ocurridoEn": "2026-12-09T15:02:11Z",
+      "duracionOficinaSeg": 178926,
       "vencido": false
     }
   }
 }
 ```
+
+`duracionOficinaSeg` mide el tiempo en Compras desde que el documento entró (registro, 7 de diciembre), porque las etapas 1 y 2 son de la misma oficina.
 
 **Errores frecuentes**
 
@@ -702,9 +779,8 @@ El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); rol 
 
 ```json
 { "error": { "codigo": "REGLA_NEGOCIO", "regla": "BR-33",
-  "mensaje": "La etapa «Revisión de compras» requiere un PDF adjunto y el campo «Plazo de entrega».",
+  "mensaje": "La etapa «Revisión de compras» requiere el campo «Plazo de entrega».",
   "detalles": [
-    { "campo": "adjunto", "codigo": "requerido", "mensaje": "La etapa requiere un adjunto." },
     { "campo": "datosExtra.plazo_entrega", "codigo": "requerido", "mensaje": "La etapa requiere este campo." }
   ],
   "traceId": "01JEX4…" } }
@@ -718,15 +794,15 @@ Content-Type: application/json
 
 {
   "motivoId": "0193a8e2-0000-7000-8000-0000000d0004",
-  "comentario": "Falta adjuntar el anexo B con las tarifas actualizadas.",
+  "comentario": "Falta indicar las tarifas actualizadas del anexo B.",
   "etapaDestinoId": "0193a8e2-0000-7000-8000-0000000e0001"
 }
 ```
 
-Verifica: `motivoId` activo y de tipo `DEVOLUCION`, `comentario` no vacío y destino válido (BR-35): `etapaDestinoId` pertenece a la misma versión del flujo, tiene `orden` **menor** que la etapa actual y fue recorrida por el documento (no una etapa adicional saltada), o es `null` para devolver al **registrador**. Desde la etapa 1 solo se acepta `null`. También rol, área y asignación (BR-36).
+Verifica: `motivoId` activo y de tipo `DEVOLUCION`, `comentario` no vacío y destino válido (BR-35): `etapaDestinoId` pertenece a la misma versión del flujo, tiene `orden` **menor** que la etapa actual y fue recorrida por el documento (no una etapa adicional saltada), o es `null` para devolver a la **oficina de origen**. Desde la etapa 1 solo se acepta `null`. También asignación, rol y oficina (BR-36).
 
-- **Destino etapa:** el documento queda `DEVUELTO` en esa etapa, `responsable` en `null` (bandeja del área de la etapa), el plazo de la etapa se reinicia (BR-48) y se notifica `DEVUELTO` a sus responsables (BR-47).
-- **Destino registrador:** el documento queda `DEVUELTO` con `etapaActual` en `null` y `responsable` = el registrador, aparece en su bandeja de registrados (§5.7) y se le notifica `DEVUELTO`. Al reenviar, entra en la primera etapa que aplique.
+- **Destino etapa:** el documento queda `DEVUELTO` en esa etapa, **sin usuario asignado** (`responsable` en `null`, bandeja de la oficina de la etapa), con el plazo reiniciado en esa oficina (BR-45, BR-49), y se notifica `DEVUELTO` a los usuarios de la oficina con el rol de la etapa (BR-48).
+- **Destino oficina de origen:** el documento queda `DEVUELTO` con `etapaActual` en `null`, `areaActual` = `areaOrigen` y `responsable` = el registrador; el plazo de 30 días hábiles **también corre** en la oficina de origen (BR-45, BR-49). Aparece en la bandeja de devueltos (§5.7) y se le notifica `DEVUELTO` (BR-48). Si el registrador está inactivo, `responsable` queda en `null` y el documento pasa a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (BR-41). Al reenviar, entra en la primera etapa que aplique.
 
 **Respuesta `200`**
 
@@ -738,9 +814,10 @@ Verifica: `motivoId` activo y de tipo `DEVOLUCION`, `comentario` no vacío y des
       "numero": "SGD-2026-000123",
       "estado": "DEVUELTO",
       "etapaActual": { "id": "0193a8e2-0000-7000-8000-0000000e0001", "orden": 1, "nombre": "Revisión de área" },
+      "areaActual": { "codigo": "OPE", "nombre": "Operaciones" },
       "responsable": null,
-      "etapaIngresoEn": "2026-12-08T10:15:00Z",
-      "etapaVenceEn": "2026-12-10T10:15:00Z",
+      "oficinaIngresoEn": "2026-12-10T15:15:00Z",
+      "oficinaVenceEn": "2027-01-26T04:59:59Z",
       "semaforo": "EN_TIEMPO"
     },
     "movimiento": {
@@ -749,13 +826,13 @@ Verifica: `motivoId` activo y de tipo `DEVOLUCION`, `comentario` no vacío y des
       "etapa": { "orden": 2, "nombre": "Revisión legal" },
       "area": { "codigo": "LEG", "nombre": "Legal" },
       "etapaDestino": { "orden": 1, "nombre": "Revisión de área" },
-      "motivo": { "id": "0193a8e2-0000-7000-8000-0000000d0004", "tipo": "DEVOLUCION", "codigo": "FALTA_ANEXO", "descripcion": "Falta un anexo" },
+      "motivo": { "id": "0193a8e2-0000-7000-8000-0000000d0004", "tipo": "DEVOLUCION", "codigo": "FALTA_DATO", "descripcion": "Falta un dato" },
       "estadoAnterior": "EN_TRAMITE",
       "estadoNuevo": "DEVUELTO",
-      "comentario": "Falta adjuntar el anexo B con las tarifas actualizadas.",
+      "comentario": "Falta indicar las tarifas actualizadas del anexo B.",
       "usuario": { "id": "0193…u033", "nombreCompleto": "María Ruiz" },
-      "ocurridoEn": "2026-12-08T10:15:00Z",
-      "duracionEtapaSeg": 162900,
+      "ocurridoEn": "2026-12-10T15:15:00Z",
+      "duracionOficinaSeg": 90300,
       "vencido": false
     }
   }
@@ -766,7 +843,7 @@ Verifica: `motivoId` activo y de tipo `DEVOLUCION`, `comentario` no vacío y des
 
 ```json
 { "error": { "codigo": "REGLA_NEGOCIO", "regla": "BR-35",
-  "mensaje": "Solo se puede devolver a una etapa anterior a la actual o al registrador.",
+  "mensaje": "Solo se puede devolver a una etapa anterior a la actual o a la oficina de origen.",
   "detalles": [ { "campo": "etapaDestinoId", "codigo": "no_permitido", "mensaje": "La etapa 3 no es anterior a la etapa 2." } ],
   "traceId": "01JEX5…" } }
 ```
@@ -780,7 +857,7 @@ Content-Type: application/json
 { "usuarioDestinoId": "0193…u045", "comentario": "Luis está de vacaciones hasta el lunes." }
 ```
 
-El caso de uso `ReasignarDocumento` verifica (BR-41): estado `EN_TRAMITE`, o `DEVUELTO` a una etapa (si no, `409`); que el usuario sea la jefatura (`area.jefe_usuario_id`) del área de la etapa actual (si no, `403` con `regla: "BR-41"`); que `usuarioDestinoId` esté activo, tenga el rol de la etapa y pertenezca a su área (BR-36), y que no quede impedido por la segregación de funciones en esta pasada (BR-37) (si no, `422 REGLA_NEGOCIO`). Fija `documento.responsable_usuario_id`, inserta el movimiento `REASIGNAR` con `usuarioDestinoId` y **no** reinicia el plazo. Notifica `ASIGNADO` al nuevo responsable (BR-47).
+El caso de uso `ReasignarDocumento` verifica (BR-41): estado `EN_TRAMITE` o `DEVUELTO` (si no, `409`); que el usuario sea el jefe (`area.jefe_usuario_id`) de la **oficina actual** del documento (`area_actual_id`) (si no, `403` con `regla: "BR-41"`); que `usuarioDestinoId` esté activo y tenga el rol de la etapa actual, sin importar su oficina, porque la asignación reemplaza la condición de oficina (BR-36); y que no quede impedido por la segregación de funciones en esta pasada (BR-37) (si no, `422 REGLA_NEGOCIO`). En un documento devuelto a la oficina de origen, que no tiene etapa, el destino debe ser un usuario de esa oficina con `REGISTRO · EDITAR` (ver API-09 en §8). Fija `documento.responsable_usuario_id`, inserta el movimiento `REASIGNAR` con `usuarioDestinoId` y **no** reinicia el plazo (BR-49). Notifica `ASIGNADO` al nuevo responsable (BR-48). Toda oficina activa tiene jefe (BR-42), así que nunca se escala a la oficina padre.
 
 ### 6.6 Crear un campo adicional
 
@@ -805,7 +882,7 @@ Content-Type: application/json
 }
 ```
 
-Validaciones: `clave` en `snake_case`, única en el tipo y distinta de los nombres de columna de los campos base: `remitente`, `destinatario`, `asunto`, `monto`, `moneda_codigo`, `tercero_id`, `subtipo_documento_id`, `descripcion` y `fecha_vencimiento` (BR-20); `tipoDato` dentro de BR-19; `opciones` obligatorias y no vacías solo para `lista` y `lista_multiple`; `validacion` coherente con el tipo de dato (`min`/`max` en `numero` y `decimal`, `longitudMax`/`regex` en `texto` y `texto_largo`). El cambio queda en la bitácora como `campo.crear` (BR-63).
+Validaciones: `clave` en `snake_case`, única en el tipo y distinta de los nombres de columna de los campos base: `remitente`, `destinatario`, `asunto`, `monto`, `tercero_id`, `subtipo_documento_id`, `descripcion` y `fecha_vencimiento` (BR-20); `tipoDato` dentro de BR-19; `opciones` obligatorias y no vacías solo para `lista` y `lista_multiple`; `validacion` coherente con el tipo de dato (`min`/`max` en `numero` y `decimal`, `longitudMax`/`regex` en `texto` y `texto_largo`). El cambio queda en la bitácora como `campo.crear` (BR-63). La regla para extraer el campo de un PDF se crea aparte (§6.9).
 
 > **Nota:** la `clave` se guarda en `snake_case` (BR-20) y es también la clave dentro de `datosExtra`; por eso, a diferencia del resto del JSON, las claves de `datosExtra` **no** se convierten a camelCase.
 
@@ -828,7 +905,7 @@ Validaciones: `clave` en `snake_case`, única en el tipo y distinta de los nombr
     "validacion": null,
     "ayuda": "Seleccione una o más formas de pago acordadas.",
     "activo": true,
-    "creadoEn": "2026-12-06T16:40:00Z",
+    "creadoEn": "2026-12-07T16:40:00Z",
     "creadoPor": { "id": "0193…u001", "nombreCompleto": "Admin SGD" }
   }
 }
@@ -847,16 +924,15 @@ Validaciones: `clave` en `snake_case`, única en el tipo y distinta de los nombr
 
 `GET /api/v1/tipos-documento/:id/esquema-formulario[?documentoId=<uuid>]`
 
-Devuelve todo lo que la SPA necesita para construir el formulario y su esquema Zod (con la función compartida de `packages/shared`). Sin `documentoId` incluye solo campos activos (registro nuevo, BR-21, BR-23). Con `documentoId` (edición) incluye además los campos inactivos que tienen valor en ese documento, marcados `soloLectura: true` (BR-21).
+Devuelve todo lo que la SPA necesita para construir el formulario y su esquema Zod (con la función compartida de `packages/shared`). Sin `documentoId` incluye solo campos activos (registro nuevo, BR-21, BR-23). Con `documentoId` (edición de un documento devuelto) incluye además los campos inactivos que tienen valor en ese documento, marcados `soloLectura: true` (BR-21). `tieneReglasExtraccion` indica si la SPA debe ofrecer la carga de un PDF (BR-25).
 
 ```json
 {
   "datos": {
-    "tipo": { "id": "0193…b201", "codigo": "OC", "nombre": "Orden de compra", "categoria": "VALOR", "claseValor": "ORDEN_COMPRA", "confidencialPorDefecto": false },
+    "tipo": { "id": "0193…b201", "codigo": "OC", "nombre": "Orden de compra", "categoria": "VALOR", "claseValor": "ORDEN_COMPRA", "confidencialPorDefecto": false, "tieneReglasExtraccion": true },
     "camposBase": [
       { "clave": "subtipoDocumentoId", "etiqueta": "Subtipo", "tipoDato": "lista", "obligatorio": true, "regla": "BR-14" },
-      { "clave": "monto", "etiqueta": "Monto", "tipoDato": "decimal", "obligatorio": true, "validacion": { "min": 0.01 }, "regla": "BR-16" },
-      { "clave": "monedaCodigo", "etiqueta": "Moneda", "tipoDato": "lista", "obligatorio": true, "regla": "BR-16" },
+      { "clave": "monto", "etiqueta": "Monto (B/.)", "tipoDato": "decimal", "obligatorio": true, "validacion": { "min": 0.01, "decimales": 2 }, "regla": "BR-16" },
       { "clave": "terceroId", "etiqueta": "Proveedor / acreedor", "tipoDato": "lista", "obligatorio": true, "regla": "BR-17" },
       { "clave": "fechaVencimiento", "etiqueta": "Fecha de vencimiento", "tipoDato": "fecha", "obligatorio": false, "regla": "BR-14" },
       { "clave": "descripcion", "etiqueta": "Descripción", "tipoDato": "texto_largo", "obligatorio": true, "regla": "BR-14" }
@@ -867,7 +943,7 @@ Devuelve todo lo que la SPA necesita para construir el formulario y su esquema Z
       { "id": "0193…c019", "clave": "forma_pago", "etiqueta": "Forma de pago", "tipoDato": "lista_multiple", "obligatorio": true, "orden": 4,
         "opciones": [ { "valor": "TRANSFERENCIA", "etiqueta": "Transferencia bancaria" }, { "valor": "CHEQUE", "etiqueta": "Cheque" } ], "soloLectura": false }
     ],
-    "generadoEn": "2026-12-06T16:41:02Z"
+    "generadoEn": "2026-12-07T16:41:02Z"
   }
 }
 ```
@@ -881,12 +957,11 @@ POST /api/v1/auditoria/bitacora/verificaciones
 Content-Type: application/json
 
 {
-  "incluirAdjuntos": true,
-  "sellos": [ { "ultimoBitacoraId": 151900, "ultimoHash": "a41c…9e" } ]
+  "sello": { "ultimoBitacoraId": 151900, "ultimoHash": "a41c…9e" }
 }
 ```
 
-Recalcula `SHA-256(hashAnterior ‖ JSON canónico)` desde el primer evento (BR-72, BR-73) y, si `incluirAdjuntos` es `true`, recalcula el SHA-256 de cada PDF del volumen y lo compara con `adjunto.sha256` (BR-06, BR-73). `sellos` es opcional: son los sellos diarios que el auditor conservó fuera del sistema (BR-75); para cada uno se comprueba que el evento `ultimoBitacoraId` exista y tenga ese hash, lo que detecta una cadena truncada o recalculada por completo. Si no se envían, se comparan los de `sello_bitacora`, lo que solo detecta alteraciones parciales. La verificación no modifica datos de negocio, pero inserta el evento `bitacora.verificar` con el resultado (BR-73).
+Recalcula `SHA-256(hashAnterior ‖ JSON canónico)` desde el primer evento y reporta el primer evento cuyo hash no coincide (BR-72, BR-73). `sello` es **opcional**: es un sello diario que el auditor descargó y guardó fuera del sistema (BR-75). Si se envía, se comprueba además que el evento `ultimoBitacoraId` exista en la cadena actual y tenga ese hash, lo que detecta una cadena truncada o recalculada por completo. Sin sello, el cuerpo puede ser `{}`. La verificación no modifica datos de negocio, pero inserta el evento `bitacora.verificar` con el resultado (BR-73).
 
 **Respuesta `200` — cadena íntegra**
 
@@ -897,10 +972,9 @@ Recalcula `SHA-256(hashAnterior ‖ JSON canónico)` desde el primer evento (BR-
     "eventosVerificados": 152340,
     "ultimoEventoId": 152340,
     "primerEventoInvalido": null,
-    "sellos": [ { "ultimoBitacoraId": 151900, "coincide": true } ],
-    "adjuntos": { "verificados": 8421, "inconsistentes": [] },
+    "sello": { "ultimoBitacoraId": 151900, "coincide": true },
     "duracionMs": 4120,
-    "verificadoEn": "2026-12-06T17:00:12Z"
+    "verificadoEn": "2026-12-07T17:00:12Z"
   }
 }
 ```
@@ -922,16 +996,42 @@ Recalcula `SHA-256(hashAnterior ‖ JSON canónico)` desde el primer evento (BR-
       "hashAlmacenado": "4be1…07",
       "hashCalculado": "c93f…d2"
     },
-    "sellos": [ { "ultimoBitacoraId": 151900, "coincide": false } ],
-    "adjuntos": {
-      "verificados": 8421,
-      "inconsistentes": [
-        { "adjuntoId": "0193…ad71", "documentoNumero": "SGD-2026-000090", "version": 2,
-          "sha256Almacenado": "77aa…10", "sha256Calculado": "e051…9c", "archivoFaltante": false }
-      ]
-    },
+    "sello": { "ultimoBitacoraId": 151900, "coincide": false },
     "duracionMs": 4388,
-    "verificadoEn": "2026-12-06T17:05:40Z"
+    "verificadoEn": "2026-12-07T17:05:40Z"
+  }
+}
+```
+
+Sin sello en la petición, `sello` es `null` en la respuesta.
+
+### 6.9 Crear una regla de extracción
+
+```http
+POST /api/v1/tipos-documento/0193a8e2-0000-7000-8000-00000000b201/reglas-extraccion
+Content-Type: application/json
+```
+
+```json
+{ "campo": "monto", "metodo": "PATRON", "etiqueta": null, "patron": "Total a pagar:\\s*B/\\.\\s*([\\d,]+\\.\\d{2})" }
+```
+
+Validaciones (`422`): `campo` es el nombre de columna de un campo base de la categoría del tipo (BR-13, BR-14, BR-20) o la clave de un campo adicional del tipo; con `metodo: "ETIQUETA"`, `etiqueta` es obligatoria (p. ej. `"Asunto:"`) y `patron` debe ser `null`; con `metodo: "PATRON"`, `patron` es una expresión regular válida con **exactamente un** grupo de captura, de hasta 500 caracteres. Ya existe una regla para el mismo `(tipo, campo)` → `409 RECURSO_DUPLICADO` (BR-25). El cambio queda en la bitácora como `regla_extraccion.crear` (BR-63). Al extraer, el valor capturado se normaliza según el tipo de dato del campo (en `monto`, sin separadores de miles: `"48500.00"`) y se valida antes de proponerse (§5.5).
+
+**Respuesta `201 Created`**
+
+```json
+{
+  "datos": {
+    "id": "0193a8e2-0000-7000-8000-0000000x0007",
+    "tipoDocumentoId": "0193a8e2-0000-7000-8000-00000000b201",
+    "campo": "monto",
+    "metodo": "PATRON",
+    "etiqueta": null,
+    "patron": "Total a pagar:\\s*B/\\.\\s*([\\d,]+\\.\\d{2})",
+    "activo": true,
+    "creadoEn": "2026-12-07T16:50:00Z",
+    "creadoPor": { "id": "0193…u001", "nombreCompleto": "Admin SGD" }
   }
 }
 ```
@@ -940,31 +1040,27 @@ Recalcula `SHA-256(hashAnterior ‖ JSON canónico)` desde el primer evento (BR-
 
 | Módulo (`modulo`) | Prefijos de ruta |
 | --- | --- |
-| `REGISTRO` | `POST /documentos/{administrativos|valor}`, `PATCH /documentos/{…}/:id`, `POST /documentos/{…}/:id/adjuntos`, `/documentos/{…}/verificar-duplicados`, `/tipos-documento/:id/esquema-formulario`, `/bandejas/{…}/registrados` |
-| `TRAMITACION` | `/documentos/{…}/:id/acciones/*` (enviar, aprobar, rechazar, devolver, reenviar, reasignar, archivar, anular), `/bandejas/administrativos`, `/bandejas/valor` |
-| `SEGUIMIENTO` | `GET /documentos/{…}`, `GET /documentos/{…}/:id`, `/documentos/{…}/exportar`, `/seguimiento`, `/movimientos`, `/linea-tiempo`, descarga de adjuntos |
+| `REGISTRO` | `POST /documentos/{administrativos|valor}`, `POST /documentos/{…}/extraer`, `PATCH /documentos/{…}/:id`, `/documentos/{…}/verificar-duplicados`, `/tipos-documento/:id/esquema-formulario`, `/bandejas/{…}/devueltos` |
+| `TRAMITACION` | `/documentos/{…}/:id/acciones/*` (aprobar, rechazar, devolver, reenviar, reasignar, archivar, anular), `/bandejas/administrativos`, `/bandejas/valor` |
+| `SEGUIMIENTO` | `GET /documentos/{…}`, `GET /documentos/{…}/:id`, `/documentos/{…}/exportar`, `/seguimiento`, `/movimientos`, `/linea-tiempo` |
 | `EXPEDIENTES` | `/expedientes/*` (la acción `VER_CONFIDENCIAL` no tiene ruta propia: amplía la visibilidad en todas las lecturas de documentos, BR-62) |
-| `TIPOS_CAMPOS` | `/tipos-documento`, `/subtipos`, `/campos` |
-| `ADMINISTRACION` | `/tipos-documento/:id/flujos`, `/flujos/*`, `/terceros`, `/monedas`, `/tipos-cambio`, `/feriados`, `/motivos`, `/parametros`, `/areas` |
+| `TIPOS_CAMPOS` | `/tipos-documento`, `/subtipos`, `/campos`, `/reglas-extraccion` |
+| `ADMINISTRACION` | `/tipos-documento/:id/flujos`, `/flujos/*`, `/terceros`, `/feriados`, `/motivos`, `/parametros`, `/areas` |
 | `SEGURIDAD` | `/usuarios`, `/roles`, `/permisos/catalogo` |
-| `AUDITORIA` | `/auditoria/bitacora/*`, `/auditoria/sellos` |
+| `AUDITORIA` | `/auditoria/bitacora/*`, `/auditoria/sellos/*` |
 | `SIG` | `/sig/indicadores/*` |
-| (Sesión) | `/sesion`, `/notificaciones/*`, `/bandejas/resumen`, `GET /monedas`, `GET /areas`, `GET /motivos` (activos) |
+| (Sesión) | `/sesion`, `/notificaciones/*`, `/bandejas/resumen`, `GET /areas`, `GET /motivos` (activos) |
 
 ## 8. Puntos abiertos
 
-Estos puntos no los cierran [03-reglas-de-negocio.md](03-reglas-de-negocio.md) ni [04-modelo-de-datos.md](04-modelo-de-datos.md). El contrato usa el supuesto indicado hasta que se resuelvan con un PR sobre esos documentos.
+Estos puntos no los cierran [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3 ni [04-modelo-de-datos.md](04-modelo-de-datos.md) v0.3. El contrato usa el supuesto indicado hasta que se resuelvan con un PR sobre esos documentos. Los puntos propios de la autorización están en [06-seguridad-rbac.md §10](06-seguridad-rbac.md).
 
 | ID | Punto | Supuesto usado aquí |
 | --- | --- | --- |
-| API-01 | BR-32 no dice **quién envía** un documento a trámite | Quien lo tiene a su cargo en `REGISTRADO` (BR-52), con `TRAMITACION · ENVIAR` |
-| API-02 | Al **devolver al registrador** no se define la etapa actual ni el plazo: BR-48 reinicia «el plazo de la etapa en la que entra», pero el registrador no es una etapa | `etapaActual` y `semaforo` quedan en `null` y no corre plazo hasta el reenvío |
-| API-03 | Al devolver a una etapa no se define si el documento queda asignado a alguien | `responsable` queda en `null` (bandeja del área); la jefatura puede reasignarlo |
-| API-04 | BR-41 no dice si se puede reasignar un documento `DEVUELTO` ni qué pasa si el área **no tiene jefe** | Se reasigna en `EN_TRAMITE` y en `DEVUELTO` a una etapa; solo el jefe del área de la etapa, sin subir al área padre |
-| API-05 | BR-41 devuelve a la bandeja del área los documentos del usuario que se desactiva, pero no dice qué pasa con los documentos **devueltos al registrador** si el que se desactiva es él | Se exige resolverlos antes de desactivarlo: el `PATCH` responde `409` mientras tenga documentos devueltos a él como registrador |
-| API-06 | El modelo guarda la moneda base dos veces: `moneda.es_base` y el parámetro `moneda_base`. Tampoco se define qué pasa con los tipos de cambio existentes si se cambia la moneda base | El parámetro manda y `es_base` se sincroniza en la misma transacción; cambiar la moneda base no recalcula los tipos de cambio |
-| API-07 | BR-75 dice que el sello «se envía a los auditores», pero no define el canal, y `notificacion.tipo` no tiene un valor para sellos | El job guarda el sello y los destinatarios en `enviado_a`; los auditores lo descargan con `GET /auditoria/sellos`. El envío por correo queda fuera del MVP |
-| API-08 | BR-81 impide **enviar** sin tipo de cambio, pero no menciona el reenvío si la moneda se cambió durante la devolución | También se exige al reenviar (§5.6) |
+| API-09 | BR-41 permite reasignar un documento `DEVUELTO` a «un usuario que tenga el rol de la etapa», pero un documento devuelto a la **oficina de origen** no tiene etapa | Lo reasigna el jefe de la oficina de origen, a un usuario activo de esa oficina con `REGISTRO · EDITAR`, por analogía con la última frase de BR-41 |
+| API-10 | BR-06 guarda el hash del PDF como evidencia, pero en el flujo de 2 pasos el registro recibe el hash del cliente, que podría alterarlo | `/extraer` devuelve `pdfOrigen.firma`, un HMAC de `nombre`, `sha256`, usuario y hora de emisión con un secreto del servidor (`PDF_FIRMA_SECRET`), válido 2 horas. El registro rechaza un `pdfOrigen` con firma inválida o vencida (`422`, `BR-06`) |
+| API-11 | BR-65 limita los **expedientes** del jefe a su oficina, pero un expediente no tiene oficina | Con `EXPEDIENTES · VER` en `PROPIA`, se ven los expedientes creados por un usuario de la oficina o que tienen al menos un documento activo de la oficina; dentro, los documentos de otras oficinas se cuentan en `documentosOcultos` |
+| API-12 | BR-46 obliga a recalcular los vencimientos cuando cambia un feriado, pero ninguna regla dice qué pasa con los documentos en curso si cambia el parámetro `plazo_oficina_dias` | El cambio dispara el mismo recálculo de §5.12 para todos los documentos en curso, y queda en la bitácora (`parametro.editar` y el recálculo) |
 
 ## Historial del documento
 
@@ -972,3 +1068,4 @@ Estos puntos no los cierran [03-reglas-de-negocio.md](03-reglas-de-negocio.md) n
 | --- | --- | --- |
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: acciones de permiso definitivas (`ENVIAR`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`, `VERIFICAR`); acción `REASIGNAR` y `responsable`; motivos del catálogo en rechazar, devolver y anular; devolución al registrador; catálogos de motivos y parámetros; sellos de bitácora; feriados con `id` y `activo`; desvínculo de expedientes; `fechaVencimiento` y `claseValor`; exportaciones de listados; se eliminan las rutas `DELETE` |
+| 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: el documento nace `EN_TRAMITE` y se elimina la acción `ENVIAR`; plazo único por oficina (`oficinaIngresoEn`, `oficinaVenceEn`, `areaActual`) sin plazo por etapa; se eliminan las rutas de adjuntos y versiones, monedas y tipos de cambio; montos solo en B/. sin campo de moneda; registro desde PDF en 2 pasos con `POST …/extraer` y `pdfOrigenNombre` / `pdfOrigenSha256`; CRUD de reglas de extracción y de feriados con recálculo de vencimientos; alcance de oficina (`TODAS` / `PROPIA`) en permisos, listados, bandejas, expedientes y SIG; edición solo en `DEVUELTO`; anulación sin `motivoAnulacion`; jefe obligatorio por oficina; advertencias de BR-43 al configurar flujos; descarga de sellos y verificación con un sello opcional; rangos de parámetros de BR-90; citas renumeradas (BR-45 a BR-49); se cierran API-01 a API-08 de v0.2 y quedan los nuevos API-09 a API-12 |
