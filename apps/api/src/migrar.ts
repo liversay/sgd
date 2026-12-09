@@ -1,8 +1,8 @@
-import { leerConfig } from './infraestructura/config.js';
+import { leerUrlMigraciones } from './infraestructura/config.js';
 import { aplicarMigraciones } from './infraestructura/db/migrar.js';
 
 try {
-  await aplicarMigraciones(leerConfig(process.env).databaseMigrationUrl);
+  await aplicarMigraciones(leerUrlMigraciones(process.env));
   console.log('Migraciones aplicadas.');
 } catch (error) {
   console.error('No se pudieron aplicar las migraciones:', error);

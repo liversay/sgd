@@ -42,7 +42,7 @@ export async function crearBaseDeWorker() {
   return {
     nombre,
     urlApp: urlDe(nombre, entornoPrueba.DATABASE_URL),
-    urlOwner: urlDe(nombre, entornoPrueba.DATABASE_MIGRATION_URL),
+    urlOwner: urlDe(nombre, entornoPrueba.DATABASE_URL_MIGRACIONES),
   };
 }
 

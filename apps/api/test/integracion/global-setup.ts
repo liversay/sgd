@@ -23,7 +23,7 @@ export default async function prepararBaseDeDatos() {
       'DROP DATABASE IF EXISTS sgd_plantilla WITH (FORCE)',
       'CREATE DATABASE sgd_plantilla OWNER sgd_owner',
     );
-    await aplicarMigraciones(urlDe('sgd_plantilla', entornoPrueba.DATABASE_MIGRATION_URL));
+    await aplicarMigraciones(urlDe('sgd_plantilla', entornoPrueba.DATABASE_URL_MIGRACIONES));
   } catch (error) {
     await contenedor?.stop();
     throw error;

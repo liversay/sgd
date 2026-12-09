@@ -27,9 +27,9 @@ describe('aplicarMigraciones', () => {
 
 // Los puntos de entrada se ejecutan al importarlos.
 describe.each([
-  ['migrar', () => import('../../src/migrar.js')],
-  ['main', () => import('../../src/main.js')],
-])('punto de entrada %s', (_, ejecutar) => {
+  ['migrar', 'DATABASE_URL_MIGRACIONES', 'DATABASE_URL', () => import('../../src/migrar.js')],
+  ['main', 'DATABASE_URL', 'DATABASE_URL_MIGRACIONES', () => import('../../src/main.js')],
+])('punto de entrada %s', (_, propia, ajena, ejecutar) => {
   beforeEach(() => {
     vi.resetModules();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -42,18 +42,21 @@ describe.each([
   });
 
   it('CA-INF-01: termina con código 1 si la base de datos es inalcanzable', async () => {
-    const url = await urlPuertoCerrado();
-    vi.stubEnv('DATABASE_URL', url);
-    vi.stubEnv('DATABASE_MIGRATION_URL', url);
+    vi.stubEnv(propia, await urlPuertoCerrado());
+    vi.stubEnv(ajena, '');
 
     await ejecutar();
 
     expect(process.exitCode).toBe(1);
-    expect(console.error).toHaveBeenCalled();
+    // Falló al conectar, no por pedir la variable del otro punto de entrada.
+    expect(console.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ message: expect.stringContaining('Failed query') }),
+    );
   });
 
   it('CA-INF-01: termina con código 1 si falta la configuración', async () => {
-    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv(propia, '');
 
     await ejecutar();
 

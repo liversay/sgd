@@ -1,14 +1,14 @@
 // Los errores nombran la variable y nunca imprimen su valor (docs/06-seguridad-rbac.md §8.6).
-export function leerConfig(env: NodeJS.ProcessEnv): {
-  puerto: number;
-  databaseUrl: string;
-  databaseMigrationUrl: string;
-} {
+export function leerConfig(env: NodeJS.ProcessEnv): { puerto: number; databaseUrl: string } {
   return {
     puerto: leerPuerto(env.PORT),
     databaseUrl: leerUrlPostgres(env, 'DATABASE_URL'),
-    databaseMigrationUrl: leerUrlPostgres(env, 'DATABASE_MIGRATION_URL'),
   };
+}
+
+/** Solo para las migraciones: la API en ejecución no usa el usuario dueño (06 §8.7). */
+export function leerUrlMigraciones(env: NodeJS.ProcessEnv): string {
+  return leerUrlPostgres(env, 'DATABASE_URL_MIGRACIONES');
 }
 
 function leerPuerto(valor: string | undefined): number {
