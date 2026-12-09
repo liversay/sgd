@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as esperar } from 'node:timers/promises';
 import pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aplicarMigraciones } from '../../src/infraestructura/db/migrar.js';
 import { consultar, crearBaseDeWorker, urlPuertoCerrado } from './entorno.js';
+
+function migracionesDelDiario(): number {
+  const ruta = fileURLToPath(new URL('../../drizzle/meta/_journal.json', import.meta.url));
+  return (JSON.parse(readFileSync(ruta, 'utf8')) as { entries: unknown[] }).entries.length;
+}
 
 let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
 
@@ -19,7 +26,7 @@ describe('aplicarMigraciones', () => {
       base.urlOwner,
       'SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations',
     );
-    expect(filas).toEqual([{ total: 1 }]);
+    expect(filas).toEqual([{ total: migracionesDelDiario() }]);
   });
 
   it('CA-INF-01: no corta una migración que tarda más que una consulta de la API', async () => {
