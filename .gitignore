@@ -32,3 +32,6 @@ data/pdfs/
 # Playwright
 test-results/
 playwright-report/
+
+# Informe de trazabilidad generado
+trazabilidad.md

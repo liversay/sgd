@@ -12,6 +12,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run --project unit --project web",
     "test:int": "vitest run --project integration",
+    "trazabilidad": "node --experimental-strip-types scripts/trazabilidad-cli.ts",
+    "test:cov:unit": "COBERTURA=unit vitest run --project unit --project web --coverage",
+    "test:cov:total": "COBERTURA=total vitest run --coverage",
     "test:e2e": "playwright test",
     "build": "pnpm -r --if-present run build"
   },
@@ -20,6 +23,7 @@
     "@playwright/test": "~1.65.2",
     "@types/node": "^22.20.7",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.16.0",
     "jsdom": "~29.1.1",
