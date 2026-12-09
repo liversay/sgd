@@ -1,8 +1,14 @@
 // Los errores nombran la variable y nunca imprimen su valor (docs/06-seguridad-rbac.md §8.6).
-export function leerConfig(env: NodeJS.ProcessEnv): { puerto: number; databaseUrl: string } {
+export function leerConfig(env: NodeJS.ProcessEnv): {
+  puerto: number;
+  databaseUrl: string;
+  dirEstaticos: string | undefined;
+} {
   return {
     puerto: leerPuerto(env.PORT),
     databaseUrl: leerUrlPostgres(env, 'DATABASE_URL'),
+    // Carpeta de la SPA compilada; sin ella la API no sirve estáticos (en desarrollo, Vite).
+    dirEstaticos: env.DIR_ESTATICOS || undefined,
   };
 }
 

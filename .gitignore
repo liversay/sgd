@@ -25,3 +25,10 @@ coverage/
 
 # Datos locales
 data/pdfs/
+
+# Caché local de un hook de diseño.
+.impeccable/
+
+# Playwright
+test-results/
+playwright-report/

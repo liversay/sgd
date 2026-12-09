@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { serveStatic } from '@hono/node-server/serve-static';
 import type { RespuestaError } from '@sgd/shared';
 import { Hono } from 'hono';
 import { requestId, type RequestIdVariables } from 'hono/request-id';
@@ -13,9 +16,11 @@ declare module 'hono' {
 export function crearApp({
   verificadorBd,
   tiempoMaximoSaludMs = 2000,
+  dirEstaticos,
 }: {
   verificadorBd: VerificadorBaseDatos;
   tiempoMaximoSaludMs?: number;
+  dirEstaticos?: string;
 }): Hono {
   const app = new Hono();
 
@@ -59,6 +64,17 @@ export function crearApp({
   });
 
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
+
+  if (dirEstaticos) {
+    // Leído al crear la app: si la carpeta está mal, la API no arranca.
+    const indice = readFileSync(join(dirEstaticos, 'index.html'), 'utf8');
+    app.all('/api/*', (c) => c.notFound());
+    app.get('*', serveStatic({ root: dirEstaticos }));
+    // Un asset que falta es un 404, no la página (el navegador la cargaría como script o estilo).
+    app.get('/assets/*', (c) => c.notFound());
+    // Cualquier otra ruta la resuelve la SPA en el navegador.
+    app.get('*', (c) => c.html(indice));
+  }
 
   app.notFound((c) => {
     const cuerpo: RespuestaError = {

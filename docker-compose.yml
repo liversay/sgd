@@ -1,0 +1,51 @@
+name: sgd
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sgd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD (ver .env.example)}
+      SGD_OWNER_PASSWORD: ${SGD_OWNER_PASSWORD:?Falta SGD_OWNER_PASSWORD (ver .env.example)}
+      SGD_APP_PASSWORD: ${SGD_APP_PASSWORD:?Falta SGD_APP_PASSWORD (ver .env.example)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Crea los roles la primera vez, con el volumen vacío.
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: mientras se inicializa, el servidor temporal solo escucha en el socket local.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'sgd']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    # Sin puertos publicados (docs/06-seguridad-rbac.md §8.7); en desarrollo, docker-compose.dev.yml.
+
+  api:
+    build: .
+    image: sgd-api
+    environment:
+      # Dentro de Compose la base es `db`; las URL de .env son para ejecutar la API fuera de Docker.
+      DATABASE_URL: postgres://sgd_app:${SGD_APP_PASSWORD:?Falta SGD_APP_PASSWORD (ver .env.example)}@db:5432/sgd
+      DATABASE_URL_MIGRACIONES: postgres://sgd_owner:${SGD_OWNER_PASSWORD:?Falta SGD_OWNER_PASSWORD (ver .env.example)}@db:5432/sgd
+      PORT: 3000
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/salud').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  pgdata:

@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
 import { crearApp } from './app.js';
 
@@ -150,6 +153,105 @@ describe('rutas inexistentes', () => {
     expect(respuesta.headers.get('Content-Type')).toContain('application/json');
     expect(cuerpo.error.codigo).toBe('NO_ENCONTRADO');
     expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
+  });
+});
+
+describe('SPA compilada (DIR_ESTATICOS)', () => {
+  const html = '<!doctype html><title>SPA de prueba</title>';
+  const js = 'console.log("asset de prueba");';
+  let raiz: string;
+  let dirEstaticos: string;
+
+  beforeAll(() => {
+    raiz = mkdtempSync(join(tmpdir(), 'sgd-estaticos-'));
+    dirEstaticos = join(raiz, 'dist');
+    mkdirSync(join(dirEstaticos, 'assets'), { recursive: true });
+    writeFileSync(join(dirEstaticos, 'index.html'), html);
+    writeFileSync(join(dirEstaticos, 'assets', 'app.js'), js);
+    writeFileSync(join(raiz, 'secreto.txt'), 'fuera de la carpeta');
+  });
+
+  afterAll(() => {
+    rmSync(raiz, { recursive: true, force: true });
+  });
+
+  const conSpa = () =>
+    crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
+
+  it.each(['/', '/cualquier/ruta', '/apiario'])(
+    'CA-INF-01: responde index.html en %s',
+    async (ruta) => {
+      const respuesta = await conSpa().request(ruta);
+
+      expect(respuesta.status).toBe(200);
+      expect(respuesta.headers.get('Content-Type')).toContain('text/html');
+      expect(await respuesta.text()).toBe(html);
+    },
+  );
+
+  it('CA-INF-01: sirve un asset existente con su tipo', async () => {
+    const respuesta = await conSpa().request('/assets/app.js');
+
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.headers.get('Content-Type')).toContain('javascript');
+    expect(await respuesta.text()).toBe(js);
+  });
+
+  it.each([
+    ['GET', '/api'],
+    ['GET', '/api/otra'],
+    ['GET', '/api/v1/no-existe'],
+    ['GET', '/assets/no-existe.js'],
+    ['POST', '/cualquier/ruta'],
+  ])('CA-INF-01: %s %s responde 404 en JSON, no la SPA', async (method, ruta) => {
+    const respuesta = await conSpa().request(ruta, { method });
+
+    expect(respuesta.status).toBe(404);
+    expect(respuestaErrorSchema.parse(await respuesta.json()).error.codigo).toBe('NO_ENCONTRADO');
+  });
+
+  it('CA-INF-01: la salud sigue respondiendo', async () => {
+    const respuesta = await conSpa().request('/api/v1/salud');
+
+    expect(respuesta.status).toBe(200);
+    expect(respuestaSaludSchema.safeParse(await respuesta.json()).success).toBe(true);
+  });
+
+  it.each(['/', '/cualquier/ruta', '/assets/app.js'])(
+    'CA-INF-01: %s lleva las cabeceras de seguridad',
+    async (ruta) => {
+      const respuesta = await conSpa().request(ruta);
+
+      expect(respuesta.status).toBe(200);
+      expect(respuesta.headers.get('Content-Security-Policy')).toContain("script-src 'self';");
+      expect(respuesta.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(respuesta.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(respuesta.headers.get('X-Request-Id')).toBeTruthy();
+    },
+  );
+
+  it.each(['/..%2fsecreto.txt', '/assets/..%2f..%2fsecreto.txt'])(
+    'CA-INF-01: no entrega archivos fuera de la carpeta (%s)',
+    async (ruta) => {
+      const respuesta = await conSpa().request(ruta);
+
+      expect(await respuesta.text()).not.toContain('fuera de la carpeta');
+    },
+  );
+
+  it('CA-INF-01: falla al crear la app si la carpeta no tiene index.html', () => {
+    expect(() =>
+      crearApp({
+        verificadorBd: VerificadorBaseDatosFalso.disponible(),
+        dirEstaticos: join(raiz, 'no-existe'),
+      }),
+    ).toThrow('index.html');
+  });
+
+  it('CA-INF-01: sin carpeta de estáticos, / responde 404', async () => {
+    const respuesta = await appDisponible().request('/');
+
+    expect(respuesta.status).toBe(404);
   });
 });
 

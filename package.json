@@ -12,10 +12,12 @@
     "typecheck": "tsc -b",
     "test": "vitest run --project unit --project web",
     "test:int": "vitest run --project integration",
+    "test:e2e": "playwright test",
     "build": "pnpm -r --if-present run build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "~1.65.2",
     "@types/node": "^22.20.7",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/eslint-plugin": "^1.6.28",

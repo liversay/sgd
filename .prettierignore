@@ -7,3 +7,6 @@ docs/
 *.md
 # Lo genera drizzle-kit.
 apps/api/drizzle/
+.impeccable/
+test-results/
+playwright-report/

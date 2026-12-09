@@ -36,6 +36,14 @@ describe('leerConfig', () => {
     expect(leerConfig({ ...entornoApi, PORT: undefined }).puerto).toBe(3000);
   });
 
+  it('CA-INF-01: toma la carpeta de la SPA de DIR_ESTATICOS', () => {
+    expect(leerConfig({ ...entornoApi, DIR_ESTATICOS: '/app/web' }).dirEstaticos).toBe('/app/web');
+  });
+
+  it.each([undefined, ''])('CA-INF-01: sin DIR_ESTATICOS (%j) no sirve la SPA', (valor) => {
+    expect(leerConfig({ ...entornoApi, DIR_ESTATICOS: valor }).dirEstaticos).toBeUndefined();
+  });
+
   it('CA-INF-01: falla nombrando DATABASE_URL si falta', () => {
     expect(() => leerConfig({ ...entornoApi, DATABASE_URL: undefined })).toThrow(
       'Falta la variable de entorno DATABASE_URL',
