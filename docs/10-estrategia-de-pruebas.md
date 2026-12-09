@@ -6,7 +6,7 @@ date: 2026-12-09
 
 # Estrategia de pruebas
 
-Este documento define cómo se prueba el SGD: los niveles de prueba, las herramientas, qué se prueba en cada área crítica, las convenciones y el pipeline de CI. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3; los criterios de aceptación (`CA-xx`), en [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) v0.3. La arquitectura que hace posibles estas pruebas está en [02-arquitectura.md](02-arquitectura.md) y el stack en [ADR-001](decisiones/ADR-001-stack.md).
+Este documento define cómo se prueba el SGD: los niveles de prueba, las herramientas, qué se prueba en cada área crítica, las convenciones y el pipeline de CI. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3; los criterios de aceptación (`CA-xx`), en [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) v0.4. La arquitectura que hace posibles estas pruebas está en [02-arquitectura.md](02-arquitectura.md) y el stack en [ADR-001](decisiones/ADR-001-stack.md).
 
 ## 1. Principios
 
@@ -228,7 +228,7 @@ Las fórmulas de cada indicador están en [08-indicadores-sig.md](08-indicadores
 | E2E | `e2e/` en la raíz del monorepo, una carpeta por módulo | `<flujo>.spec.ts` |
 | Rendimiento | `perf/` en la raíz | `<escenario>.perf.ts` |
 
-Vitest usa **proyectos** (la opción `test.projects` de `vitest.config.ts`; Vitest 5 ya no usa `vitest.workspace.ts`): `unit` (`**/*.test.ts` de dominio, aplicación y shared), `integration` (`**/*.int.test.ts`) y `web` (`**/*.test.tsx`, entorno `jsdom`). Así cada job de CI ejecuta solo su proyecto.
+Vitest usa **proyectos** (la opción `test.projects` de `vitest.config.ts`; Vitest 5 ya no usa `vitest.workspace.ts`): `unit` (`**/*.test.ts` de dominio, aplicación y shared), `integration` (`**/*.int.test.ts`) y `web` (`**/*.test.tsx`, entorno `jsdom`). En CI, `unit` ejecuta los proyectos `unit` y `web`, e `integration` ejecuta todos los proyectos (§8.1).
 
 ### 5.2 Nombres de las pruebas
 
@@ -397,4 +397,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Zona horaria como parámetro, `ON CONFLICT` en la numeración, segregación por pasada, sello diario de la bitácora; puntos abiertos P-01 a P-05 |
 | 0.3 | 2026-12-08 | Alineado con 03 y 04 v0.3 y 09 v0.3: sin estado `REGISTRADO` ni acción `ENVIAR` (tabla de 6 estados × 8 acciones); plazo de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos, aviso a los 22 días y recálculo por feriados (BR-45 a BR-49); montos solo en B/., sin puerto de tipo de cambio; las pruebas del almacenamiento y del hash de los PDF se reemplazan por las del extractor, con PDF de ejemplo como fixtures (§3.10), y desaparecen el volumen `pdfs` y `PDF_DIR`; alcance de oficina `PROPIA`/`TODAS` en RBAC, SIG y expedientes (BR-65); rangos de BR-90, jefe obligatorio (BR-42), avisos de configuración (BR-43) y expedientes (BR-95); objetivos de rendimiento aprobados (búsqueda p95 < 2 s y SIG p95 < 3 s con 100 mil documentos; una regresión abre un issue y no bloquea). P-01 a P-05 quedan resueltos y se elimina la sección de puntos abiertos |
-| 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |
+| 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §5.1: en CI `unit` ejecuta `unit` y `web` e `integration` ejecuta todos los proyectos; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |

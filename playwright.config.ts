@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
+  // docs/10 §8.2: un reintento solo en CI; lo que pasa en el reintento se reporta como inestable.
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${process.env.PORT || 3000}`,

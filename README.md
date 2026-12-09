@@ -100,11 +100,11 @@ pnpm install
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db   # PostgreSQL en 127.0.0.1:5432
 pnpm build                                              # compila shared, la API y la SPA
 node --env-file=.env apps/api/dist/migrar.js            # aplica las migraciones con sgd_owner
-DIR_ESTATICOS=apps/web/dist node --env-file=.env apps/api/dist/main.js   # API y SPA en :3000
+DIR_ESTATICOS=apps/web/dist node --env-file=<(grep -v '^DATABASE_URL_MIGRACIONES=' .env) apps/api/dist/main.js   # API y SPA en :3000
 pnpm --filter @sgd/web dev                              # alternativa: Vite con recarga en :5173
 ```
 
-`docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha. Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
+La API se inicia sin `DATABASE_URL_MIGRACIONES` (la credencial del dueño solo la usa `migrar.js`, ver [docs/06 §8.7](docs/06-seguridad-rbac.md)); por eso se filtra esa línea del `.env`, ya que `env -u` no sirve: `--env-file` la volvería a cargar. La sustitución `<(...)` funciona en bash y zsh. `docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha. Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
 
 ## Pruebas y verificaciones
 
