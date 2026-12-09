@@ -1,7 +1,7 @@
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consultar, crearBaseDeWorker, proxyQueSeCuelga, urlDe } from './entorno.js';
+import { consultar, crearBaseDeWorker, proxyQueSeCuelga, stubEnvAuth, urlDe } from './entorno.js';
 
 const senales = ['SIGTERM', 'SIGINT'] as const;
 type Senal = (typeof senales)[number];
@@ -45,6 +45,7 @@ async function arrancar(databaseUrl = base.urlApp) {
   vi.stubEnv('DATABASE_URL', databaseUrl);
   vi.stubEnv('PORT', String(puerto));
   vi.stubEnv('DIR_ESTATICOS', '');
+  stubEnvAuth(vi.stubEnv);
   await import('../../src/main.js');
   await vi.waitFor(() =>
     expect(console.log).toHaveBeenCalledWith(`API escuchando en el puerto ${puerto}.`),

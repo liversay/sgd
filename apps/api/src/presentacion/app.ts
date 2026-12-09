@@ -6,6 +6,10 @@ import { Hono } from 'hono';
 import { requestId, type RequestIdVariables } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import type { VerificadorBaseDatos } from '../aplicacion/salud/verificador-base-datos.js';
+import type { Auth } from '../infraestructura/auth/crear-auth.js';
+import { ipCliente } from './middleware/ip-cliente.js';
+import { limiteAuth } from './middleware/limite-auth.js';
+import { crearRutasAuth } from './rutas/auth.js';
 import { crearRutasSalud } from './rutas/salud.js';
 
 declare module 'hono' {
@@ -15,10 +19,15 @@ declare module 'hono' {
 
 export function crearApp({
   verificadorBd,
+  auth,
+  confiarEnProxy = false,
   tiempoMaximoSaludMs = 2000,
   dirEstaticos,
 }: {
   verificadorBd: VerificadorBaseDatos;
+  auth: Auth;
+  /** TRUST_PROXY: la IP del cliente sale de X-Forwarded-For y no del socket. */
+  confiarEnProxy?: boolean;
   tiempoMaximoSaludMs?: number;
   dirEstaticos?: string;
 }): Hono {
@@ -62,6 +71,10 @@ export function crearApp({
     await next();
     c.header('Cache-Control', 'no-store');
   });
+
+  app.use('/api/auth/*', ipCliente({ confiarEnProxy }));
+  app.use('/api/auth/*', limiteAuth());
+  app.route('/api/auth', crearRutasAuth(auth));
 
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
 

@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ParametrosEnMemoria } from '../falsos/parametros-en-memoria.js';
+import { RelojFalso } from '../falsos/reloj-falso.js';
+import {
+  CONTRASENA,
+  correoNuevo,
+  crearCuenta,
+  estadoDe,
+  huella,
+  iniciarSesion,
+  prepararApi,
+  sesionesDe,
+} from './auth-prueba.js';
+import { crearBaseDeWorker } from './entorno.js';
+
+const hora = (hhmm: string) => new Date(`2026-12-14T${hhmm}:00Z`);
+const INCORRECTA = 'contraseña-incorrecta-123';
+
+let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
+let api: ReturnType<typeof prepararApi>;
+const reloj = new RelojFalso(hora('10:00'));
+
+// El limitador está apagado: 5 fallos y un acceso correcto en el mismo minuto chocarían con él.
+beforeAll(async () => {
+  base = await crearBaseDeWorker();
+  api = prepararApi({ urlApp: base.urlApp, reloj });
+});
+
+afterAll(async () => {
+  await api?.cerrar();
+});
+
+async function cuentaNueva() {
+  reloj.fijar(hora('10:00'));
+  const email = correoNuevo();
+  const id = await crearCuenta(api.auth, base.urlApp, { email });
+  return { email, id };
+}
+
+async function fallar(email: string, veces: number) {
+  for (let i = 0; i < veces; i++) {
+    expect((await iniciarSesion(api.app, email, INCORRECTA)).status).toBe(401);
+  }
+}
+
+describe('bloqueo por intentos fallidos (BR-64)', () => {
+  it('BR-64: cinco fallos bloquean la cuenta hasta las 10:15', async () => {
+    const { email, id } = await cuentaNueva();
+
+    await fallar(email, 4);
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 4,
+      bloqueado_hasta: null,
+    });
+    await fallar(email, 1);
+
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 5,
+      bloqueado_hasta: hora('10:15'),
+    });
+  });
+
+  it('BR-64: con el bloqueo vigente la contraseña correcta se rechaza igual que una incorrecta', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 5);
+    const otra = await cuentaNueva();
+
+    reloj.fijar(hora('10:10'));
+    const bloqueada = await huella(await iniciarSesion(api.app, email, CONTRASENA));
+    const incorrecta = await huella(await iniciarSesion(api.app, otra.email, INCORRECTA));
+
+    expect(bloqueada).toEqual(incorrecta);
+    expect(await sesionesDe(base.urlApp, id)).toBe(0);
+    // Un intento con la cuenta bloqueada no mueve el bloqueo.
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 5,
+      bloqueado_hasta: hora('10:15'),
+    });
+  });
+
+  it('BR-64: al vencer el bloqueo, la contraseña correcta abre sesión y reinicia el contador', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 5);
+
+    reloj.fijar(hora('10:16'));
+    const respuesta = await iniciarSesion(api.app, email, CONTRASENA);
+
+    expect(respuesta.status).toBe(200);
+    expect(await sesionesDe(base.urlApp, id)).toBe(1);
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 0,
+      bloqueado_hasta: null,
+    });
+  });
+
+  it('BR-64: al vencer el bloqueo, un fallo vuelve a contar desde 1', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 5);
+
+    reloj.fijar(hora('10:16'));
+    await fallar(email, 1);
+
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 1,
+      bloqueado_hasta: null,
+    });
+  });
+
+  it('BR-64: un acceso correcto reinicia el contador y otros 4 fallos no bloquean', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 4);
+
+    expect((await iniciarSesion(api.app, email, CONTRASENA)).status).toBe(200);
+    expect((await estadoDe(base.urlApp, id)).intentos_fallidos).toBe(0);
+    await fallar(email, 4);
+
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 4,
+      bloqueado_hasta: null,
+    });
+  });
+
+  it('BR-64: los fallos con el correo en mayúsculas y con espacios cuentan para la misma cuenta', async () => {
+    const { email, id } = await cuentaNueva();
+
+    await fallar(email.toUpperCase(), 2);
+    await fallar(`  ${email}  `, 3);
+    const respuesta = await iniciarSesion(api.app, ` ${email.toUpperCase()}`, CONTRASENA);
+
+    expect(respuesta.status).toBe(401);
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 5,
+      bloqueado_hasta: hora('10:15'),
+    });
+    expect(await sesionesDe(base.urlApp, id)).toBe(0);
+  });
+
+  it('BR-64: 10 fallos en paralelo bloquean la cuenta sin errores, sin perder ni pasar el contador', async () => {
+    const { email, id } = await cuentaNueva();
+
+    const respuestas = await Promise.all(
+      Array.from({ length: 10 }, () => iniciarSesion(api.app, email, INCORRECTA)),
+    );
+
+    expect(respuestas.map((r) => r.status)).toEqual(Array(10).fill(401));
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 5,
+      bloqueado_hasta: hora('10:15'),
+    });
+  });
+
+  it('BR-90: el máximo de intentos y los minutos de bloqueo salen del puerto Parametros', async () => {
+    const otraApi = prepararApi({
+      urlApp: base.urlApp,
+      reloj,
+      parametros: new ParametrosEnMemoria({ loginMaxIntentos: 2, loginBloqueoMinutos: 30 }),
+    });
+    try {
+      const { email, id } = await cuentaNueva();
+      for (let i = 0; i < 2; i++) await iniciarSesion(otraApi.app, email, INCORRECTA);
+
+      expect(await estadoDe(base.urlApp, id)).toEqual({
+        intentos_fallidos: 2,
+        bloqueado_hasta: hora('10:30'),
+      });
+    } finally {
+      await otraApi.cerrar();
+    }
+  });
+});

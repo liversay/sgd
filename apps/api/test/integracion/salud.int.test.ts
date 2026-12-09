@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
 import { crearApp } from '../../src/presentacion/app.js';
+import { authSinBase } from '../falsos/auth-sin-base.js';
 import {
   consultar,
   crearBaseDeWorker,
@@ -13,6 +14,7 @@ import {
 } from './entorno.js';
 
 let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
+const auth = authSinBase();
 const conexiones: ReturnType<typeof crearConexion>[] = [];
 const proxies: Awaited<ReturnType<typeof proxyQueSeCuelga>>[] = [];
 
@@ -39,7 +41,7 @@ afterEach(async () => {
 
 describe('GET /api/v1/salud con PostgreSQL', () => {
   it('CA-INF-01: responde 200 si la base de datos contesta', async () => {
-    const app = crearApp({ verificadorBd: conectar(base.urlApp) });
+    const app = crearApp({ auth, verificadorBd: conectar(base.urlApp) });
 
     const respuesta = await app.request('/api/v1/salud');
 
@@ -50,7 +52,7 @@ describe('GET /api/v1/salud con PostgreSQL', () => {
   });
 
   it('CA-INF-01: responde 503 sin detalles si no hay nadie en el puerto', async () => {
-    const app = crearApp({ verificadorBd: conectar(await urlPuertoCerrado()) });
+    const app = crearApp({ auth, verificadorBd: conectar(await urlPuertoCerrado()) });
 
     const respuesta = await app.request('/api/v1/salud');
     const texto = await respuesta.text();

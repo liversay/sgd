@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authSinBase } from '../../test/falsos/auth-sin-base.js';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
 import { crearApp } from './app.js';
+
+const auth = authSinBase();
 
 // Los fallos se escriben en el log; se silencia para no ensuciar la salida.
 beforeEach(() => {
@@ -15,10 +18,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const appDisponible = () => crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible() });
+const appDisponible = () =>
+  crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.disponible() });
 
 const appCaida = (error?: Error) =>
-  crearApp({ verificadorBd: VerificadorBaseDatosFalso.caida(error) });
+  crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.caida(error) });
 
 describe('GET /api/v1/salud', () => {
   afterEach(() => {
@@ -52,7 +56,7 @@ describe('GET /api/v1/salud', () => {
 
   it('TEC: por defecto espera 2000 ms a la base de datos antes de responder 503', async () => {
     vi.useFakeTimers();
-    const app = crearApp({ verificadorBd: VerificadorBaseDatosFalso.colgada() });
+    const app = crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.colgada() });
     let estado: number | undefined;
     const peticion = Promise.resolve(app.request('/api/v1/salud')).then((respuesta) => {
       estado = respuesta.status;
@@ -68,6 +72,7 @@ describe('GET /api/v1/salud', () => {
 
   it('TEC: respeta el tiempo máximo de salud configurado', async () => {
     const app = crearApp({
+      auth,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -93,6 +98,7 @@ describe('registro de fallos en el log del servidor', () => {
 
   it('TEC: escribe que se agotó el tiempo de espera de la base de datos', async () => {
     const app = crearApp({
+      auth,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -176,7 +182,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   });
 
   const conSpa = () =>
-    crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
+    crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
 
   it.each(['/', '/cualquier/ruta', '/apiario'])('TEC: responde index.html en %s', async (ruta) => {
     const respuesta = await conSpa().request(ruta);
@@ -239,6 +245,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   it('TEC: falla al crear la app si la carpeta no tiene index.html', () => {
     expect(() =>
       crearApp({
+        auth,
         verificadorBd: VerificadorBaseDatosFalso.disponible(),
         dirEstaticos: join(raiz, 'no-existe'),
       }),

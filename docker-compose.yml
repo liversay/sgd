@@ -30,6 +30,10 @@ services:
       DATABASE_URL: postgres://sgd_app:${SGD_APP_PASSWORD:?Falta SGD_APP_PASSWORD (ver .env.example)}@db:5432/sgd
       DATABASE_URL_MIGRACIONES: postgres://sgd_owner:${SGD_OWNER_PASSWORD:?Falta SGD_OWNER_PASSWORD (ver .env.example)}@db:5432/sgd
       PORT: 3000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Falta BETTER_AUTH_SECRET (ver .env.example)}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Falta BETTER_AUTH_URL (ver .env.example)}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?Falta TRUSTED_ORIGINS (ver .env.example)}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
     ports:
       - '${PORT:-3000}:3000'
     depends_on:

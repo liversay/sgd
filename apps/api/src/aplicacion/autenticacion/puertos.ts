@@ -10,3 +10,21 @@ export interface Reloj {
 }
 
 export type EstadoCuenta = { intentosFallidos: number; bloqueadoHasta: Date | null };
+
+/** Cuenta por correo: `perfil` es nulo si el `user` no tiene fila en `usuario`. */
+export type CuentaDeAcceso = {
+  usuarioId: string;
+  perfil: { activo: boolean; estado: EstadoCuenta } | null;
+};
+
+/** Puerto de salida: datos de acceso de los usuarios. */
+export interface RepositorioUsuarios {
+  /** Busca por el correo ya normalizado. */
+  buscarPorEmail(email: string): Promise<CuentaDeAcceso | null>;
+  leerEstado(usuarioId: string): Promise<EstadoCuenta | null>;
+  /**
+   * Guarda `nuevo` solo si el estado guardado sigue siendo `anterior`, en una sola operación
+   * atómica. Devuelve `false` si otro cambio llegó antes: hay que volver a leer.
+   */
+  guardarEstado(usuarioId: string, anterior: EstadoCuenta, nuevo: EstadoCuenta): Promise<boolean>;
+}

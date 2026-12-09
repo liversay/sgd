@@ -4,7 +4,7 @@ import { setTimeout as esperar } from 'node:timers/promises';
 import pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aplicarMigraciones } from '../../src/infraestructura/db/migrar.js';
-import { consultar, crearBaseDeWorker, urlPuertoCerrado } from './entorno.js';
+import { consultar, crearBaseDeWorker, stubEnvAuth, urlPuertoCerrado } from './entorno.js';
 
 function migracionesDelDiario(): number {
   const ruta = fileURLToPath(new URL('../../drizzle/meta/_journal.json', import.meta.url));
@@ -56,6 +56,7 @@ describe.each([
   beforeEach(() => {
     vi.resetModules();
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubEnvAuth(vi.stubEnv);
   });
 
   afterEach(() => {

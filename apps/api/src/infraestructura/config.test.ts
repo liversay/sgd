@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { leerConfig, leerUrlMigraciones } from './config.js';
 
+const SECRETO = 'secreto-de-prueba-de-al-menos-32-caracteres';
+
 const entornoApi = {
   PORT: '8080',
   DATABASE_URL: 'postgres://sgd_app:secreto-app@db:5432/sgd',
+  BETTER_AUTH_SECRET: SECRETO,
+  BETTER_AUTH_URL: 'http://localhost:3000',
+  TRUSTED_ORIGINS: 'http://localhost:3000',
 };
 const entornoMigraciones = {
   DATABASE_URL_MIGRACIONES: 'postgres://sgd_owner:secreto-owner@db:5432/sgd',
@@ -23,6 +28,13 @@ describe('leerConfig', () => {
     expect(leerConfig(entornoApi)).toEqual({
       puerto: 8080,
       databaseUrl: entornoApi.DATABASE_URL,
+      dirEstaticos: undefined,
+      auth: {
+        secreto: SECRETO,
+        url: 'http://localhost:3000',
+        origenesConfiables: ['http://localhost:3000'],
+      },
+      confiarEnProxy: false,
     });
   });
 
@@ -50,10 +62,47 @@ describe('leerConfig', () => {
     );
   });
 
+  it('TEC: lee varios orígenes de confianza separados por comas', () => {
+    const config = leerConfig({
+      ...entornoApi,
+      TRUSTED_ORIGINS: 'http://localhost:3000, https://sgd.example.org',
+    });
+
+    expect(config.auth.origenesConfiables).toEqual([
+      'http://localhost:3000',
+      'https://sgd.example.org',
+    ]);
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    [undefined, false],
+    ['', false],
+  ])('TEC: TRUST_PROXY=%j confía en el proxy: %s', (valor, esperado) => {
+    expect(leerConfig({ ...entornoApi, TRUST_PROXY: valor }).confiarEnProxy).toBe(esperado);
+  });
+
+  it.each(['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'TRUSTED_ORIGINS'])(
+    'TEC: falla nombrando %s si falta',
+    (variable) => {
+      expect(() => leerConfig({ ...entornoApi, [variable]: undefined })).toThrow(
+        `Falta la variable de entorno ${variable}`,
+      );
+    },
+  );
+
   it.each([
     ['DATABASE_URL', 'sgd_app:secreto-app'],
     ['PORT', 'secreto'],
     ['PORT', '70000'],
+    ['BETTER_AUTH_SECRET', 'secreto-corto-de-31-caracteres!'],
+    ['BETTER_AUTH_URL', 'ftp://secreto.example.org'],
+    ['BETTER_AUTH_URL', 'secreto'],
+    ['TRUSTED_ORIGINS', 'http://localhost:3000,secreto'],
+    ['TRUSTED_ORIGINS', 'http://localhost:3000/ruta-secreta'],
+    ['TRUSTED_ORIGINS', ' , '],
+    ['TRUST_PROXY', 'secreto'],
   ])('TEC: falla nombrando %s si no es válida, sin imprimir el valor', (variable, valor) => {
     const error = errorDe(() => leerConfig({ ...entornoApi, [variable]: valor }));
 
