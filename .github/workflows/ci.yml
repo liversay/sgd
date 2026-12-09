@@ -1,0 +1,222 @@
+# Pipeline de docs/10-estrategia-de-pruebas.md §8. Los siete jobs son los checks requeridos de `main`.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la ejecución anterior; en `main` no se cancela nada.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      # Falla por identificadores inexistentes y por CA exigidos sin prueba (docs/10 §4).
+      - run: pnpm trazabilidad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trazabilidad
+          path: trazabilidad.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Proyectos unit y web; exige los umbrales de dominio (90 %) y aplicación (80 %) de docs/10 §9.
+      - run: >-
+          pnpm test:cov:unit
+          --coverage.reporter=text --coverage.reporter=lcov --coverage.reporter=html
+          --reporter=default --reporter=junit --outputFile.junit=reports/junit-unit.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-reportes
+          path: |
+            coverage
+            reports
+          if-no-files-found: ignore
+          retention-days: 14
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Valor ficticio, igual al de .env.test. El servicio es desechable: la suite crea y borra
+          # bases y fija las contraseñas de sgd_owner y sgd_app (apps/api/test/integracion/global-setup.ts).
+          POSTGRES_PASSWORD: ficticia-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_ADMIN_DATABASE_URL: postgres://postgres:ficticia-admin@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Todos los proyectos (unit, web e integration); exige el umbral global (70 %) de docs/10 §9.
+      - run: >-
+          pnpm test:cov:total
+          --coverage.reporter=text --coverage.reporter=lcov --coverage.reporter=html
+          --reporter=default --reporter=junit --outputFile.junit=reports/junit-integration.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integration-reportes
+          path: |
+            coverage
+            reports
+          if-no-files-found: ignore
+          retention-days: 14
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # El escáner de secretos recorre el historial de los commits del PR.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level=high
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    needs: [lint, typecheck]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # `sgd-api` es el nombre de imagen que usa docker-compose.yml.
+      - run: docker build -t sgd-api .
+      - run: docker save sgd-api | gzip > sgd-api.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: imagen-sgd-api
+          path: sgd-api.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      COMPOSE: docker compose --env-file .env.test -f docker-compose.yml -f docker-compose.test.yml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: imagen-sgd-api
+      - run: docker load --input sgd-api.tar.gz
+      - run: pnpm exec playwright install --with-deps chromium
+      # La imagen ya la construyó `build`: no se vuelve a construir.
+      - run: $COMPOSE up -d --no-build --wait
+      - run: pnpm test:e2e
+      - name: Guardar los logs de los contenedores
+        if: failure()
+        run: $COMPOSE logs --no-color > compose-logs.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-playwright
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-logs-contenedores
+          path: compose-logs.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Detener el entorno y borrar el volumen
+        if: always()
+        run: $COMPOSE down -v

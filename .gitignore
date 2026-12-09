@@ -35,3 +35,6 @@ playwright-report/
 
 # Informe de trazabilidad generado
 trazabilidad.md
+
+# Reportes de CI (JUnit)
+reports/
