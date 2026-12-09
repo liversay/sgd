@@ -15,12 +15,14 @@ export const MENSAJE_FALLO = 'Credenciales inválidas o cuenta bloqueada';
 /** API completa (Better Auth incluido) sobre la base `urlApp`, con el limitador apagado por defecto. */
 export function prepararApi({
   urlApp,
+  secreto = entornoPrueba.BETTER_AUTH_SECRET!,
   reloj = new RelojSistema(),
   parametros = new ParametrosEnMemoria(),
   limiteActivo = false,
   confiarEnProxy = false,
 }: {
   urlApp: string;
+  secreto?: string;
   reloj?: Reloj;
   parametros?: Parametros;
   limiteActivo?: boolean;
@@ -32,7 +34,7 @@ export function prepararApi({
     parametros,
     reloj,
     config: {
-      secreto: entornoPrueba.BETTER_AUTH_SECRET!,
+      secreto,
       url: entornoPrueba.BETTER_AUTH_URL!,
       origenesConfiables: [ORIGEN],
       limiteActivo,
@@ -80,11 +82,12 @@ export function iniciarSesion(
   app: { request: (ruta: string, init: RequestInit) => Response | Promise<Response> },
   email: unknown,
   password: unknown,
+  extra: Record<string, unknown> = {},
 ) {
   return app.request('/api/auth/sign-in/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGEN },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...extra }),
   });
 }
 

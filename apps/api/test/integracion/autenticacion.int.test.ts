@@ -1,5 +1,5 @@
 import { respuestaErrorSchema } from '@sgd/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CONTRASENA,
   MENSAJE_FALLO,
@@ -12,7 +12,7 @@ import {
   prepararApi,
   sesionesDe,
 } from './auth-prueba.js';
-import { consultar, crearBaseDeWorker } from './entorno.js';
+import { consultar, crearBaseDeWorker, urlPuertoCerrado } from './entorno.js';
 
 let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
 let api: ReturnType<typeof prepararApi>;
@@ -24,6 +24,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await api?.cerrar();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const cuenta = (opciones: { email?: string; perfil?: boolean; activo?: boolean } = {}) =>
@@ -155,6 +159,22 @@ describe('POST /api/auth/sign-in/email', () => {
     });
   });
 
+  it('TEC: rememberMe false no cambia la duración de la sesión: 8 horas', async () => {
+    const email = correoNuevo();
+    const id = await cuenta({ email });
+
+    const respuesta = await iniciarSesion(api.app, email, CONTRASENA, { rememberMe: false });
+
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.headers.getSetCookie()[0]).toMatch(/Max-Age=28800/);
+    const filas = await consultar(
+      base.urlApp,
+      `SELECT extract(epoch FROM expires_at - created_at)::int AS s FROM session WHERE user_id = '${id}'`,
+    );
+    expect(filas[0]!.s).toBeGreaterThanOrEqual(28_799);
+    expect(filas[0]!.s).toBeLessThanOrEqual(28_801);
+  });
+
   it('BR-64: el correo con mayúsculas y espacios identifica a la misma cuenta', async () => {
     const email = correoNuevo();
     const id = await cuenta({ email });
@@ -228,3 +248,119 @@ describe('POST /api/auth/sign-up/email', () => {
     expect(await contar('usuario')).toBe(perfilesAntes);
   });
 });
+
+describe('rutas de Better Auth que la SPA no usa', () => {
+  // Todas las que expone better-auth 1.7.30, salvo sign-in/email, sign-out y get-session.
+  const rutas = [
+    ['GET', '/account-info'],
+    ['GET', '/delete-user/callback'],
+    ['GET', '/error'],
+    ['GET', '/list-accounts'],
+    ['GET', '/list-sessions'],
+    ['GET', '/ok'],
+    ['GET', '/reset-password/un-token'],
+    ['GET', '/verify-email'],
+    ['GET', '/callback/google'],
+    ['POST', '/callback/google'],
+    ['POST', '/change-email'],
+    ['POST', '/change-password'],
+    ['POST', '/delete-user'],
+    ['POST', '/get-access-token'],
+    ['POST', '/link-social'],
+    ['POST', '/refresh-token'],
+    ['POST', '/request-password-reset'],
+    ['POST', '/reset-password'],
+    ['POST', '/revoke-other-sessions'],
+    ['POST', '/revoke-session'],
+    ['POST', '/revoke-sessions'],
+    ['POST', '/send-verification-email'],
+    ['POST', '/sign-in/social'],
+    ['POST', '/sign-up/email'],
+    ['POST', '/unlink-account'],
+    ['POST', '/update-session'],
+    ['POST', '/update-user'],
+    ['POST', '/verify-password'],
+    ['GET', '/no-existe'],
+  ];
+
+  it.each(rutas)('TEC: %s /api/auth%s responde 404 aun con sesión', async (method, ruta) => {
+    const email = correoNuevo();
+    await cuenta({ email });
+    const cookie = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));
+
+    const respuesta = await api.app.request(`/api/auth${ruta}`, {
+      method,
+      headers: { Cookie: cookie, Origin: ORIGEN, 'Content-Type': 'application/json' },
+      ...(method === 'POST' ? { body: JSON.stringify({ password: CONTRASENA }) } : {}),
+    });
+
+    expect(respuesta.status).toBe(404);
+    expect(respuestaErrorSchema.parse(await respuesta.json()).error.codigo).toBe('NO_ENCONTRADO');
+  });
+});
+
+describe('fallos internos de Better Auth', () => {
+  it('TEC: con la base caída, el inicio de sesión responde ERROR_INTERNO sin el correo en el log', async () => {
+    const caida = prepararApi({ urlApp: await urlPuertoCerrado() });
+    const salida = [
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+      vi.spyOn(console, 'log').mockImplementation(() => {}),
+    ];
+    const email = correoNuevo();
+    try {
+      const respuesta = await iniciarSesion(caida.app, email, CONTRASENA);
+
+      expect(respuesta.status).toBe(500);
+      const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
+      expect(cuerpo.error.codigo).toBe('ERROR_INTERNO');
+      expect(cuerpo.error.traceId).toBe(respuesta.headers.get('X-Request-Id'));
+      const registrado = JSON.stringify(
+        salida.flatMap((espia) => espia.mock.calls),
+        errorPlano,
+      );
+      expect(registrado).not.toBe('[]');
+      expect(registrado).not.toContain(email);
+      expect(registrado).not.toContain(CONTRASENA);
+    } finally {
+      await caida.cerrar();
+    }
+  });
+
+  it('TEC: con la base caída, consultar la sesión no deja el token en el log', async () => {
+    const email = correoNuevo();
+    await cuenta({ email });
+    const cookie = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));
+    const token = cookie.split('=')[1]!.split('.')[0]!;
+    const caida = prepararApi({ urlApp: await urlPuertoCerrado() });
+    const salida = [
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+      vi.spyOn(console, 'log').mockImplementation(() => {}),
+    ];
+    try {
+      const respuesta = await caida.app.request('/api/auth/get-session', {
+        headers: { Cookie: cookie },
+      });
+
+      expect(respuesta.status).toBe(500);
+      expect(respuestaErrorSchema.parse(await respuesta.json()).error.codigo).toBe('ERROR_INTERNO');
+      const registrado = JSON.stringify(
+        salida.flatMap((espia) => espia.mock.calls),
+        errorPlano,
+      );
+      expect(registrado).not.toBe('[]');
+      expect(registrado).not.toContain(token);
+    } finally {
+      await caida.cerrar();
+    }
+  });
+});
+
+/** Serializa también el mensaje, la pila y la causa de los errores. */
+function errorPlano(_: string, valor: unknown) {
+  if (valor instanceof Error) {
+    return { name: valor.name, message: valor.message, stack: valor.stack, cause: valor.cause };
+  }
+  return valor;
+}

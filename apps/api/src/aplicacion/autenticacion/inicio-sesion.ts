@@ -3,7 +3,7 @@ import type { EstadoCuenta, Parametros, Reloj, RepositorioUsuarios } from './pue
 
 type Dependencias = { usuarios: RepositorioUsuarios; parametros: Parametros; reloj: Reloj };
 
-// Con N fallos simultáneos sobre la misma cuenta, cada uno pierde la comparación como mucho N - 1
+// Con N intentos simultáneos sobre la misma cuenta, cada uno pierde la comparación como mucho N - 1
 // veces. El límite solo evita repetir sin fin si algo anda mal.
 const MAX_REINTENTOS = 100;
 
@@ -13,57 +13,61 @@ export function normalizarEmail(email: string): string {
 }
 
 /**
- * BR-61 y BR-64: un usuario sin perfil, inactivo o con el bloqueo vigente no puede intentar
- * iniciar sesión. Un correo inexistente sí: la autenticación lo rechaza con el mismo error.
+ * BR-61 y BR-64: decide si se puede verificar la contraseña y, si se puede, cuenta el intento como
+ * fallido **antes** de verificarla, de forma atómica. Así, con intentos en paralelo, como mucho
+ * `maxIntentos` contraseñas se verifican antes del bloqueo; si la contraseña resulta correcta,
+ * `registrarInicioCorrecto` reinicia el contador (también en el último intento permitido).
+ *
+ * Rechaza sin contar: usuario sin perfil, inactivo o con el bloqueo vigente. Un correo inexistente
+ * sigue adelante: la autenticación lo rechaza con el mismo error genérico.
  */
-export async function puedeIntentarInicio(
-  { usuarios, reloj }: Pick<Dependencias, 'usuarios' | 'reloj'>,
-  email: string,
-): Promise<boolean> {
-  const cuenta = await usuarios.buscarPorEmail(email);
+export async function reservarIntento(deps: Dependencias, email: string): Promise<boolean> {
+  const cuenta = await deps.usuarios.buscarPorEmail(email);
   if (!cuenta) return true;
-  const { perfil } = cuenta;
-  return perfil !== null && perfil.activo && !estaBloqueada(perfil.estado, reloj.ahora());
-}
+  if (!cuenta.perfil?.activo) return false;
 
-/** BR-64: cuenta un fallo y bloquea al llegar al máximo de intentos (BR-90). */
-export async function registrarFalloDeInicio(
-  deps: Dependencias,
-  email: string,
-): Promise<{ seBloqueo: boolean }> {
   const params = {
     maxIntentos: await deps.parametros.loginMaxIntentos(),
     bloqueoMinutos: await deps.parametros.loginBloqueoMinutos(),
   };
-  let seBloqueo = false;
-  await actualizarEstado(deps, email, (estado) => {
-    const resultado = trasFalloDeInicio(estado, deps.reloj.ahora(), params);
-    seBloqueo = resultado.seBloqueo;
-    return resultado.estado;
+  let permitido = false;
+  await actualizarEstado(deps, cuenta.usuarioId, (estado) => {
+    const ahora = deps.reloj.ahora();
+    permitido = !estaBloqueada(estado, ahora);
+    return permitido ? trasFalloDeInicio(estado, ahora, params).estado : estado;
   });
-  return { seBloqueo };
+  return permitido;
 }
 
 /** BR-64: un inicio de sesión correcto reinicia el contador. */
 export async function registrarInicioCorrecto(deps: Dependencias, email: string): Promise<void> {
-  await actualizarEstado(deps, email, () => trasInicioCorrecto());
+  const cuenta = await deps.usuarios.buscarPorEmail(email);
+  if (!cuenta?.perfil) return;
+  await actualizarEstado(deps, cuenta.usuarioId, () => trasInicioCorrecto());
+}
+
+/** BR-64: el id del usuario si su cuenta está bloqueada ahora; si no, `null`. */
+export async function cuentaBloqueada(
+  { usuarios, reloj }: Pick<Dependencias, 'usuarios' | 'reloj'>,
+  email: string,
+): Promise<string | null> {
+  const cuenta = await usuarios.buscarPorEmail(email);
+  if (!cuenta?.perfil) return null;
+  return estaBloqueada(cuenta.perfil.estado, reloj.ahora()) ? cuenta.usuarioId : null;
 }
 
 /** Lee, aplica la política y guarda solo si nadie cambió el estado entretanto; si no, repite. */
 async function actualizarEstado(
   { usuarios }: Dependencias,
-  email: string,
+  usuarioId: string,
   aplicar: (estado: EstadoCuenta) => EstadoCuenta,
 ): Promise<void> {
-  const cuenta = await usuarios.buscarPorEmail(email);
-  if (!cuenta?.perfil) return;
-
   for (let intento = 0; intento < MAX_REINTENTOS; intento++) {
-    const anterior = await usuarios.leerEstado(cuenta.usuarioId);
+    const anterior = await usuarios.leerEstado(usuarioId);
     if (!anterior) return;
     const nuevo = aplicar(anterior);
     if (sonIguales(anterior, nuevo)) return;
-    if (await usuarios.guardarEstado(cuenta.usuarioId, anterior, nuevo)) return;
+    if (await usuarios.guardarEstado(usuarioId, anterior, nuevo)) return;
   }
   throw new Error('No se pudo actualizar el contador de intentos fallidos');
 }

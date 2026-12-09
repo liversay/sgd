@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ParametrosEnMemoria } from '../falsos/parametros-en-memoria.js';
 import { RelojFalso } from '../falsos/reloj-falso.js';
 import {
   CONTRASENA,
+  cookieDe,
   correoNuevo,
   crearCuenta,
   estadoDe,
@@ -28,6 +29,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await api?.cerrar();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 async function cuentaNueva() {
@@ -147,6 +152,57 @@ describe('bloqueo por intentos fallidos (BR-64)', () => {
       intentos_fallidos: 5,
       bloqueado_hasta: hora('10:15'),
     });
+  });
+
+  it('BR-64: si el quinto intento trae la contraseña correcta, entra y reinicia el contador', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 4);
+
+    const respuesta = await iniciarSesion(api.app, email, CONTRASENA);
+
+    expect(respuesta.status).toBe(200);
+    expect(await estadoDe(base.urlApp, id)).toEqual({
+      intentos_fallidos: 0,
+      bloqueado_hasta: null,
+    });
+  });
+
+  it('BR-64: con 15 contraseñas incorrectas y 1 correcta en paralelo se verifican como mucho 5', async () => {
+    const { email, id } = await cuentaNueva();
+    const verificar = vi.spyOn((await api.auth.$context).password, 'verify');
+
+    const intentos = [
+      ...Array.from({ length: 15 }, () => iniciarSesion(api.app, email, INCORRECTA)),
+      iniciarSesion(api.app, email, CONTRASENA),
+    ];
+    const estados = (await Promise.all(intentos)).map((r) => r.status);
+
+    expect(verificar.mock.calls.length).toBeLessThanOrEqual(5);
+    expect(estados.slice(0, 15)).toEqual(Array(15).fill(401));
+    const estado = await estadoDe(base.urlApp, id);
+    if (estados[15] === 200) {
+      // La correcta estuvo entre los 5 intentos permitidos: entra y reinicia.
+      expect(estado).toEqual({ intentos_fallidos: 0, bloqueado_hasta: null });
+      expect(await sesionesDe(base.urlApp, id)).toBe(1);
+    } else {
+      expect(estados[15]).toBe(401);
+      expect(estado).toEqual({ intentos_fallidos: 5, bloqueado_hasta: hora('10:15') });
+      expect(await sesionesDe(base.urlApp, id)).toBe(0);
+    }
+  });
+
+  it('BR-64: al bloquearse la cuenta se revocan sus sesiones abiertas (docs/06 §2.5)', async () => {
+    const { email, id } = await cuentaNueva();
+    const cookie = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));
+    expect(await sesionesDe(base.urlApp, id)).toBe(1);
+
+    await fallar(email, 4);
+    expect(await sesionesDe(base.urlApp, id)).toBe(1);
+    await fallar(email, 1);
+
+    expect(await sesionesDe(base.urlApp, id)).toBe(0);
+    const sesion = await api.app.request('/api/auth/get-session', { headers: { Cookie: cookie } });
+    expect(await sesion.json()).toBeNull();
   });
 
   it('BR-90: el máximo de intentos y los minutos de bloqueo salen del puerto Parametros', async () => {
