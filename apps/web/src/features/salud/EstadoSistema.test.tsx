@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { servidor } from '../../../test/setup';
 import { App } from '../../App';
 import { EstadoSistema } from './EstadoSistema';
@@ -14,12 +14,13 @@ const caida = () =>
     { status: 503 },
   );
 
-function responderSalud(resolver: () => Response) {
+function responderSalud(resolver: () => Response | Promise<Response>) {
   servidor.use(http.get('*/api/v1/salud', resolver));
 }
 
-function montar(elemento: ReactNode = <EstadoSistema />) {
-  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const sinReintentos = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function montar(elemento: ReactNode = <EstadoSistema />, cliente = sinReintentos()) {
   render(<QueryClientProvider client={cliente}>{elemento}</QueryClientProvider>);
   return cliente;
 }
@@ -61,6 +62,32 @@ describe('EstadoSistema', () => {
     responderSalud(conectada);
     montar();
     expect(await screen.findByText('Base de datos: conectada')).toBeDefined();
+  });
+
+  it('CA-INF-01: muestra «sin conexión» si la API no responde a tiempo', async () => {
+    responderSalud(() => new Promise<Response>(() => {}));
+    montar(<EstadoSistema tiempoMaximoMs={50} />);
+    expect(await screen.findByText('Base de datos: sin conexión')).toBeDefined();
+  });
+
+  it('CA-INF-01: espera como máximo 5 segundos por defecto', async () => {
+    const limite = vi.spyOn(AbortSignal, 'timeout');
+    responderSalud(conectada);
+    montar();
+    await screen.findByText('Base de datos: conectada');
+    expect(limite).toHaveBeenCalledWith(5000);
+    limite.mockRestore();
+  });
+
+  it('CA-INF-01: no reintenta aunque el cliente de consultas sí lo haga', async () => {
+    let peticiones = 0;
+    responderSalud(() => {
+      peticiones += 1;
+      return caida();
+    });
+    montar(<EstadoSistema />, new QueryClient());
+    expect(await screen.findByText('Base de datos: sin conexión')).toBeDefined();
+    expect(peticiones).toBe(1);
   });
 
   it('CA-INF-01: la página muestra el encabezado del sistema y su estado', async () => {

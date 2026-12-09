@@ -3,10 +3,12 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { consultarSalud } from '@/lib/api';
 
-export function EstadoSistema() {
+export function EstadoSistema({ tiempoMaximoMs }: { tiempoMaximoMs?: number }) {
   const { isPending, isError } = useQuery({
     queryKey: ['salud'],
-    queryFn: consultarSalud,
+    queryFn: () => consultarSalud(tiempoMaximoMs),
+    // Cada reintento sumaría otro tiempo máximo antes de avisar.
+    retry: false,
     // El servidor puede estar en la red local: sin esto, el navegador sin internet pausa la consulta.
     networkMode: 'always',
   });
