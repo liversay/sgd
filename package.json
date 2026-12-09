@@ -11,7 +11,7 @@
     "format": "prettier --write .",
     "typecheck": "tsc -b",
     "test": "vitest run --project unit --project web",
-    "test:int": "vitest run --project integration --passWithNoTests",
+    "test:int": "vitest run --project integration",
     "build": "pnpm -r --if-present run build"
   },
   "devDependencies": {

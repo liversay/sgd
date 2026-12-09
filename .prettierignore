@@ -5,3 +5,5 @@ coverage/
 .worktrees/
 docs/
 *.md
+# Lo genera drizzle-kit.
+apps/api/drizzle/

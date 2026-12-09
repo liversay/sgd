@@ -19,7 +19,9 @@ export function crearApp({
 }): Hono {
   const app = new Hono();
 
-  app.use(requestId());
+  // El identificador lo genera siempre el servidor (irá a la auditoría): con longitud máxima 0,
+  // el middleware descarta cualquier X-Request-Id que envíe el cliente.
+  app.use(requestId({ limitLength: 0 }));
 
   // Cabeceras de docs/06-seguridad-rbac.md §8.5.
   app.use(
@@ -67,6 +69,15 @@ export function crearApp({
       },
     };
     return c.json(cuerpo, 404);
+  });
+
+  app.onError((error, c) => {
+    const traceId = c.get('requestId');
+    console.error(`[${traceId}] Error no controlado`, error);
+    const cuerpo: RespuestaError = {
+      error: { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', traceId },
+    };
+    return c.json(cuerpo, 500);
   });
 
   return app;

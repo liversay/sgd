@@ -5,7 +5,13 @@ import type { VerificadorBaseDatos } from '../../aplicacion/salud/verificador-ba
 
 export function crearRutasSalud(verificadorBd: VerificadorBaseDatos, tiempoMaximoMs: number) {
   return new Hono().get('/', async (c) => {
-    if (await comprobarSalud(verificadorBd, { tiempoMaximoMs })) {
+    const disponible = await comprobarSalud(verificadorBd, {
+      tiempoMaximoMs,
+      // La causa va solo al log, nunca a la respuesta (docs/06-seguridad-rbac.md §8.5).
+      alFallar: (causa) =>
+        console.error(`[${c.get('requestId')}] Falló la verificación de salud`, causa),
+    });
+    if (disponible) {
       return c.json({ datos: { estado: 'ok', baseDatos: 'ok' } } satisfies RespuestaSalud);
     }
 

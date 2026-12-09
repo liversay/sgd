@@ -1,7 +1,16 @@
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
 import { crearApp } from './app.js';
+
+// Los fallos se escriben en el log; se silencia para no ensuciar la salida.
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const appDisponible = () => crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible() });
 
@@ -63,6 +72,72 @@ describe('GET /api/v1/salud', () => {
     const respuesta = await app.request('/api/v1/salud');
 
     expect(respuesta.status).toBe(503);
+  });
+});
+
+describe('registro de fallos en el log del servidor', () => {
+  it('CA-INF-01: escribe la causa de la salud fallida, sin enviarla en la respuesta', async () => {
+    const error = new Error('password authentication failed for user "sgd_app"');
+
+    const respuesta = await appCaida(error).request('/api/v1/salud');
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining(respuesta.headers.get('X-Request-Id')!),
+      error,
+    );
+    expect(await respuesta.text()).not.toContain('password');
+  });
+
+  it('CA-INF-01: escribe que se agotó el tiempo de espera de la base de datos', async () => {
+    const app = crearApp({
+      verificadorBd: VerificadorBaseDatosFalso.colgada(),
+      tiempoMaximoSaludMs: 20,
+    });
+
+    await app.request('/api/v1/salud');
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ message: 'La base de datos no respondió en 20 ms' }),
+    );
+  });
+});
+
+describe('errores no controlados', () => {
+  it('CA-INF-01: responde 500 ERROR_INTERNO sin detalles y lo escribe en el log', async () => {
+    const error = new Error('detalle interno: relation "usuario" does not exist');
+    const app = appDisponible();
+    app.get('/api/v1/falla', () => {
+      throw error;
+    });
+
+    const respuesta = await app.request('/api/v1/falla');
+    const texto = await respuesta.text();
+
+    expect(respuesta.status).toBe(500);
+    const cuerpo = respuestaErrorSchema.parse(JSON.parse(texto));
+    expect(cuerpo.error.codigo).toBe('ERROR_INTERNO');
+    expect(texto).not.toContain('detalle interno');
+    expect(texto).not.toContain('usuario');
+    expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
+    expect(respuesta.headers.get('Cache-Control')).toBe('no-store');
+    expect(respuesta.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining(cuerpo.error.traceId),
+      error,
+    );
+  });
+});
+
+describe('X-Request-Id', () => {
+  it('CA-INF-01: lo genera el servidor e ignora el que envíe el cliente', async () => {
+    const respuesta = await appDisponible().request('/api/v1/no-existe', {
+      headers: { 'X-Request-Id': 'id-del-cliente' },
+    });
+    const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
+
+    expect(cuerpo.error.traceId).not.toBe('id-del-cliente');
+    expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
   });
 });
 

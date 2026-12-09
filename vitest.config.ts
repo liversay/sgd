@@ -23,7 +23,13 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'integration', include: ['apps/api/test/integracion/**/*.int.test.ts'] },
+        test: {
+          name: 'integration',
+          include: ['apps/api/test/integracion/**/*.int.test.ts'],
+          globalSetup: ['apps/api/test/integracion/global-setup.ts'],
+          testTimeout: 15_000,
+          hookTimeout: 60_000,
+        },
       },
       {
         extends: true,

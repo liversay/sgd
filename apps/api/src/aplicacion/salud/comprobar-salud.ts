@@ -2,17 +2,19 @@ import type { VerificadorBaseDatos } from './verificador-base-datos.js';
 
 export async function comprobarSalud(
   verificador: VerificadorBaseDatos,
-  { tiempoMaximoMs }: { tiempoMaximoMs: number },
+  { tiempoMaximoMs, alFallar }: { tiempoMaximoMs: number; alFallar?: (causa: unknown) => void },
 ): Promise<boolean> {
   let temporizador: NodeJS.Timeout | undefined;
   const plazo = new Promise<never>((_, rechazar) => {
-    temporizador = setTimeout(() => rechazar(new Error('Tiempo agotado')), tiempoMaximoMs);
+    const agotado = new Error(`La base de datos no respondió en ${tiempoMaximoMs} ms`);
+    temporizador = setTimeout(() => rechazar(agotado), tiempoMaximoMs);
   });
 
   try {
     await Promise.race([verificador.verificar(), plazo]);
     return true;
-  } catch {
+  } catch (causa) {
+    alFallar?.(causa);
     return false;
   } finally {
     clearTimeout(temporizador);
