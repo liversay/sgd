@@ -75,4 +75,14 @@ describe('trazabilidad', () => {
     const { errores } = analizar({ ...base, titulosPruebas: ['CA-INF-03: BR-01 y BR-02'] });
     expect(errores).toEqual([]);
   });
+
+  it('CA-INF-03: falla si no se reconoce ninguna BR en docs/03', () => {
+    const { errores } = analizar({ ...base, reglasMd: 'sin tabla', exigidos: [] });
+    expect(errores.join('\n')).toContain('ninguna BR en docs/03');
+  });
+
+  it('CA-INF-03: falla si no se reconoce ningún CA en docs/09', () => {
+    const { errores } = analizar({ ...base, criteriosMd: 'sin encabezados', exigidos: [] });
+    expect(errores.join('\n')).toContain('ningún CA en docs/09');
+  });
 });

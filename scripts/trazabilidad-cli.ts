@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analizar } from './trazabilidad.ts';
+import { extraerTitulos } from './titulos.ts';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const IGNORADOS = new Set([
@@ -12,9 +13,8 @@ const IGNORADOS = new Set([
   '.worktrees',
   '.superpowers',
 ]);
-const EXCLUIDOS = new Set(['scripts/trazabilidad.test.ts']);
+const EXCLUIDOS = new Set(['scripts/trazabilidad.test.ts', 'scripts/titulos.test.ts']);
 const ES_PRUEBA = /\.(?:test\.tsx?|spec\.ts)$/;
-const TITULO = /\b(?:it|test|describe)(?:\.\w+)*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g;
 
 function archivosDePrueba(dir: string): string[] {
   const salida: string[] = [];
@@ -29,7 +29,7 @@ function archivosDePrueba(dir: string): string[] {
 
 const titulosPruebas = archivosDePrueba(raiz)
   .filter((ruta) => !EXCLUIDOS.has(relative(raiz, ruta).split(sep).join('/')))
-  .flatMap((ruta) => [...readFileSync(ruta, 'utf8').matchAll(TITULO)].map((m) => m[2] ?? ''));
+  .flatMap((ruta) => extraerTitulos(readFileSync(ruta, 'utf8')));
 
 const config = JSON.parse(readFileSync(join(raiz, 'trazabilidad.config.json'), 'utf8')) as {
   exigidos: string[];

@@ -52,6 +52,9 @@ export function analizar(entrada: EntradaTrazabilidad): ResultadoTrazabilidad {
   const reglasConocidas = new Set(reglas);
   const criteriosConocidos = new Set(criterios.map((c) => c.id));
 
+  if (reglas.length === 0) errores.push('No se reconoció ninguna BR en docs/03.');
+  if (criterios.length === 0) errores.push('No se reconoció ningún CA en docs/09.');
+
   for (const criterio of criterios) {
     for (const br of criterio.reglas) {
       if (!reglasConocidas.has(br)) {
