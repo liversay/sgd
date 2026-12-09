@@ -1051,15 +1051,15 @@ Validaciones (`422`): `campo` es el nombre de columna de un campo base de la cat
 | `SIG` | `/sig/indicadores/*` |
 | (Sesión) | `/sesion`, `/notificaciones/*`, `/bandejas/resumen`, `GET /areas`, `GET /motivos` (activos) |
 
-## 8. Puntos abiertos
+## 8. Decisiones confirmadas
 
-Estos puntos no los cierran [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3 ni [04-modelo-de-datos.md](04-modelo-de-datos.md) v0.3. El contrato usa el supuesto indicado hasta que se resuelvan con un PR sobre esos documentos. Los puntos propios de la autorización están en [06-seguridad-rbac.md §10](06-seguridad-rbac.md).
+Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supuesto de cada uno, y ya forman parte de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.4 (BR-06, BR-41, BR-45, BR-46 y BR-65).
 
-| ID | Punto | Supuesto usado aquí |
+| ID | Punto | Decisión |
 | --- | --- | --- |
 | API-09 | BR-41 permite reasignar un documento `DEVUELTO` a «un usuario que tenga el rol de la etapa», pero un documento devuelto a la **oficina de origen** no tiene etapa | Lo reasigna el jefe de la oficina de origen, a un usuario activo de esa oficina con `REGISTRO · EDITAR`, por analogía con la última frase de BR-41 |
 | API-10 | BR-06 guarda el hash del PDF como evidencia, pero en el flujo de 2 pasos el registro recibe el hash del cliente, que podría alterarlo | `/extraer` devuelve `pdfOrigen.firma`, un HMAC de `nombre`, `sha256`, usuario y hora de emisión con un secreto del servidor (`PDF_FIRMA_SECRET`), válido 2 horas. El registro rechaza un `pdfOrigen` con firma inválida o vencida (`422`, `BR-06`) |
-| API-11 | BR-65 limita los **expedientes** del jefe a su oficina, pero un expediente no tiene oficina | Con `EXPEDIENTES · VER` en `PROPIA`, se ven los expedientes creados por un usuario de la oficina o que tienen al menos un documento activo de la oficina; dentro, los documentos de otras oficinas se cuentan en `documentosOcultos` |
+| API-11 | BR-65 limita los **expedientes** del jefe a su oficina, pero un expediente no tiene oficina | Con `EXPEDIENTES · VER` en `PROPIA`, se ven los expedientes que tienen al menos un documento activo de la oficina; dentro, los documentos de otras oficinas se cuentan en `documentosOcultos` |
 | API-12 | BR-46 obliga a recalcular los vencimientos cuando cambia un feriado, pero ninguna regla dice qué pasa con los documentos en curso si cambia el parámetro `plazo_oficina_dias` | El cambio dispara el mismo recálculo de §5.12 para todos los documentos en curso, y queda en la bitácora (`parametro.editar` y el recálculo) |
 
 ## Historial del documento

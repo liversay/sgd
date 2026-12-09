@@ -47,7 +47,7 @@ Las fórmulas del catálogo (§5) usan estas definiciones para no repetirlas.
 | `NO_ANULADO(d)` | `d.estado <> 'ANULADO'` |
 | `EN_CURSO(d)` | `d.estado IN ('EN_TRAMITE','DEVUELTO')`: en trámite y aún no cerrado. Como el trámite empieza al registrar (BR-32), todo documento abierto está en curso |
 | `ACCION_TRAMITE(m)` | `m.accion IN ('APROBAR','RECHAZAR','DEVOLVER','REENVIAR')`: acciones con las que alguien atiende el documento. `REGISTRAR`, `REASIGNAR`, `ARCHIVAR` y `ANULAR` no cuentan |
-| `SALIDA_OFICINA(m)` | `ACCION_TRAMITE(m) AND m.duracion_oficina_seg IS NOT NULL`: movimiento que cierra una **estancia en oficina**, porque el documento sale de ella, se cierra o se le reinicia el plazo. El `APROBAR` que pasa a otra etapa de la misma oficina deja `duracion_oficina_seg` en null ([07 §3 y PA-09](07-flujos-tramitacion.md#11-puntos-abiertos)) |
+| `SALIDA_OFICINA(m)` | `ACCION_TRAMITE(m) AND m.duracion_oficina_seg IS NOT NULL`: movimiento que cierra una **estancia en oficina**, porque el documento sale de ella, se cierra o se le reinicia el plazo. El `APROBAR` que pasa a otra etapa de la misma oficina deja `duracion_oficina_seg` en null ([07 §3 y PA-09](07-flujos-tramitacion.md#11-decisiones-confirmadas)) |
 | `entrada(m)` | `m.ocurrido_en - m.duracion_oficina_seg * interval '1 second'`: momento en que el documento entró a la oficina de `m` |
 | `t_oficina(m)` | `dh(entrada(m), m.ocurrido_en)`: días hábiles de la estancia en oficina |
 | `ESTANCIA_ETAPA(m)` | `ACCION_TRAMITE(m) AND m.etapa_id IS NOT NULL`: movimiento que cierra la permanencia del documento en una etapa |
@@ -346,7 +346,7 @@ Todos los tipos con `clase_valor = 'ORDEN_COMPRA'` cuentan, cualquiera sea su c�
 
 ### 6.3 Uso de `movimiento.duracion_oficina_seg`
 
-- `duracion_oficina_seg` es la **fuente** del tiempo en oficina: se guarda en la acción que cierra la estancia (el documento sale de la oficina, se cierra, se devuelve o se reenvía), por lo que el SIG no tiene que reconstruir pares entrada/salida. El `APROBAR` que pasa a otra etapa de la misma oficina la deja en null, porque el plazo sigue corriendo ([07 PA-09](07-flujos-tramitacion.md#11-puntos-abiertos)).
+- `duracion_oficina_seg` es la **fuente** del tiempo en oficina: se guarda en la acción que cierra la estancia (el documento sale de la oficina, se cierra, se devuelve o se reenvía), por lo que el SIG no tiene que reconstruir pares entrada/salida. El `APROBAR` que pasa a otra etapa de la misma oficina la deja en null, porque el plazo sigue corriendo ([07 PA-09](07-flujos-tramitacion.md#11-decisiones-confirmadas)).
 - Como se mide en segundos naturales, el SIG obtiene la entrada a la oficina como `entrada(m)` y aplica `dh(entrada(m), m.ocurrido_en)` para expresar el tiempo en días hábiles.
 - Devolver y reenviar reinician el plazo en la oficina a la que entra el documento (BR-49): cada estancia es una muestra distinta. Por eso IND-07 e IND-08 cuentan estancias, no documentos.
 - Las estancias en la oficina de origen tras una devolución cuentan: el plazo también corre ahí (BR-45). Sus movimientos tienen `etapa_id` null y `area_id` = oficina de origen, y se muestran como *con el registrador* (BR-83).

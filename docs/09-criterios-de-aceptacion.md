@@ -3054,11 +3054,11 @@ Escenario: Un documento devuelto al registrador se cuenta en su oficina de orige
 
 ---
 
-## Puntos abiertos
+## Decisiones confirmadas
 
-Los puntos I-01 a I-18 de las versiones anteriores quedaron resueltos en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3 y [04-modelo-de-datos.md](04-modelo-de-datos.md) v0.3 (BR-36/BR-41, BR-45, BR-08, BR-62, rangos de BR-90, BR-75, BR-95, BR-46 y BR-64; los de monedas y tipos de cambio desaparecieron con BR-16 y BR-81), y sus escenarios se ajustaron. Al revisar los escenarios contra la v0.3 surgieron estos puntos, que se deben cerrar con un PR sobre 03 o 04 antes de implementar el issue correspondiente. Ningún escenario depende de la decisión.
+Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supuesto de cada uno, y ya forman parte de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.4 (BR-06, BR-41, BR-45, BR-46 y BR-65).
 
-| ID | Punto | Escenarios afectados | Cómo se evitó |
+| ID | Punto | Escenarios afectados | Cómo se evitó en los escenarios |
 | --- | --- | --- | --- |
 | I-19 | BR-45 cuenta el plazo «desde que el documento entra en la oficina», pero no dice qué pasa cuando aprobar lleva el documento a la etapa siguiente **en la misma oficina** (p. ej. las dos etapas de `MEMO` están en LEG): ¿sigue corriendo el plazo de la entrada anterior o empieza otro? | CA-SEG-01 a CA-SEG-04, CA-TRA-02 | Los escenarios de plazo miden desde el registro o desde una devolución, nunca después de pasar de una etapa a otra dentro de la misma oficina |
 | I-20 | BR-46 obliga a recalcular los vencimientos cuando cambian los feriados, pero ninguna regla dice si un cambio de `plazo_oficina_dias` (BR-90) también recalcula los documentos que ya están en una oficina | CA-CFG-06 | El ejemplo usa un documento que entra en la oficina después del cambio |

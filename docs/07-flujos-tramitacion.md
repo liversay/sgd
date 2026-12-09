@@ -6,7 +6,7 @@ date: 2026-12-08
 
 # Flujos de tramitación
 
-Este documento describe cómo un documento recorre el flujo de su tipo: estados, acciones, validaciones, bandejas, plazos y casos borde. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) y las tablas y enumeraciones en [04-modelo-de-datos.md](04-modelo-de-datos.md). Cuando una regla no cubre un caso, el texto indica el **supuesto** que usa y lo remite a la sección [11. Puntos abiertos](#11-puntos-abiertos).
+Este documento describe cómo un documento recorre el flujo de su tipo: estados, acciones, validaciones, bandejas, plazos y casos borde. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) y las tablas y enumeraciones en [04-modelo-de-datos.md](04-modelo-de-datos.md). Cuando una regla no cubre un caso, el texto indica el **supuesto** que usa y lo remite a la sección [11. Puntos abiertos](#11-decisiones-confirmadas).
 
 ## 1. Conceptos
 
@@ -367,11 +367,11 @@ Las notificaciones `ASIGNADO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO` y `ANULADO`
 - Los movimientos que se hacen sobre él (`REENVIAR`, `REASIGNAR`, `ANULAR`) llevan `etapa_id = null` y `area_id = area_origen_id`.
 - El SIG lo cuenta en la oficina de origen como *con el registrador* (BR-83).
 
-## 11. Puntos abiertos
+## 11. Decisiones confirmadas
 
-Casos que las reglas v0.3 no resuelven. Este documento usa el supuesto indicado, pero cada punto requiere una decisión y, si corresponde, una nueva regla en [03-reglas-de-negocio.md](03-reglas-de-negocio.md). Los puntos PA-01 a PA-08 de la v0.2 quedaron cerrados por la v0.3 de las reglas.
+Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supuesto de cada uno, y ya forman parte de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.4 (BR-06, BR-41, BR-45, BR-46 y BR-65).
 
-| ID | Punto abierto | Supuesto de este documento |
+| ID | Punto | Decisión |
 | --- | --- | --- |
 | PA-09 | BR-45 cuenta el plazo «desde que el documento entra en la oficina», pero no dice qué pasa cuando dos etapas **consecutivas** son de la misma oficina (p. ej. las etapas 1 y 2 de la OC, ambas de Compras), ni si `movimiento.duracion_oficina_seg` se llena en el `APROBAR` que no saca al documento de la oficina. | Pasar a otra etapa de la misma oficina no es una entrada nueva: el plazo sigue corriendo. Ese `APROBAR` guarda `vencido`, pero deja `duracion_oficina_seg = null`; la duración se guarda solo en la acción que cierra la estancia (cambio de oficina, cierre, devolución o reenvío). Devolver y reenviar siempre reinician el plazo, aunque sea en la misma oficina (BR-49). |
 | PA-10 | BR-41 exige que el usuario de destino de una reasignación tenga «el rol de la etapa», pero un documento devuelto a la oficina de origen no tiene etapa. | El jefe de la oficina de origen puede reasignarlo a un usuario activo de esa oficina con `REGISTRO · EDITAR`, el mismo criterio que BR-41 usa cuando se desactiva el registrador. |

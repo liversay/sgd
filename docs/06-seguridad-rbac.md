@@ -185,7 +185,7 @@ Un usuario puede tener varios roles (`usuario_rol` activos). Sus **permisos efec
 Los jefes de oficina solo ven los datos de su oficina: **bandejas, seguimiento, expedientes, reportes y SIG**. Se resuelve con el alcance de oficina de cada permiso, no con el nombre del rol ni con `area.jefe_usuario_id`:
 
 - Un documento es **de la oficina** `O` si `documento.area_origen_id = O`, si `documento.area_actual_id = O` o si existe un `movimiento` del documento con `area_id = O`. Las oficinas hijas no cuentan: nada se escala ni se agrega por `area_padre_id`.
-- Un documento **asignado** al usuario (`responsable_usuario_id`) o sobre el que el usuario **actuó** (un `movimiento` con su `usuario_id`) también cuenta como de su oficina para él (ver SEG-08 en §10), porque la asignación reemplaza la condición de oficina (BR-36).
+- Un documento **asignado** al usuario (`responsable_usuario_id`) también es visible para él (BR-65, SEG-08 en §10), porque la asignación reemplaza la condición de oficina (BR-36).
 - `PROPIA` se aplica a la lectura (detalle, listados, bandejas, seguimiento, expedientes, exportaciones y SIG) y a las acciones: un jefe con `TRAMITACION · ANULAR` en `PROPIA` solo anula documentos de su oficina.
 - Un documento que el usuario no puede ver por su alcance de oficina se responde con **`404`**, igual que en la confidencialidad (§4.2).
 - En el SIG, `PROPIA` limita los indicadores a los datos de la oficina del usuario, y `TODAS` deja ver todas las oficinas ([05-api.md §5.16](05-api.md), [08-indicadores-sig.md §9](08-indicadores-sig.md)).
@@ -650,14 +650,14 @@ Cada cambio de seguridad se registra en la bitácora, en la misma transacción q
 | 16 | Filtración de secretos | `BETTER_AUTH_SECRET` en el repositorio o en los logs | Variables de entorno, `.env` fuera de git, validación al arrancar, logs sin secretos (§8.6) |
 | 17 | Denegación de servicio | Subir muchos PDF grandes o pedir exportaciones masivas | `bodyLimit`, rate limiting de extracción y exportaciones, paginación obligatoria en los listados (§8.3, §8.4) |
 
-## 10. Puntos abiertos
+## 10. Decisiones confirmadas
 
-Estos puntos no los cierran [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3 ni [04-modelo-de-datos.md](04-modelo-de-datos.md) v0.3. Este documento usa el supuesto indicado hasta que se resuelvan con un PR sobre esos documentos. Los puntos propios del contrato HTTP están en [05-api.md §8](05-api.md).
+Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supuesto de cada uno, y ya forman parte de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.4 (BR-06, BR-41, BR-45, BR-46 y BR-65).
 
-| ID | Punto | Supuesto usado aquí |
+| ID | Punto | Decisión |
 | --- | --- | --- |
 | SEG-07 | BR-65 solo restringe a los **jefes** de oficina; no dice qué alcance de oficina tienen por defecto `REGISTRADOR`, `REVISOR` y `CONSULTA` | Tienen `TODAS` (§5.1), igual que en v0.2; solo `APROBADOR` tiene `PROPIA`. El administrador puede cambiarlo por permiso |
-| SEG-08 | BR-36 permite asignar un documento a un usuario de **otra oficina**, pero si sus permisos son `PROPIA` el documento no es de su oficina según BR-65 | Un documento asignado al usuario, o sobre el que actuó, cuenta como de su oficina para él (§3.5, §6.2) |
+| SEG-08 | BR-36 permite asignar un documento a un usuario de **otra oficina**, pero si sus permisos son `PROPIA` el documento no es de su oficina según BR-65 | Un documento asignado al usuario es visible para él (§3.5, §6.2) |
 
 ## Historial del documento
 
