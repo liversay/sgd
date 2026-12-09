@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createServer, type AddressInfo, type Socket } from 'node:net';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
 
@@ -62,6 +62,49 @@ export async function servidorMudo() {
   return {
     url: `postgres://sgd_app:clave-secreta@127.0.0.1:${port}/sgd`,
     cerrar: () => {
+      for (const socket of sockets) socket.destroy();
+      return new Promise<void>((listo) => servidor.close(() => listo()));
+    },
+  };
+}
+
+/**
+ * Proxy hacia `destino` que se puede colgar: las conexiones abiertas o nuevas dejan de recibir
+ * respuesta sin cerrarse, como un servidor pausado o una red que descarta paquetes.
+ */
+export async function proxyQueSeCuelga(destino: string) {
+  const { hostname, port } = new URL(destino);
+  const sockets: Socket[] = [];
+  const enlaces: { colgado: boolean }[] = [];
+  let colgado = false;
+  const servidor = createServer((cliente) => {
+    const enlace = { colgado };
+    const postgres = connect(Number(port), hostname);
+    enlaces.push(enlace);
+    sockets.push(cliente, postgres);
+    cliente.on('data', (datos) => enlace.colgado || postgres.write(datos));
+    postgres.on('data', (datos) => enlace.colgado || cliente.write(datos));
+    cliente.on('close', () => postgres.destroy());
+    cliente.on('error', () => {});
+    postgres.on('error', () => {});
+  });
+  await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo));
+
+  const url = new URL(destino);
+  url.hostname = '127.0.0.1';
+  url.port = String((servidor.address() as AddressInfo).port);
+
+  return {
+    url: url.href,
+    colgar() {
+      colgado = true;
+      for (const enlace of enlaces) enlace.colgado = true;
+    },
+    /** Las conexiones nuevas vuelven a funcionar; las que se colgaron siguen muertas. */
+    reanudar() {
+      colgado = false;
+    },
+    cerrar() {
       for (const socket of sockets) socket.destroy();
       return new Promise<void>((listo) => servidor.close(() => listo()));
     },

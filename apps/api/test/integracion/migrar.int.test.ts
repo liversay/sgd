@@ -1,3 +1,5 @@
+import { setTimeout as esperar } from 'node:timers/promises';
+import pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aplicarMigraciones } from '../../src/infraestructura/db/migrar.js';
 import { consultar, crearBaseDeWorker, urlPuertoCerrado } from './entorno.js';
@@ -18,6 +20,20 @@ describe('aplicarMigraciones', () => {
       'SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations',
     );
     expect(filas).toEqual([{ total: 1 }]);
+  });
+
+  it('CA-INF-01: no corta una migración que tarda más que una consulta de la API', async () => {
+    await aplicarMigraciones(base.urlOwner);
+    const bloqueo = new pg.Client({ connectionString: base.urlOwner });
+    await bloqueo.connect();
+    await bloqueo.query('BEGIN; LOCK TABLE drizzle.__drizzle_migrations');
+
+    const resultado = expect(aplicarMigraciones(base.urlOwner)).resolves.toBeUndefined();
+    await esperar(4000);
+    await bloqueo.query('COMMIT');
+    await bloqueo.end();
+
+    await resultado;
   });
 
   it('CA-INF-01: rechaza si la base de datos es inalcanzable', async () => {

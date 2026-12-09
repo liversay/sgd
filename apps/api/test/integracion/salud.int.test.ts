@@ -3,10 +3,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
 import { crearApp } from '../../src/presentacion/app.js';
-import { consultar, crearBaseDeWorker, servidorMudo, urlDe, urlPuertoCerrado } from './entorno.js';
+import {
+  consultar,
+  crearBaseDeWorker,
+  proxyQueSeCuelga,
+  servidorMudo,
+  urlDe,
+  urlPuertoCerrado,
+} from './entorno.js';
 
 let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
 const conexiones: ReturnType<typeof crearConexion>[] = [];
+const proxies: Awaited<ReturnType<typeof proxyQueSeCuelga>>[] = [];
 
 function conectar(url: string) {
   const conexion = crearConexion(url);
@@ -23,6 +31,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // Antes que los pools: con una consulta colgada, `end()` no terminaría.
+  await Promise.all(proxies.splice(0).map((proxy) => proxy.cerrar()));
   await Promise.all(conexiones.splice(0).map((conexion) => conexion.$client.end()));
   vi.restoreAllMocks();
 });
@@ -55,11 +65,35 @@ describe('GET /api/v1/salud con PostgreSQL', () => {
 });
 
 describe('conexión con PostgreSQL', () => {
-  it('CA-INF-01: deja de esperar a un servidor que no contesta', async () => {
+  it('CA-INF-01: deja de esperar a un servidor que no contesta', { timeout: 4000 }, async () => {
     const mudo = await servidorMudo();
 
     await expect(conectar(mudo.url).verificar()).rejects.toThrow();
     await mudo.cerrar();
+  });
+
+  it('CA-INF-01: si la base se cuelga con la conexión abierta, no agota el pool', async () => {
+    const proxy = await proxyQueSeCuelga(base.urlApp);
+    proxies.push(proxy);
+    const verificador = conectar(proxy.url);
+    const pool = conexiones.at(-1)!.$client;
+    await verificador.verificar();
+    expect(pool.totalCount).toBe(1);
+
+    proxy.colgar();
+    // Más verificaciones que conexiones admite el pool (10).
+    const sondas = await Promise.allSettled(
+      Array.from({ length: 15 }, () => verificador.verificar()),
+    );
+
+    expect(sondas.filter((sonda) => sonda.status === 'rejected')).toHaveLength(15);
+    expect(pool.waitingCount).toBe(0);
+    expect(pool.totalCount).toBe(0);
+
+    // La conexión colgada no volvió al pool: la siguiente verificación abre una sana.
+    proxy.reanudar();
+    await expect(verificador.verificar()).resolves.toBeUndefined();
+    expect(pool.totalCount).toBe(1);
   });
 
   it('CA-INF-01: sobrevive a que el servidor cierre una conexión en reposo', async () => {
