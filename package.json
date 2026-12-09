@@ -17,6 +17,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.16.0",
     "jsdom": "~29.1.1",
