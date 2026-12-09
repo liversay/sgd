@@ -1,7 +1,9 @@
+import type { TituloDePrueba } from './titulos.ts';
+
 export interface EntradaTrazabilidad {
   reglasMd: string;
   criteriosMd: string;
-  titulosPruebas: string[];
+  titulosPruebas: TituloDePrueba[];
   exigidos: string[];
 }
 
@@ -12,6 +14,9 @@ export interface ResultadoTrazabilidad {
 
 const ID_BR = /\bBR-\d+\b/g;
 const ID_CA = /\bCA-[A-Z]+-\d+\b/g;
+
+/** Solo las pruebas de integración y E2E demuestran un criterio de aceptación. */
+const ES_INTEGRACION_O_E2E = /\.(?:int\.test\.ts|spec\.ts)$/;
 
 interface Criterio {
   id: string;
@@ -63,7 +68,7 @@ export function analizar(entrada: EntradaTrazabilidad): ResultadoTrazabilidad {
     }
   }
 
-  for (const titulo of entrada.titulosPruebas) {
+  for (const { titulo } of entrada.titulosPruebas) {
     for (const br of titulo.match(ID_BR) ?? []) {
       if (!reglasConocidas.has(br)) errores.push(`Prueba "${titulo}": cita ${br}, que no existe.`);
     }
@@ -81,27 +86,30 @@ export function analizar(entrada: EntradaTrazabilidad): ResultadoTrazabilidad {
     }
   }
 
-  const titulosConjuntos = entrada.titulosPruebas.join('\n');
+  const titulosDemostrativos = entrada.titulosPruebas
+    .filter((t) => ES_INTEGRACION_O_E2E.test(t.archivo))
+    .map((t) => t.titulo);
+  const titulosConjuntos = titulosDemostrativos.join('\n');
   for (const id of entrada.exigidos) {
     const criterio = criterios.find((c) => c.id === id);
     if (!criterio) {
       errores.push(`${id}: está en "exigidos" pero no existe en docs/09.`);
       continue;
     }
-    if (!entrada.titulosPruebas.some((t) => t.startsWith(id))) {
-      errores.push(`${id}: es exigido y ninguna prueba empieza por ${id}.`);
+    if (!titulosDemostrativos.some((t) => t.startsWith(`${id}:`))) {
+      errores.push(`${id}: es exigido y ninguna prueba de integración o E2E empieza por ${id}:.`);
     }
     for (const br of criterio.reglas) {
       if (!new RegExp(`\\b${br}\\b`).test(titulosConjuntos)) {
         errores.push(
-          `${id}: es exigido y ${br} (de su línea Verifica) no aparece en ningún título.`,
+          `${id}: es exigido y ${br} (de su línea Verifica) no aparece en ningún título de integración o E2E.`,
         );
       }
     }
   }
 
   const filas = criterios.map((c) => {
-    const pruebas = entrada.titulosPruebas.filter((t) => t.startsWith(c.id)).length;
+    const pruebas = entrada.titulosPruebas.filter((t) => t.titulo.startsWith(`${c.id}:`)).length;
     const exigido = entrada.exigidos.includes(c.id) ? 'sí' : 'no';
     return `| ${c.id} | ${c.reglas.join(', ') || '—'} | ${pruebas} | ${exigido} |`;
   });

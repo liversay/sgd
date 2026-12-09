@@ -28,7 +28,7 @@ function montar(elemento: ReactNode = <EstadoSistema />, cliente = sinReintentos
 describe('EstadoSistema', () => {
   afterEach(() => onlineManager.setOnline(true));
 
-  it('CA-INF-01: indica que está comprobando mientras no hay respuesta', () => {
+  it('TEC: indica que está comprobando mientras no hay respuesta', () => {
     responderSalud(conectada);
     montar();
     expect(screen.getByText('Base de datos: comprobando…')).toBeDefined();
@@ -40,13 +40,13 @@ describe('EstadoSistema', () => {
     ['un error de red', () => HttpResponse.error(), 'sin conexión'],
     ['un 200 con HTML', () => HttpResponse.html('<!doctype html><p>hola</p>'), 'sin conexión'],
     ['un 200 con otro JSON', () => HttpResponse.json({ datos: {} }), 'sin conexión'],
-  ])('CA-INF-01: con %s muestra el estado correspondiente', async (_caso, resolver, estado) => {
+  ])('TEC: con %s muestra el estado correspondiente', async (_caso, resolver, estado) => {
     responderSalud(resolver);
     montar();
     expect(await screen.findByText(`Base de datos: ${estado}`)).toBeDefined();
   });
 
-  it('CA-INF-01: deja de mostrar «conectada» si una comprobación posterior falla', async () => {
+  it('TEC: deja de mostrar «conectada» si una comprobación posterior falla', async () => {
     responderSalud(conectada);
     const cliente = montar();
     await screen.findByText('Base de datos: conectada');
@@ -57,20 +57,20 @@ describe('EstadoSistema', () => {
     expect(await screen.findByText('Base de datos: sin conexión')).toBeDefined();
   });
 
-  it('CA-INF-01: consulta la API aunque el navegador se declare sin red', async () => {
+  it('TEC: consulta la API aunque el navegador se declare sin red', async () => {
     onlineManager.setOnline(false);
     responderSalud(conectada);
     montar();
     expect(await screen.findByText('Base de datos: conectada')).toBeDefined();
   });
 
-  it('CA-INF-01: muestra «sin conexión» si la API no responde a tiempo', async () => {
+  it('TEC: muestra «sin conexión» si la API no responde a tiempo', async () => {
     responderSalud(() => new Promise<Response>(() => {}));
     montar(<EstadoSistema tiempoMaximoMs={50} />);
     expect(await screen.findByText('Base de datos: sin conexión')).toBeDefined();
   });
 
-  it('CA-INF-01: espera como máximo 5 segundos por defecto', async () => {
+  it('TEC: espera como máximo 5 segundos por defecto', async () => {
     const limite = vi.spyOn(AbortSignal, 'timeout');
     responderSalud(conectada);
     montar();
@@ -79,7 +79,7 @@ describe('EstadoSistema', () => {
     limite.mockRestore();
   });
 
-  it('CA-INF-01: no reintenta aunque el cliente de consultas sí lo haga', async () => {
+  it('TEC: no reintenta aunque el cliente de consultas sí lo haga', async () => {
     let peticiones = 0;
     responderSalud(() => {
       peticiones += 1;
@@ -90,7 +90,7 @@ describe('EstadoSistema', () => {
     expect(peticiones).toBe(1);
   });
 
-  it('CA-INF-01: la página muestra el encabezado del sistema y su estado', async () => {
+  it('TEC: la página muestra el encabezado del sistema y su estado', async () => {
     responderSalud(conectada);
     montar(<App />);
     expect(screen.getByRole('heading', { name: 'Sistema de Gestión Documental' })).toBeDefined();

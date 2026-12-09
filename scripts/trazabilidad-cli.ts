@@ -29,7 +29,9 @@ function archivosDePrueba(dir: string): string[] {
 
 const titulosPruebas = archivosDePrueba(raiz)
   .filter((ruta) => !EXCLUIDOS.has(relative(raiz, ruta).split(sep).join('/')))
-  .flatMap((ruta) => extraerTitulos(readFileSync(ruta, 'utf8')));
+  .flatMap((ruta) =>
+    extraerTitulos(readFileSync(ruta, 'utf8'), relative(raiz, ruta).split(sep).join('/')),
+  );
 
 const config = JSON.parse(readFileSync(join(raiz, 'trazabilidad.config.json'), 'utf8')) as {
   exigidos: string[];
