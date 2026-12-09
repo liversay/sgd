@@ -1,7 +1,7 @@
 ---
 title: "SGD — AI log (detalle por sesión)"
-version: "0.1"
-date: 2026-12-06
+version: "0.2"
+date: 2026-12-09
 ---
 
 # AI log
@@ -81,3 +81,48 @@ La IA juntó en 26 decisiones (D-01 a D-26) los aproximadamente 40 puntos abiert
 ### Lecciones
 - Juntar los puntos abiertos en una sola lista, cada uno con su propuesta, permitió que el humano respondiera solo con las excepciones.
 - Las decisiones de negocio del humano cambiaron supuestos estructurales (almacenamiento de PDF, monedas, inicio del trámite) que la IA había dado por sentados. Conviene validar esos supuestos al principio.
+
+---
+
+## Sesión 3 — 2026-12-08 y 2026-12-09 — Monorepo, Docker Compose y CI (issue #14)
+
+**Herramienta:** Claude Code (Opus) como coordinador, con un subagente implementador por tarea y subagentes revisores (skills `superpowers:brainstorming`, `writing-plans`, `using-git-worktrees`, `subagent-driven-development` y `test-driven-development`). Rama `chore/14-monorepo` en un worktree propio.
+
+### Prompt
+> Implementa el issue #14: monorepo, Docker Compose y CI.
+
+### Decisiones del humano
+
+| Decisión | Efecto |
+| --- | --- |
+| **Opción A** para CA-INF-02: migración mínima, sin las tablas de negocio | CA-INF-02 conserva su ID, pero cada fila indica el issue que la hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25 (`docs/09` v0.4) |
+| Aprobó el diseño (`docs/superpowers/specs/2026-12-08-monorepo-compose-ci-design.md`) con sus dos cambios a `docs/10` | Trazabilidad incremental con `trazabilidad.config.json` y sin `dependency-review-action` (`docs/10` v0.4) |
+| Activar la protección de `main` con los siete checks requeridos | Queda a cargo del humano, en la configuración de GitHub; sin ella CA-INF-03 no se cumple por completo |
+
+### Ejecución multiagente
+
+1. **Diseño y plan:** brainstorming con el humano, diseño aprobado y plan de 7 tareas (`docs/superpowers/plans/2026-12-08-monorepo-compose-ci.md`).
+2. **Revisión previa del plan:** el coordinador buscó conflictos entre lo que produce y lo que consume cada tarea antes de despachar. Aparecieron seis, resueltos de antemano: `.gitignore` ocultaba `.env.test`; el proyecto `web` de Vitest necesitaba el plugin de React; las referencias de `tsconfig.json`; las variables de las contraseñas; `CONNECT` frente a `USAGE`; y que `gitleaks-action` exige `pull-requests: read`.
+3. **Un subagente por tarea**, cada uno con su resumen y las restricciones globales: T1 workspace y paquete compartido, T2 verificación de salud por capas, T3 PostgreSQL con migraciones e integración, T4 SPA, T5 Compose y E2E, T6 trazabilidad y cobertura, T7 CI y documentación. TDD obligatorio: cada informe incluye la salida de la prueba en rojo.
+4. **Revisión en dos etapas por tarea**, con un revisor distinto del implementador. Se hizo una pausa por el límite de uso de la plataforma: el revisor de T5 se detuvo sin resultado y se repitió al reanudar.
+
+### Hallazgos de los revisores que cambiaron el código
+
+| Tarea | Hallazgo | Corrección |
+| --- | --- | --- |
+| T3 | La API necesitaba la credencial de `sgd_owner` para arrancar, contra el menor privilegio de `06 §8.7` | La API solo lee `DATABASE_URL`; las migraciones leen `DATABASE_URL_MIGRACIONES`. El contenedor migra y arranca la API sin esa variable en su entorno |
+| T3 | Sin tiempo máximo de consulta: una base colgada con la conexión abierta agotaba el pool y la API dejaba de responder | `connectionTimeoutMillis`, `query_timeout` y `keepAlive`; pruebas con un proxy que se cuelga (15 verificaciones, pool en 0 y recuperación). Las migraciones usan un pool sin `query_timeout` |
+| T4 | La SPA esperaba sin límite la respuesta de `/salud` | Tiempo máximo en el cliente, sin reintentos |
+| T6 | El script de trazabilidad pasaba en verde con un análisis vacío, y contaban como prueba títulos comentados o marcados `skip`/`todo` (pruebas muertas) | Falla si no reconoce ninguna BR o CA; extractor de títulos que ignora comentarios y pruebas deshabilitadas, con sus propias pruebas |
+
+Además, el coordinador decidió sobre la marcha, con su razón registrada en el plan: `GET /salud` registra la causa del 503 en el log pero no la envía; `X-Request-Id` siempre lo genera el servidor; `testcontainers` y `jsdom` quedan fijados por la versión de Node instalada (22.19).
+
+### Resultado verificable
+- Monorepo `apps/api`, `apps/web`, `packages/shared`, `e2e/`; `docker compose up` levanta `api` y `db`; el E2E CA-INF-01 pasa sobre Compose.
+- `pnpm lint`, `typecheck`, `test`, `test:int`, `build` y `trazabilidad` en verde.
+- `.github/workflows/ci.yml` con los siete jobs; solo se pudo validar su sintaxis y los comandos en local, la primera ejecución real es la del PR.
+
+### Lecciones
+- Buscar conflictos entre tareas antes de despachar ahorró varias rondas de corrección.
+- Los revisores encontraron fallos que las pruebas del implementador no podían ver (una base que se cuelga sin cerrar la conexión, una verificación que pasa en vacío): conviene pedir al implementador una prueba por cada modo de fallo de una dependencia externa, no solo el caso «responde» y el caso «error».
+- Un script de verificación que pasa en verde sin haber verificado nada es peor que uno que falla: se probó explícitamente el caso vacío.

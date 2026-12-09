@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./src/*"] },
+    "types": ["vite/client"],
+    "rootDir": ".",
+    "outDir": "node_modules/.tmp/tipos",
+    "tsBuildInfoFile": "node_modules/.tmp/tipos/.tsbuildinfo",
+    "emitDeclarationOnly": true
+  },
+  "include": ["src", "test", "vite.config.ts"],
+  "references": [{ "path": "../../packages/shared" }]
+}

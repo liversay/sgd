@@ -13,6 +13,7 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.test
 
 # Editores
 .vscode/
@@ -24,3 +25,16 @@ coverage/
 
 # Datos locales
 data/pdfs/
+
+# Caché local de un hook de diseño.
+.impeccable/
+
+# Playwright
+test-results/
+playwright-report/
+
+# Informe de trazabilidad generado
+trazabilidad.md
+
+# Reportes de CI (JUnit)
+reports/

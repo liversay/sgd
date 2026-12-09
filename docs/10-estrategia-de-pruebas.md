@@ -1,12 +1,12 @@
 ---
 title: "SGD — Estrategia de pruebas"
-version: "0.3"
-date: 2026-12-08
+version: "0.4"
+date: 2026-12-09
 ---
 
 # Estrategia de pruebas
 
-Este documento define cómo se prueba el SGD: los niveles de prueba, las herramientas, qué se prueba en cada área crítica, las convenciones y el pipeline de CI. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3; los criterios de aceptación (`CA-xx`), en [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) v0.3. La arquitectura que hace posibles estas pruebas está en [02-arquitectura.md](02-arquitectura.md) y el stack en [ADR-001](decisiones/ADR-001-stack.md).
+Este documento define cómo se prueba el SGD: los niveles de prueba, las herramientas, qué se prueba en cada área crítica, las convenciones y el pipeline de CI. Las reglas citadas (`BR-xx`) están en [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.3; los criterios de aceptación (`CA-xx`), en [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) v0.4. La arquitectura que hace posibles estas pruebas está en [02-arquitectura.md](02-arquitectura.md) y el stack en [ADR-001](decisiones/ADR-001-stack.md).
 
 ## 1. Principios
 
@@ -211,7 +211,7 @@ Las fórmulas de cada indicador están en [08-indicadores-sig.md](08-indicadores
 
 - Cada `CA-xx` de [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) tiene **al menos una prueba automatizada** de **E2E** o de **integración** cuyo nombre empieza por ese identificador.
 - Se prefiere E2E cuando el criterio describe algo que ve el usuario; integración cuando describe un comportamiento de la API o de los datos (p. ej. "no hay números repetidos").
-- Un script de trazabilidad (`pnpm trazabilidad`) extrae los identificadores `BR-xx` de 03 y `CA-xx` de 09, busca su mención en los nombres de prueba y **falla** si algún `CA-xx` no tiene prueba o si alguna `BR-xx` no aparece en ninguna prueba. También falla si una prueba, o la línea **Verifica** de un escenario de 09, cita un identificador que no existe, y si alguna regla de 03 no tiene escenario en 09. Genera `trazabilidad.md` como artefacto de CI.
+- Un script de trazabilidad (`pnpm trazabilidad`) extrae los identificadores `BR-xx` de 03 y `CA-xx` de 09, busca su mención en los nombres de prueba y genera `trazabilidad.md` como artefacto de CI. La trazabilidad es **incremental**, para que la CI no esté en rojo hasta terminar el proyecto: la consistencia **falla siempre** (una prueba, o la línea **Verifica** de un escenario de 09, cita un identificador que no existe, o alguna regla de 03 no tiene escenario en 09), y «sin prueba» falla solo para los `CA-xx` listados en `exigidos` de `trazabilidad.config.json` y para las `BR-xx` de su línea **Verifica**. Cada PR agrega a `exigidos` los criterios que completa. CA-INF-01 se exige desde #14; CA-INF-02 se agrega al completarse #25, el último issue que aporta filas a su tabla; CA-INF-03 queda exento porque se comprueba en la protección de la rama de GitHub (§8.2), no con una prueba. Al terminar el MVP, `exigidos` contiene todos los criterios salvo CA-INF-03.
 - Un CA solo se considera cumplido cuando su prueba está en verde en `main`.
 
 ## 5. Convenciones
@@ -228,7 +228,7 @@ Las fórmulas de cada indicador están en [08-indicadores-sig.md](08-indicadores
 | E2E | `e2e/` en la raíz del monorepo, una carpeta por módulo | `<flujo>.spec.ts` |
 | Rendimiento | `perf/` en la raíz | `<escenario>.perf.ts` |
 
-Vitest usa **proyectos** (`vitest.workspace.ts`): `unit` (`**/*.test.ts` de dominio, aplicación y shared), `integration` (`**/*.int.test.ts`) y `web` (`**/*.test.tsx`, entorno `jsdom`). Así cada job de CI ejecuta solo su proyecto.
+Vitest usa **proyectos** (la opción `test.projects` de `vitest.config.ts`; Vitest 5 ya no usa `vitest.workspace.ts`): `unit` (`**/*.test.ts` de dominio, aplicación y shared), `integration` (`**/*.int.test.ts`) y `web` (`**/*.test.tsx`, entorno `jsdom`). En CI, `unit` ejecuta los proyectos `unit` y `web`, e `integration` ejecuta todos los proyectos (§8.1).
 
 ### 5.2 Nombres de las pruebas
 
@@ -316,7 +316,7 @@ Además, una prueba de integración ejecuta `EXPLAIN` sobre las consultas de bú
 
 | Verificación | Cómo | Dónde |
 | --- | --- | --- |
-| Dependencias vulnerables | `pnpm audit --audit-level=high` y `actions/dependency-review-action` en los PR | Job `security` (requerido) |
+| Dependencias vulnerables | `pnpm audit --audit-level=high` | Job `security` (requerido) |
 | Secretos en el repositorio | `gitleaks` | Job `security` |
 | Cabeceras HTTP | Prueba de integración con `app.request()`: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options`/`frame-ancestors`, `Referrer-Policy` y `Strict-Transport-Security` (detrás de HTTPS) | Job `integration` |
 | Cookies de sesión | La cookie de Better Auth es `HttpOnly`, `SameSite` y `Secure` fuera de desarrollo | Job `integration` |
@@ -329,15 +329,15 @@ Además, una prueba de integración ejecuta `EXPLAIN` sobre las consultas de bú
 
 ### 8.1 Jobs
 
-Workflow `.github/workflows/ci.yml`, se ejecuta en cada `pull_request` hacia `main` y en cada `push` a `main`. Usa `pnpm` con caché y Node LTS.
+Workflow `.github/workflows/ci.yml`, se ejecuta en cada `pull_request` hacia `main` y en cada `push` a `main`. Usa `pnpm` con caché y Node 22 (LTS, con soporte hasta abril de 2027).
 
 | Job | Depende de | Pasos principales |
 | --- | --- | --- |
 | `lint` | — | ESLint, Prettier (`--check`), `pnpm trazabilidad` (§4) |
 | `typecheck` | — | `tsc -b` en todo el monorepo (TypeScript estricto) |
-| `unit` | — | Vitest proyectos `unit` y `web` con cobertura; verifica los umbrales de §9 |
-| `integration` | — | Servicio `postgres:16`; Vitest proyecto `integration` con cobertura; JUnit |
-| `security` | — | `pnpm audit`, `dependency-review-action`, `gitleaks` |
+| `unit` | — | Vitest proyectos `unit` y `web` con cobertura; **exige aquí** los umbrales de dominio (90 %) y aplicación (80 %) de §9 |
+| `integration` | — | Servicio `postgres:16`; Vitest con **todos** los proyectos (`unit`, `web` e `integration`), cobertura y JUnit; **exige aquí** el umbral global (70 %) de §9, que mide lo que solo cubre la integración (adaptadores, repositorios). No hace falta un job que una las coberturas |
+| `security` | — | `pnpm audit --audit-level=high`, `gitleaks`. No usa `dependency-review-action`: en un repositorio privado requiere GitHub Advanced Security |
 | `build` | `lint`, `typecheck` | `vite build` de `apps/web`, build de `apps/api`, `docker build` de la imagen |
 | `e2e` | `build` | `docker compose … up -d --wait` con la imagen construida; semillas; Playwright (Chromium); `compose down -v` |
 | `perf` | — | Solo en `schedule` (nocturno) y `workflow_dispatch` (§7.1); no es requerido y una regresión abre un issue |
@@ -359,7 +359,7 @@ Protección de la rama `main`:
 
 | Artefacto | Job | Retención |
 | --- | --- | --- |
-| Reporte de cobertura (`lcov` + HTML) de `unit` e `integration`, y resumen en el PR | `unit`, `integration` | 14 días |
+| Reporte de cobertura (`lcov` + HTML) de `unit` e `integration`, y su resumen en el resumen del job (`$GITHUB_STEP_SUMMARY`, visible en la pestaña *Checks* del PR; no comenta en el PR, así no hacen falta permisos de escritura y funciona en PR desde forks) | `unit`, `integration` | 14 días |
 | Reportes JUnit de Vitest | `unit`, `integration` | 14 días |
 | Reporte HTML de Playwright, **trazas** (`trace: 'retain-on-failure'`), capturas y videos de las pruebas fallidas | `e2e` | 14 días |
 | Logs de los contenedores (`docker compose logs`) si falla | `e2e` | 7 días |
@@ -397,3 +397,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Zona horaria como parámetro, `ON CONFLICT` en la numeración, segregación por pasada, sello diario de la bitácora; puntos abiertos P-01 a P-05 |
 | 0.3 | 2026-12-08 | Alineado con 03 y 04 v0.3 y 09 v0.3: sin estado `REGISTRADO` ni acción `ENVIAR` (tabla de 6 estados × 8 acciones); plazo de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos, aviso a los 22 días y recálculo por feriados (BR-45 a BR-49); montos solo en B/., sin puerto de tipo de cambio; las pruebas del almacenamiento y del hash de los PDF se reemplazan por las del extractor, con PDF de ejemplo como fixtures (§3.10), y desaparecen el volumen `pdfs` y `PDF_DIR`; alcance de oficina `PROPIA`/`TODAS` en RBAC, SIG y expedientes (BR-65); rangos de BR-90, jefe obligatorio (BR-42), avisos de configuración (BR-43) y expedientes (BR-95); objetivos de rendimiento aprobados (búsqueda p95 < 2 s y SIG p95 < 3 s con 100 mil documentos; una regresión abre un issue y no bloquea). P-01 a P-05 quedan resueltos y se elimina la sección de puntos abiertos |
+| 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §5.1: en CI `unit` ejecuta `unit` y `web` e `integration` ejecuta todos los proyectos; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |

@@ -5,6 +5,21 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+- Monorepo pnpm (`apps/api`, `apps/web`, `packages/shared`, `e2e`) con TypeScript estricto, ESLint y Prettier (#14).
+- `GET /api/v1/salud`, público, con comprobación de PostgreSQL (`200`/`503`), `X-Request-Id` y cabeceras de seguridad; documentado en `docs/05-api.md` v0.4.
+- API Hono por capas, que aplica las migraciones de Drizzle al arrancar con los roles `sgd_owner` y `sgd_app`, y sirve la SPA compilada.
+- SPA React (Vite, Tailwind, TanStack Query) con el estado de la conexión a la base de datos.
+- Docker Compose (`api` y `db`, volumen `pgdata`, sin volumen de PDF) y `docker-compose.dev.yml` para desarrollar con la base en `127.0.0.1`.
+- Pruebas unitarias, de integración (PostgreSQL real con Testcontainers), de componentes (MSW) y E2E (Playwright sobre Compose).
+- `pnpm trazabilidad`: informe BR/CA → pruebas, incremental con `trazabilidad.config.json`; umbrales de cobertura por capa.
+- Pipeline de GitHub Actions (`lint`, `typecheck`, `unit`, `integration`, `security`, `build`, `e2e`).
+
+### Cambiado
+- `docs/09` v0.4: CA-INF-02 indica el issue que hace pasar cada ejemplo (#16, #17, #19, #25) y se completa con #25.
+- `docs/10` v0.4: trazabilidad incremental, `test.projects` de Vitest 5, sin `dependency-review-action` y umbrales de cobertura por job.
+- README con requisitos, arranque con Compose, desarrollo local y comandos de prueba.
+
 ## [0.1.0] - 2026-12-06
 
 ### Añadido

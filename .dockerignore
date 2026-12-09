@@ -1,0 +1,18 @@
+# Se excluye todo y se admite solo lo que usa el Dockerfile.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps
+!packages
+
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/.DS_Store
+**/.impeccable
+apps/*/test
+**/*.test.ts
+**/*.test.tsx

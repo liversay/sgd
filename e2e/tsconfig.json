@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "rootDir": "..",
+    "outDir": "../node_modules/.tmp/e2e",
+    "tsBuildInfoFile": "../node_modules/.tmp/e2e/.tsbuildinfo",
+    "emitDeclarationOnly": true
+  },
+  "include": ["**/*.ts", "../playwright.config.ts"]
+}

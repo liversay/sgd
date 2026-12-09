@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+# Ninguno necesita su script de instalación para funcionar.
+allowBuilds:
+  cpu-features: false
+  esbuild: false
+  protobufjs: false
+  ssh2: false
