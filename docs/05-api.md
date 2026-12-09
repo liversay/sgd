@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.3"
-date: 2026-12-08
+version: "0.4"
+date: 2026-12-09
 ---
 
 # Contrato de la API REST
@@ -215,11 +215,12 @@ Igual que el anterior, sin `remitente`, `destinatario` ni `asunto` (BR-14), y co
 
 Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión» significa que basta con estar autenticado. El alcance de oficina (`TODAS` o `PROPIA`) no se repite en cada fila: se aplica según §1.4 a todas las rutas de los módulos `REGISTRO`, `TRAMITACION`, `SEGUIMIENTO`, `EXPEDIENTES` y `SIG`.
 
-### 5.1 Sesión
+### 5.1 Sesión y salud
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
 | GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | Usuario actual: `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| GET | `/salud` | Público (sin sesión) | — | Comprobación de salud para Compose, el balanceador y la SPA. `200` con `{ "datos": { "estado": "ok", "baseDatos": "ok" } }` si la base responde a `select 1`; la comprobación espera como máximo 2 s. `503` con el formato de error de §2 (`SERVICIO_NO_DISPONIBLE`, mensaje «La base de datos no responde.» y `traceId`) si no responde o se agota el tiempo, sin detalles internos: la causa solo va al log |
 
 ### 5.2 Documentos administrativos — `/documentos/administrativos`
 
@@ -1049,7 +1050,7 @@ Validaciones (`422`): `campo` es el nombre de columna de un campo base de la cat
 | `SEGURIDAD` | `/usuarios`, `/roles`, `/permisos/catalogo` |
 | `AUDITORIA` | `/auditoria/bitacora/*`, `/auditoria/sellos/*` |
 | `SIG` | `/sig/indicadores/*` |
-| (Sesión) | `/sesion`, `/notificaciones/*`, `/bandejas/resumen`, `GET /areas`, `GET /motivos` (activos) |
+| (Sesión y salud) | `GET /salud` (pública), `/sesion`, `/notificaciones/*`, `/bandejas/resumen`, `GET /areas`, `GET /motivos` (activos) |
 
 ## 8. Decisiones confirmadas
 
@@ -1069,3 +1070,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: acciones de permiso definitivas (`ENVIAR`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`, `VERIFICAR`); acción `REASIGNAR` y `responsable`; motivos del catálogo en rechazar, devolver y anular; devolución al registrador; catálogos de motivos y parámetros; sellos de bitácora; feriados con `id` y `activo`; desvínculo de expedientes; `fechaVencimiento` y `claseValor`; exportaciones de listados; se eliminan las rutas `DELETE` |
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: el documento nace `EN_TRAMITE` y se elimina la acción `ENVIAR`; plazo único por oficina (`oficinaIngresoEn`, `oficinaVenceEn`, `areaActual`) sin plazo por etapa; se eliminan las rutas de adjuntos y versiones, monedas y tipos de cambio; montos solo en B/. sin campo de moneda; registro desde PDF en 2 pasos con `POST …/extraer` y `pdfOrigenNombre` / `pdfOrigenSha256`; CRUD de reglas de extracción y de feriados con recálculo de vencimientos; alcance de oficina (`TODAS` / `PROPIA`) en permisos, listados, bandejas, expedientes y SIG; edición solo en `DEVUELTO`; anulación sin `motivoAnulacion`; jefe obligatorio por oficina; advertencias de BR-43 al configurar flujos; descarga de sellos y verificación con un sello opcional; rangos de parámetros de BR-90; citas renumeradas (BR-45 a BR-49); se cierran API-01 a API-08 de v0.2 y quedan los nuevos API-09 a API-12 |
+| 0.4 | 2026-12-09 | Agrega `GET /api/v1/salud` (§5.1 y §7), público, con `200` y `503` `SERVICIO_NO_DISPONIBLE` en el formato de error de §2 (issue #14) |

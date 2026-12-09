@@ -1,7 +1,7 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.3"
-date: 2026-12-08
+version: "0.4"
+date: 2026-12-09
 ---
 
 # Criterios de aceptación
@@ -172,7 +172,7 @@ Escenario: El entorno completo arranca con un solo comando
 
 ### CA-INF-02 · Las restricciones de la base de datos protegen las reglas
 
-**Issue:** #14 · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-32, BR-42, BR-60, BR-71
+**Issue:** se completa con #25; cada fila de «Ejemplos» indica el issue que la hace pasar (la migración de #14 es mínima y cada tabla nace con su issue) · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-32, BR-42, BR-60, BR-71
 
 ```gherkin
 Esquema del escenario: La base de datos rechaza filas que violan las restricciones de la migración
@@ -182,20 +182,20 @@ Esquema del escenario: La base de datos rechaza filas que violan las restriccion
   Y la tabla afectada no cambia
 
   Ejemplos:
-    | operacion                                                                 |
-    | insertar un documento ADMINISTRATIVO sin asunto                           |
-    | insertar un documento ADMINISTRATIVO con monto                            |
-    | insertar un documento ADMINISTRATIVO con fecha_vencimiento                |
-    | insertar un documento VALOR con monto 0                                   |
-    | insertar un documento VALOR sin tercero_id                                |
-    | insertar un documento con estado REGISTRADO                               |
-    | insertar dos documentos con el mismo par (anio, correlativo)              |
-    | insertar un área activa sin jefe_usuario_id                               |
-    | quitar el jefe_usuario_id de un área activa                               |
-    | insertar un permiso con categoria y tipo_documento_id a la vez            |
-    | insertar dos permisos iguales (rol, modulo, accion, alcance todos)        |
-    | ejecutar UPDATE sobre una fila de bitacora                                |
-    | ejecutar DELETE sobre una fila de bitacora                                |
+    | operacion                                                                 | issue |
+    | insertar un documento ADMINISTRATIVO sin asunto                           | #19   |
+    | insertar un documento ADMINISTRATIVO con monto                            | #19   |
+    | insertar un documento ADMINISTRATIVO con fecha_vencimiento                | #19   |
+    | insertar un documento VALOR con monto 0                                   | #19   |
+    | insertar un documento VALOR sin tercero_id                                | #19   |
+    | insertar un documento con estado REGISTRADO                               | #19   |
+    | insertar dos documentos con el mismo par (anio, correlativo)              | #19   |
+    | insertar un área activa sin jefe_usuario_id                               | #17   |
+    | quitar el jefe_usuario_id de un área activa                               | #17   |
+    | insertar un permiso con categoria y tipo_documento_id a la vez            | #16   |
+    | insertar dos permisos iguales (rol, modulo, accion, alcance todos)        | #16   |
+    | ejecutar UPDATE sobre una fila de bitacora                                | #25   |
+    | ejecutar DELETE sobre una fila de bitacora                                | #25   |
 ```
 
 ### CA-INF-03 · Integración continua
@@ -3144,3 +3144,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.1 | 2026-12-06 | Versión inicial: criterios de aceptación por módulo (issues #14 a #28) y matriz de trazabilidad |
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: datos de prueba con parámetros, permisos por rol, motivos, clase de valor y moneda sin tipo de cambio; escenarios ajustados (zona horaria y `ON CONFLICT` en la numeración, duplicados, campos que nunca se eliminan, devolución con motivo y destino, umbral `≥`, vencimiento al final del día hábil con `floor`, anulación por alcance y solo en `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO`, confidencialidad sin nombres de rol); escenarios nuevos para BR-08, BR-24, BR-41, BR-64, BR-75 y BR-90, devolución al registrador, umbral exactamente igual, falta de tipo de cambio y anulación de un FINALIZADO; secciones nuevas para #29 (`CFG`) y #30 (`GEX`); matriz con las 57 reglas; puntos abiertos actualizados |
 | 0.3 | 2026-12-08 | Alineado con 01, 03 y 04 v0.3 y 02 v0.2 (reglas renumeradas: plazos BR-45 a BR-49, avisos BR-48, reasignación BR-41). El trámite empieza al registrar: sin estado `REGISTRADO` ni acción `ENVIAR`; plazo único de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos en hora de Panamá y aviso a los 22 días; montos solo en B/.: se eliminan los escenarios de monedas y tipos de cambio; el PDF solo sirve para extraer datos: se eliminan los escenarios de adjuntos, versiones, volumen `pdfs` y PDF alterado, y se agrega la sección `EXT` (#32) con prellenado, campo sin regla, PDF escaneado, archivo no guardado y duplicado por hash; #29 pasa a «Catálogos de feriados, motivos y parámetros». Datos de prueba con jefe en todas las oficinas, permisos con alcance de oficina, reglas de extracción y PDF de ejemplo. Escenarios nuevos para BR-25, BR-42, BR-43, BR-46 (recálculo), BR-49, BR-65 (un jefe no ve otra oficina; Gerencia sí), BR-83 y BR-95, rangos de BR-90 y reinicio del contador de BR-64. Matriz con las 64 reglas vigentes. Se cierran I-08 a I-18 y se registran I-19 a I-21 |
+| 0.4 | 2026-12-09 | CA-INF-02 conserva su ID, pero cada ejemplo indica el issue que lo hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25: la migración de #14 es mínima y cada tabla nace con su issue. CA-INF-01 y CA-INF-03 siguen en #14 |

@@ -4,7 +4,7 @@ Las organizaciones reciben y generan documentos **administrativos** (notas, memo
 
 El SGD centraliza el ciclo **registro → tramitación → seguimiento → consulta → auditoría → información gerencial**. Los flujos se configuran por tipo de documento, los campos se definen por tipo, el acceso se controla por roles y la bitácora es verificable.
 
-> **Estado:** fase de definición (milestone **M0**). Todavía no hay código de la aplicación.
+> **Estado:** la definición (milestone **M0**) está cerrada y el esqueleto técnico (issue #14) funciona de punta a punta: navegador → API → PostgreSQL. Todavía no hay lógica de negocio: la SPA solo muestra el estado de la conexión con la base de datos.
 
 ## Documentación
 
@@ -41,16 +41,106 @@ También: [CHANGELOG](CHANGELOG.md) · [AI Development Log](AI_DEVELOPMENT_LOG.m
 
 ```
 .
+├── apps/
+│   ├── api/              # API Hono por capas (dominio, aplicación, infraestructura, presentación)
+│   └── web/              # SPA React
+├── packages/shared/      # Esquemas Zod que comparten la API y la SPA
+├── e2e/                  # Pruebas E2E (Playwright)
+├── docker/               # Inicialización de PostgreSQL (roles)
+├── scripts/              # Trazabilidad BR/CA → pruebas
 ├── docs/                 # Especificación (fuente de verdad)
 │   ├── decisiones/       # ADRs
 │   └── superpowers/      # Diseños (specs/) y planes (plans/) por issue
-├── .github/              # Plantillas de issues y PR
+├── .github/              # CI (workflows/) y plantillas de issues y PR
+├── Dockerfile · docker-compose.yml · docker-compose.dev.yml · docker-compose.test.yml
 ├── AI_DEVELOPMENT_LOG.md
 ├── CHANGELOG.md
 └── README.md
 ```
 
-La estructura prevista para la implementación (`apps/web`, `apps/api`, `packages/shared`) está en [docs/02-arquitectura.md §6](docs/02-arquitectura.md).
+La arquitectura prevista está en [docs/02-arquitectura.md §6](docs/02-arquitectura.md).
+
+## Requisitos
+
+- **Docker** con Compose v2: para levantar la aplicación, y también para las pruebas de integración (Testcontainers) y las E2E.
+- **Node.js 22** (`>=22.13 <23`; `.nvmrc` fija 22) y **pnpm 12** (`packageManager` en `package.json`; con Corepack basta `corepack enable`). Solo hacen falta para desarrollar y probar; para levantar la aplicación basta Docker.
+
+## Levantar la aplicación con Docker Compose
+
+1. Crear el archivo de entorno `.env` (no se versiona) a partir de la plantilla, con contraseñas propias. Compose las inserta en las URL de conexión, así que deben ser **seguras para una URL** (solo letras y números; `openssl rand -hex 24` sirve):
+
+   ```sh
+   ADMIN=$(openssl rand -hex 24); OWNER=$(openssl rand -hex 24); APP=$(openssl rand -hex 24)
+   sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$ADMIN/" \
+       -e "s/^SGD_OWNER_PASSWORD=.*/SGD_OWNER_PASSWORD=$OWNER/" \
+       -e "s/^SGD_APP_PASSWORD=.*/SGD_APP_PASSWORD=$APP/" \
+       -e "s#sgd_owner:CAMBIAR@#sgd_owner:$OWNER@#" \
+       -e "s#sgd_app:CAMBIAR@#sgd_app:$APP@#" \
+       .env.example > .env
+   ```
+
+   También se puede copiar `.env.example` a `.env` y reemplazar cada `CAMBIAR` a mano, con la misma contraseña de cada rol en su variable `*_PASSWORD` y en su URL. Sin `.env`, Compose se detiene y avisa qué variable falta.
+
+2. Levantar los servicios `api` y `db`:
+
+   ```sh
+   docker compose up --build
+   ```
+
+3. Abrir <http://localhost:3000>: la SPA muestra «Base de datos: conectada». La verificación de salud es `GET http://localhost:3000/api/v1/salud`. La API aplica las migraciones antes de aceptar peticiones.
+
+PostgreSQL no se publica en el equipo (solo lo ve `api`) y los datos viven en el volumen `pgdata`. No hay ningún volumen para PDF: el sistema no los almacena. Para detener los servicios: `docker compose down`; para borrar también los datos: `docker compose down -v`. Con `PORT` en `.env` se cambia el puerto publicado.
+
+## Desarrollo local
+
+Con la API y la SPA fuera de Docker, y solo la base de datos en un contenedor. Hace falta el `.env` del apartado anterior, cuyas URL apuntan a `localhost`.
+
+```sh
+pnpm install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db   # PostgreSQL en 127.0.0.1:5432
+pnpm build                                              # compila shared, la API y la SPA
+node --env-file=.env apps/api/dist/migrar.js            # aplica las migraciones con sgd_owner
+DIR_ESTATICOS=apps/web/dist node --env-file=.env apps/api/dist/main.js   # API y SPA en :3000
+pnpm --filter @sgd/web dev                              # alternativa: Vite con recarga en :5173
+```
+
+`docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha. Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
+
+## Pruebas y verificaciones
+
+Todos los comandos se ejecutan en la raíz, después de `pnpm install`.
+
+| Comando | Qué hace | Necesita |
+| --- | --- | --- |
+| `pnpm lint` | ESLint y Prettier (`--check`); `pnpm format` corrige el formato | — |
+| `pnpm typecheck` | `tsc -b` en todo el monorepo | — |
+| `pnpm test` | Unitarias y de componentes (proyectos `unit` y `web`) | — |
+| `pnpm test:int` | Integración contra PostgreSQL real; levanta `postgres:16` con Testcontainers | Docker |
+| `pnpm test:cov:unit` | `pnpm test` con cobertura; exige 90 % en dominio y 80 % en aplicación | — |
+| `pnpm test:cov:total` | Todos los proyectos con cobertura; exige 70 % global | Docker |
+| `pnpm trazabilidad` | Comprueba la trazabilidad BR/CA → pruebas y escribe `trazabilidad.md` | — |
+| `pnpm build` | Compila `shared`, la API y la SPA | — |
+| `pnpm test:e2e` | E2E con Playwright contra el Compose de pruebas (ver abajo) | Docker, Chromium |
+
+Pruebas E2E: usan valores ficticios de `.env.test`, un proyecto de Compose propio (`sgd-test`) y su propio volumen, de modo que no tocan los datos de desarrollo. La primera vez hay que instalar el navegador con `pnpm exec playwright install chromium`.
+
+```sh
+docker compose --env-file .env.test -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+pnpm test:e2e
+docker compose --env-file .env.test -f docker-compose.yml -f docker-compose.test.yml down -v
+```
+
+Cada título de prueba empieza por el identificador de su regla o criterio (`BR-33:`, `CA-INF-01:`, o `TEC:`); ver [docs/10](docs/10-estrategia-de-pruebas.md).
+
+## Integración continua
+
+`.github/workflows/ci.yml` se ejecuta en cada pull request hacia `main` y en cada push a `main`, con siete jobs: `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e` ([docs/10 §8](docs/10-estrategia-de-pruebas.md)).
+
+**Paso pendiente del propietario del repositorio:** que un check en rojo impida fusionar (CA-INF-03) depende de la protección de la rama, que se configura en GitHub y no en el código. En *Settings → Branches → Add branch ruleset* (o *branch protection rule*) para `main`:
+
+1. Activar *Require status checks to pass before merging* y *Require branches to be up to date before merging*.
+2. Marcar como requeridos los siete checks: `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e`. Un check solo aparece en el buscador después de haberse ejecutado al menos una vez, así que conviene hacerlo tras el primer PR.
+3. Activar *Require a pull request before merging* con al menos una aprobación, y bloquear el push directo y el force push (ver [docs/10 §8.2](docs/10-estrategia-de-pruebas.md)).
 
 ## Cómo trabajamos
 
