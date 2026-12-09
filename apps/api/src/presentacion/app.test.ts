@@ -1,0 +1,121 @@
+import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
+import { crearApp } from './app.js';
+
+const appDisponible = () => crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible() });
+
+const appCaida = (error?: Error) =>
+  crearApp({ verificadorBd: VerificadorBaseDatosFalso.caida(error) });
+
+describe('GET /api/v1/salud', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('CA-INF-01: responde 200 con el estado de la API y de la base de datos', async () => {
+    const respuesta = await appDisponible().request('/api/v1/salud');
+
+    expect(respuesta.status).toBe(200);
+    expect(respuestaSaludSchema.parse(await respuesta.json())).toEqual({
+      datos: { estado: 'ok', baseDatos: 'ok' },
+    });
+    expect(respuesta.headers.get('X-Request-Id')).toBeTruthy();
+  });
+
+  it('CA-INF-01: responde 503 sin detalles internos si la base de datos falla', async () => {
+    const error = new Error('password authentication failed for user "sgd_app" at db:5432');
+
+    const respuesta = await appCaida(error).request('/api/v1/salud');
+    const texto = await respuesta.text();
+    const cuerpo = respuestaErrorSchema.parse(JSON.parse(texto));
+
+    expect(respuesta.status).toBe(503);
+    expect(cuerpo.error.codigo).toBe('SERVICIO_NO_DISPONIBLE');
+    expect(cuerpo.error.mensaje).toBe('La base de datos no responde.');
+    expect(texto).not.toContain('sgd_app');
+    expect(texto).not.toContain('5432');
+    expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
+  });
+
+  it('CA-INF-01: por defecto espera 2000 ms a la base de datos antes de responder 503', async () => {
+    vi.useFakeTimers();
+    const app = crearApp({ verificadorBd: VerificadorBaseDatosFalso.colgada() });
+    let estado: number | undefined;
+    const peticion = Promise.resolve(app.request('/api/v1/salud')).then((respuesta) => {
+      estado = respuesta.status;
+    });
+
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(estado).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await peticion;
+    expect(estado).toBe(503);
+  });
+
+  it('CA-INF-01: respeta el tiempo máximo de salud configurado', async () => {
+    const app = crearApp({
+      verificadorBd: VerificadorBaseDatosFalso.colgada(),
+      tiempoMaximoSaludMs: 20,
+    });
+
+    const respuesta = await app.request('/api/v1/salud');
+
+    expect(respuesta.status).toBe(503);
+  });
+});
+
+describe('rutas inexistentes', () => {
+  it('CA-INF-01: responde 404 en JSON con el formato de error', async () => {
+    const respuesta = await appDisponible().request('/api/v1/no-existe');
+    const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
+
+    expect(respuesta.status).toBe(404);
+    expect(respuesta.headers.get('Content-Type')).toContain('application/json');
+    expect(cuerpo.error.codigo).toBe('NO_ENCONTRADO');
+    expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
+  });
+});
+
+describe('cabeceras de seguridad (docs/06-seguridad-rbac.md §8.5)', () => {
+  const cabeceras = {
+    'Content-Security-Policy':
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Cache-Control': 'no-store',
+  };
+
+  it.each([
+    ['200', appDisponible, '/api/v1/salud', 200],
+    ['503', appCaida, '/api/v1/salud', 503],
+    ['404', appDisponible, '/api/v1/no-existe', 404],
+  ])('CA-INF-01: la respuesta %s las incluye', async (_, crear, ruta, estado) => {
+    const respuesta = await crear().request(ruta);
+
+    expect(respuesta.status).toBe(estado);
+    for (const [nombre, valor] of Object.entries(cabeceras)) {
+      expect(respuesta.headers.get(nombre), nombre).toBe(valor);
+    }
+  });
+
+  it('CA-INF-01: no envía Strict-Transport-Security por HTTP', async () => {
+    const respuesta = await appDisponible().request('/api/v1/salud');
+
+    expect(respuesta.headers.get('Strict-Transport-Security')).toBeNull();
+  });
+
+  it.each([
+    ['directo', 'https://sgd.test/api/v1/salud', {}],
+    ['detrás del proxy', '/api/v1/salud', { 'X-Forwarded-Proto': 'https' }],
+  ])('CA-INF-01: envía Strict-Transport-Security con HTTPS %s', async (_, url, headers) => {
+    const respuesta = await appDisponible().request(url, { headers });
+
+    expect(respuesta.headers.get('Strict-Transport-Security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+  });
+});

@@ -1,0 +1,10 @@
+{
+  "name": "@sgd/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@sgd/shared": "workspace:*",
+    "hono": "^5.0.0"
+  }
+}
