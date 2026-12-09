@@ -98,6 +98,7 @@ La IA juntó en 26 decisiones (D-01 a D-26) los aproximadamente 40 puntos abiert
 | **Opción A** para CA-INF-02: migración mínima, sin las tablas de negocio | CA-INF-02 conserva su ID, pero cada fila indica el issue que la hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25 (`docs/09` v0.4) |
 | Aprobó el diseño (`docs/superpowers/specs/2026-12-08-monorepo-compose-ci-design.md`) con sus dos cambios a `docs/10` | Trazabilidad incremental con `trazabilidad.config.json` y sin `dependency-review-action` (`docs/10` v0.4) |
 | Activar la protección de `main` con los siete checks requeridos | Queda a cargo del humano, en la configuración de GitHub; sin ella CA-INF-03 no se cumple por completo |
+| Merge del PR #33, **sin protección de rama**, y **adelantar el BR-70** | Se crea #34 (núcleo de la bitácora: BR-70, BR-71, BR-72) en M1, antes de #16; #25 queda con la verificación y el sello (BR-73, BR-75). CA-INF-03 y `docs/10` §8.2 pasan a ser una convención de quien revisa. CA-INF-02 se completa con #19 |
 
 ### Ejecución multiagente
 

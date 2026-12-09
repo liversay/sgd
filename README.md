@@ -136,18 +136,14 @@ Cada título de prueba empieza por el identificador de su regla o criterio (`BR-
 
 `.github/workflows/ci.yml` se ejecuta en cada pull request hacia `main` y en cada push a `main`, con siete jobs: `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e` ([docs/10 §8](docs/10-estrategia-de-pruebas.md)).
 
-**Paso pendiente del propietario del repositorio:** que un check en rojo impida fusionar (CA-INF-03) depende de la protección de la rama, que se configura en GitHub y no en el código. En *Settings → Branches → Add branch ruleset* (o *branch protection rule*) para `main`:
-
-1. Activar *Require status checks to pass before merging* y *Require branches to be up to date before merging*.
-2. Marcar como requeridos los siete checks: `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e`. Un check solo aparece en el buscador después de haberse ejecutado al menos una vez, así que conviene hacerlo tras el primer PR.
-3. Activar *Require a pull request before merging* con al menos una aprobación, y bloquear el push directo y el force push (ver [docs/10 §8.2](docs/10-estrategia-de-pruebas.md)).
+**Sin protección de rama.** El repositorio no usa protección de `main` (decisión del product owner): un check en rojo aparece en el PR, pero GitHub no impide fusionar. La regla es una convención: quien revisa no fusiona con un check en rojo ni sin la revisión humana ([docs/10 §8.2](docs/10-estrategia-de-pruebas.md)).
 
 ## Cómo trabajamos
 
 - **Issues:** todo trabajo nace de un issue, con labels `type:*` y `mod:*` y un milestone (`M0 Definición` … `M4 SIG`).
-- **Ramas:** `docs/`, `feat/`, `fix/` y `chore/` seguidas de `<issue>-<slug>`. `main` está protegida.
+- **Ramas:** `docs/`, `feat/`, `fix/` y `chore/` seguidas de `<issue>-<slug>`. `main` no tiene protección de rama; el merge lo hace siempre un humano.
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/es/) en español.
-- **PRs:** siguen la plantilla, cierran su issue (`Closes #n`) y requieren CI en verde y aprobación humana.
+- **PRs:** siguen la plantilla, cierran su issue (`Closes #n`) y requieren CI en verde (por convención) y revisión humana.
 - **Desarrollo multiagente** con [Superpowers](docs/12-metodologia-desarrollo.md): brainstorming → plan → worktree → subagentes con TDD → revisión → verificación → PR.
 - **Pruebas:** TDD obligatorio. Cada regla BR y cada criterio CA tienen su prueba automatizada ([estrategia](docs/10-estrategia-de-pruebas.md)).
 

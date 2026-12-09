@@ -1,6 +1,6 @@
 ---
 title: "SGD — Estrategia de pruebas"
-version: "0.4"
+version: "0.5"
 date: 2026-12-09
 ---
 
@@ -211,7 +211,7 @@ Las fórmulas de cada indicador están en [08-indicadores-sig.md](08-indicadores
 
 - Cada `CA-xx` de [09-criterios-de-aceptacion.md](09-criterios-de-aceptacion.md) tiene **al menos una prueba automatizada** de **E2E** o de **integración** cuyo nombre empieza por ese identificador.
 - Se prefiere E2E cuando el criterio describe algo que ve el usuario; integración cuando describe un comportamiento de la API o de los datos (p. ej. "no hay números repetidos").
-- Un script de trazabilidad (`pnpm trazabilidad`) extrae los identificadores `BR-xx` de 03 y `CA-xx` de 09, busca su mención en los nombres de prueba y genera `trazabilidad.md` como artefacto de CI. La trazabilidad es **incremental**, para que la CI no esté en rojo hasta terminar el proyecto: la consistencia **falla siempre** (una prueba, o la línea **Verifica** de un escenario de 09, cita un identificador que no existe, o alguna regla de 03 no tiene escenario en 09), y «sin prueba» falla solo para los `CA-xx` listados en `exigidos` de `trazabilidad.config.json` y para las `BR-xx` de su línea **Verifica**. Cada PR agrega a `exigidos` los criterios que completa. CA-INF-01 se exige desde #14; CA-INF-02 se agrega al completarse #25, el último issue que aporta filas a su tabla; CA-INF-03 queda exento porque se comprueba en la protección de la rama de GitHub (§8.2), no con una prueba. Al terminar el MVP, `exigidos` contiene todos los criterios salvo CA-INF-03.
+- Un script de trazabilidad (`pnpm trazabilidad`) extrae los identificadores `BR-xx` de 03 y `CA-xx` de 09, busca su mención en los nombres de prueba y genera `trazabilidad.md` como artefacto de CI. La trazabilidad es **incremental**, para que la CI no esté en rojo hasta terminar el proyecto: la consistencia **falla siempre** (una prueba, o la línea **Verifica** de un escenario de 09, cita un identificador que no existe, o alguna regla de 03 no tiene escenario en 09), y «sin prueba» falla solo para los `CA-xx` listados en `exigidos` de `trazabilidad.config.json` y para las `BR-xx` de su línea **Verifica**. Cada PR agrega a `exigidos` los criterios que completa. CA-INF-01 se exige desde #14; CA-INF-02 se agrega al completarse #19, el último issue que aporta filas a su tabla; CA-INF-03 queda exento porque se comprueba revisando el PR en GitHub (§8.2), no con una prueba. Al terminar el MVP, `exigidos` contiene todos los criterios salvo CA-INF-03.
 - Un CA solo se considera cumplido cuando su prueba está en verde en `main`.
 
 ## 5. Convenciones
@@ -345,13 +345,13 @@ Workflow `.github/workflows/ci.yml`, se ejecuta en cada `pull_request` hacia `ma
 
 ### 8.2 Condiciones para hacer merge
 
-Protección de la rama `main`:
+No se usa protección de rama en GitHub (decisión del product owner, 2026-12-09): las condiciones son una **convención** que cumple quien revisa y fusiona.
 
-- **Checks requeridos:** `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e`. Todos en verde.
+- **Checks esperados:** `lint`, `typecheck`, `unit`, `integration`, `security`, `build` y `e2e`. Todos en verde antes de fusionar; el PR muestra los que fallan.
 - La rama del PR debe estar **actualizada** con `main` antes del merge.
-- Al menos **una aprobación humana**. La revisión de un agente revisor (`requesting-code-review`) es previa y no la sustituye.
+- Al menos **una revisión humana**. La revisión de un agente revisor (`requesting-code-review`) es previa y no la sustituye.
 - El PR cierra su issue (`Closes #n`) y sigue la plantilla del repositorio.
-- Sin `push` directo ni `force push` a `main`; merge por *squash*, que **siempre hace un humano** ([12-metodologia-desarrollo.md](12-metodologia-desarrollo.md)): ningún agente integra en `main`.
+- Sin `push` directo ni `force push` a `main` (por convención); merge por *squash*, que **siempre hace un humano** ([12-metodologia-desarrollo.md](12-metodologia-desarrollo.md)): ningún agente integra en `main`.
 - Prohibido integrar con pruebas marcadas `skip`/`only`: una regla de ESLint (`vitest/no-disabled-tests`, `vitest/no-focused-tests`, `playwright/no-skipped-test`, `playwright/no-focused-test`) lo detecta en `lint`.
 - Una prueba inestable (*flaky*) no se reintenta en silencio: Playwright tiene `retries: 1` solo en CI y cualquier prueba que pase en el reintento se reporta como *flaky* y abre un issue.
 
@@ -398,3 +398,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.2 | 2026-12-06 | Zona horaria como parámetro, `ON CONFLICT` en la numeración, segregación por pasada, sello diario de la bitácora; puntos abiertos P-01 a P-05 |
 | 0.3 | 2026-12-08 | Alineado con 03 y 04 v0.3 y 09 v0.3: sin estado `REGISTRADO` ni acción `ENVIAR` (tabla de 6 estados × 8 acciones); plazo de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos, aviso a los 22 días y recálculo por feriados (BR-45 a BR-49); montos solo en B/., sin puerto de tipo de cambio; las pruebas del almacenamiento y del hash de los PDF se reemplazan por las del extractor, con PDF de ejemplo como fixtures (§3.10), y desaparecen el volumen `pdfs` y `PDF_DIR`; alcance de oficina `PROPIA`/`TODAS` en RBAC, SIG y expedientes (BR-65); rangos de BR-90, jefe obligatorio (BR-42), avisos de configuración (BR-43) y expedientes (BR-95); objetivos de rendimiento aprobados (búsqueda p95 < 2 s y SIG p95 < 3 s con 100 mil documentos; una regresión abre un issue y no bloquea). P-01 a P-05 quedan resueltos y se elimina la sección de puntos abiertos |
 | 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §5.1: en CI `unit` ejecuta `unit` y `web` e `integration` ejecuta todos los proyectos; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |
+| 0.5 | 2026-12-09 | §8.2: sin protección de rama (decisión del product owner): los checks y la revisión humana son una convención y no una regla de GitHub; la trazabilidad agrega CA-INF-02 al completarse #19 |
