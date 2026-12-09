@@ -72,7 +72,12 @@ jobs:
       - run: >-
           pnpm test:cov:unit
           --coverage.reporter=text --coverage.reporter=lcov --coverage.reporter=html
+          --coverage.reporter=json-summary
           --reporter=default --reporter=junit --outputFile.junit=reports/junit-unit.xml
+      # Resumen visible en la pestaña Checks del PR; no necesita permisos de escritura.
+      - name: Resumen de cobertura
+        if: always()
+        run: node --experimental-strip-types scripts/resumen-cobertura-cli.ts "Cobertura (unit y web)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -116,7 +121,12 @@ jobs:
       - run: >-
           pnpm test:cov:total
           --coverage.reporter=text --coverage.reporter=lcov --coverage.reporter=html
+          --coverage.reporter=json-summary
           --reporter=default --reporter=junit --outputFile.junit=reports/junit-integration.xml
+      # Resumen visible en la pestaña Checks del PR; no necesita permisos de escritura.
+      - name: Resumen de cobertura
+        if: always()
+        run: node --experimental-strip-types scripts/resumen-cobertura-cli.ts "Cobertura (todos los proyectos)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

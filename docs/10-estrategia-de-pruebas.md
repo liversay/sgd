@@ -359,7 +359,7 @@ Protección de la rama `main`:
 
 | Artefacto | Job | Retención |
 | --- | --- | --- |
-| Reporte de cobertura (`lcov` + HTML) de `unit` e `integration`, y resumen en el PR | `unit`, `integration` | 14 días |
+| Reporte de cobertura (`lcov` + HTML) de `unit` e `integration`, y su resumen en el resumen del job (`$GITHUB_STEP_SUMMARY`, visible en la pestaña *Checks* del PR; no comenta en el PR, así no hacen falta permisos de escritura y funciona en PR desde forks) | `unit`, `integration` | 14 días |
 | Reportes JUnit de Vitest | `unit`, `integration` | 14 días |
 | Reporte HTML de Playwright, **trazas** (`trace: 'retain-on-failure'`), capturas y videos de las pruebas fallidas | `e2e` | 14 días |
 | Logs de los contenedores (`docker compose logs`) si falla | `e2e` | 7 días |
@@ -397,4 +397,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Zona horaria como parámetro, `ON CONFLICT` en la numeración, segregación por pasada, sello diario de la bitácora; puntos abiertos P-01 a P-05 |
 | 0.3 | 2026-12-08 | Alineado con 03 y 04 v0.3 y 09 v0.3: sin estado `REGISTRADO` ni acción `ENVIAR` (tabla de 6 estados × 8 acciones); plazo de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos, aviso a los 22 días y recálculo por feriados (BR-45 a BR-49); montos solo en B/., sin puerto de tipo de cambio; las pruebas del almacenamiento y del hash de los PDF se reemplazan por las del extractor, con PDF de ejemplo como fixtures (§3.10), y desaparecen el volumen `pdfs` y `PDF_DIR`; alcance de oficina `PROPIA`/`TODAS` en RBAC, SIG y expedientes (BR-65); rangos de BR-90, jefe obligatorio (BR-42), avisos de configuración (BR-43) y expedientes (BR-95); objetivos de rendimiento aprobados (búsqueda p95 < 2 s y SIG p95 < 3 s con 100 mil documentos; una regresión abre un issue y no bloquea). P-01 a P-05 quedan resueltos y se elimina la sección de puntos abiertos |
-| 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22 |
+| 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |
