@@ -104,7 +104,7 @@ DIR_ESTATICOS=apps/web/dist node --env-file=<(grep -v '^DATABASE_URL_MIGRACIONES
 pnpm --filter @sgd/web dev                              # alternativa: Vite con recarga en :5173
 ```
 
-La API se inicia sin `DATABASE_URL_MIGRACIONES` (la credencial del dueño solo la usa `migrar.js`, ver [docs/06 §8.7](docs/06-seguridad-rbac.md)); por eso se filtra esa línea del `.env`, ya que `env -u` no sirve: `--env-file` la volvería a cargar. La sustitución `<(...)` funciona en bash y zsh. `docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha. Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
+La API se inicia sin `DATABASE_URL_MIGRACIONES` (la credencial del dueño solo la usa `migrar.js`, ver [docs/06 §8.7](docs/06-seguridad-rbac.md)); por eso se filtra esa línea del `.env`, ya que `env -u` no sirve: `--env-file` la volvería a cargar. La sustitución `<(...)` funciona en bash y zsh. `docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha; para iniciar sesión desde :5173, `TRUSTED_ORIGINS` debe incluir `http://localhost:5173` (como en `.env.example`). Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
 
 ## Pruebas y verificaciones
 

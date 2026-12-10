@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { perfil } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { App } from '../../App';
 import { EstadoSistema } from './EstadoSistema';
@@ -92,6 +93,7 @@ describe('EstadoSistema', () => {
 
   it('TEC: la página muestra el encabezado del sistema y su estado', async () => {
     responderSalud(conectada);
+    servidor.use(http.get('*/api/v1/sesion', () => HttpResponse.json({ datos: perfil })));
     montar(<App />);
     expect(screen.getByRole('heading', { name: 'Sistema de Gestión Documental' })).toBeDefined();
     expect(await screen.findByText('Base de datos: conectada')).toBeDefined();

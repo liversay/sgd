@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { expect, test } from '@playwright/test';
 
 // `docker compose` lee estas variables; con otras definidas se comprueba otro entorno levantado.
@@ -15,6 +17,9 @@ const compose = (...argumentos: string[]) =>
     .filter(Boolean)
     .sort();
 
+// El administrador ficticio que crea el seed al arrancar el contenedor.
+const { ADMIN_EMAIL, ADMIN_PASSWORD } = parseEnv(readFileSync('.env.test', 'utf8'));
+
 test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volumen de PDF', async ({
   page,
 }) => {
@@ -27,6 +32,9 @@ test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volum
   });
 
   const respuesta = await page.goto('/');
+  await page.getByLabel('Correo electrónico').fill(ADMIN_EMAIL!);
+  await page.getByLabel('Contraseña').fill(ADMIN_PASSWORD!);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 
   await expect(page.getByText('Base de datos: conectada')).toBeVisible();
   // Sin la cabecera, la ausencia de violaciones no probaría nada.
