@@ -1,7 +1,7 @@
 ---
 title: "SGD — Metodología de desarrollo multiagente (Superpowers)"
-version: "0.1"
-date: 2026-12-06
+version: "0.2"
+date: 2026-12-09
 ---
 
 # Metodología de desarrollo multiagente
@@ -59,7 +59,7 @@ flowchart LR
 
 ## 4. Flujo git
 
-- `main` está protegida: requiere un PR, los checks de CI en verde y una aprobación humana.
+- Todo cambio llega a `main` por un PR con los checks de CI en verde y una revisión humana. No se usa protección de rama en GitHub (decisión del product owner): es una convención y el humano que revisa no fusiona con un check en rojo.
 - Ramas: `docs/<issue>-<slug>`, `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<issue>-<slug>`.
 - Cada PR usa la plantilla `.github/pull_request_template.md`, que incluye la checklist de TDD, las BR y CA cubiertas y la entrada en el AI log.
 - Los issues usan labels `type:*` y `mod:*` y un milestone `M0` a `M4`.
@@ -69,7 +69,7 @@ flowchart LR
 | Milestone | Issues | Paralelizable |
 | --- | --- | --- |
 | M0 Definición | #1 – #13 | Sí, por documento (como se hizo en esta entrega) |
-| M1 Núcleo | #14 → #15 → #16, luego #17 ∥ #18, luego #19 ∥ #20 | Registro administrativo y de valor en paralelo una vez que existen los tipos y campos |
+| M1 Núcleo | #14 → #15 → #34 → #16, luego #17 ∥ #18 ∥ #29, luego #32, luego #19 ∥ #20 | #34 (núcleo de la bitácora, BR-70) va antes del RBAC para que los cambios de roles y permisos ya se registren (BR-63). Registro administrativo y de valor en paralelo una vez que existen los tipos y campos |
 | M2 Tramitación y seguimiento | #21 → #22 → #23 | Mayormente secuencial |
 | M3 Expedientes y auditoría | #25 → #26, en paralelo con #24 y #27 | Sí |
 | M4 SIG | #28 | Paralelo por grupo de indicadores |

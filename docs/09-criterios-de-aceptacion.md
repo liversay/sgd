@@ -1,7 +1,7 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.5"
-date: 2026-12-09
+version: "0.6"
+date: 2026-12-10
 ---
 
 # Criterios de aceptación
@@ -36,7 +36,8 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 | Seguimiento y semáforo | `SEG` | #23 |
 | Consulta de expedientes | `EXP` | #24 |
 | Crear expedientes y asociar/desvincular documentos | `GEX` | #30 |
-| Bitácora con verificación de integridad | `BIT` | #25 |
+| Núcleo de la bitácora (solo inserción, misma transacción, cadena de hash) | `BIT` | #34 |
+| Verificación de integridad y sello diario de la bitácora | `BIT` | #25 |
 | Consulta y exportación CSV de la bitácora | `AUD` | #26 |
 | Anulación | `ANU` | #27 |
 | Tablero SIG | `SIG` | #28 |
@@ -172,7 +173,7 @@ Escenario: El entorno completo arranca con un solo comando
 
 ### CA-INF-02 · Las restricciones de la base de datos protegen las reglas
 
-**Issue:** se completa con #25; cada fila de «Ejemplos» indica el issue que la hace pasar (la migración de #14 es mínima y cada tabla nace con su issue) · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-32, BR-42, BR-60, BR-71
+**Issue:** se completa con #19; cada fila de «Ejemplos» indica el issue que la hace pasar (la migración de #14 es mínima y cada tabla nace con su issue) · **Verifica:** BR-02, BR-13, BR-14, BR-16, BR-32, BR-42, BR-60, BR-71
 
 ```gherkin
 Esquema del escenario: La base de datos rechaza filas que violan las restricciones de la migración
@@ -194,8 +195,8 @@ Esquema del escenario: La base de datos rechaza filas que violan las restriccion
     | quitar el jefe_usuario_id de un área activa                               | #17   |
     | insertar un permiso con categoria y tipo_documento_id a la vez            | #16   |
     | insertar dos permisos iguales (rol, modulo, accion, alcance todos)        | #16   |
-    | ejecutar UPDATE sobre una fila de bitacora                                | #25   |
-    | ejecutar DELETE sobre una fila de bitacora                                | #25   |
+    | ejecutar UPDATE sobre una fila de bitacora                                | #34   |
+    | ejecutar DELETE sobre una fila de bitacora                                | #34   |
 ```
 
 ### CA-INF-03 · Integración continua
@@ -208,7 +209,7 @@ Escenario: La CI bloquea un PR con pruebas fallidas
   Cuando GitHub Actions ejecuta el lint y las pruebas del monorepo
   Y una prueba falla
   Entonces el check del pull request queda en rojo
-  Y el pull request no se puede fusionar mientras el check falle
+  Y el pull request muestra el fallo a quien lo revisa, que no lo fusiona mientras el check falle
 ```
 
 ---
@@ -2543,11 +2544,11 @@ Esquema del escenario: Sin el permiso correspondiente no se gestiona el expedien
 
 ---
 
-## 17. Bitácora con verificación de integridad (#25)
+## 17. Bitácora (#34 núcleo; #25 verificación y sello)
 
 ### CA-BIT-01 · Evento en la misma transacción
 
-**Issue:** #25 · **Verifica:** BR-70
+**Issue:** #34 · **Verifica:** BR-70
 
 ```gherkin
 Escenario: Cada acción deja un evento completo
@@ -2563,7 +2564,7 @@ Escenario: Si la acción falla, no queda ni el cambio ni el evento
 
 ### CA-BIT-02 · Solo inserción
 
-**Issue:** #25 · **Verifica:** BR-71
+**Issue:** #34 · **Verifica:** BR-71
 
 ```gherkin
 Escenario: Nadie puede editar ni borrar la bitácora desde el sistema
@@ -2577,7 +2578,7 @@ Escenario: La base de datos impide modificar la bitácora con el usuario de la a
 
 ### CA-BIT-03 · Cadena de hash
 
-**Issue:** #25 · **Verifica:** BR-72
+**Issue:** #34 · **Verifica:** BR-72
 
 ```gherkin
 Escenario: Cada evento encadena el hash anterior
@@ -3145,4 +3146,5 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: datos de prueba con parámetros, permisos por rol, motivos, clase de valor y moneda sin tipo de cambio; escenarios ajustados (zona horaria y `ON CONFLICT` en la numeración, duplicados, campos que nunca se eliminan, devolución con motivo y destino, umbral `≥`, vencimiento al final del día hábil con `floor`, anulación por alcance y solo en `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO`, confidencialidad sin nombres de rol); escenarios nuevos para BR-08, BR-24, BR-41, BR-64, BR-75 y BR-90, devolución al registrador, umbral exactamente igual, falta de tipo de cambio y anulación de un FINALIZADO; secciones nuevas para #29 (`CFG`) y #30 (`GEX`); matriz con las 57 reglas; puntos abiertos actualizados |
 | 0.3 | 2026-12-08 | Alineado con 01, 03 y 04 v0.3 y 02 v0.2 (reglas renumeradas: plazos BR-45 a BR-49, avisos BR-48, reasignación BR-41). El trámite empieza al registrar: sin estado `REGISTRADO` ni acción `ENVIAR`; plazo único de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos en hora de Panamá y aviso a los 22 días; montos solo en B/.: se eliminan los escenarios de monedas y tipos de cambio; el PDF solo sirve para extraer datos: se eliminan los escenarios de adjuntos, versiones, volumen `pdfs` y PDF alterado, y se agrega la sección `EXT` (#32) con prellenado, campo sin regla, PDF escaneado, archivo no guardado y duplicado por hash; #29 pasa a «Catálogos de feriados, motivos y parámetros». Datos de prueba con jefe en todas las oficinas, permisos con alcance de oficina, reglas de extracción y PDF de ejemplo. Escenarios nuevos para BR-25, BR-42, BR-43, BR-46 (recálculo), BR-49, BR-65 (un jefe no ve otra oficina; Gerencia sí), BR-83 y BR-95, rangos de BR-90 y reinicio del contador de BR-64. Matriz con las 64 reglas vigentes. Se cierran I-08 a I-18 y se registran I-19 a I-21 |
 | 0.4 | 2026-12-09 | CA-INF-02 conserva su ID, pero cada ejemplo indica el issue que lo hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25: la migración de #14 es mínima y cada tabla nace con su issue. CA-INF-01 y CA-INF-03 siguen en #14 |
-| 0.5 | 2026-12-09 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |
+| 0.5 | 2026-12-09 | El núcleo de la bitácora se adelanta a M1 como #34 (CA-BIT-01 a CA-BIT-03 y las filas de `bitacora` de CA-INF-02); #25 queda con la verificación y el sello (CA-BIT-04 a CA-BIT-09). CA-INF-02 se completa con #19. CA-INF-03: sin protección de rama (decisión del product owner), el PR muestra el check en rojo y quien revisa no lo fusiona |
+| 0.6 | 2026-12-10 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |
