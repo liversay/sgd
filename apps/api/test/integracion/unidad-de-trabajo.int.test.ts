@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type {
   ContextoAuditoria,
   EventoNuevo,
@@ -122,6 +122,62 @@ describe('unidad de trabajo con PostgreSQL (BR-70)', () => {
       'transacción',
     );
     expect(() => ejecutorDe({} as Transaccion)).toThrow('transacción');
+  });
+
+  it('BR-70: un registrar que sigue en curso cuando la transacción se deshace no escribe fuera de ella', async () => {
+    const { unidad } = conectar();
+    const id = randomUUID();
+    const error = new Error('falla en paralelo');
+    let pendiente: Promise<void> | undefined;
+
+    const trabajo = unidad.ejecutar(async (tx) => {
+      await crearUser(tx, id);
+      pendiente = bitacora.registrar(tx, eventoDe(id), contexto);
+      await Promise.all([pendiente, Promise.reject(error)]);
+    });
+
+    await expect(trabajo).rejects.toBe(error);
+    await expect(pendiente).rejects.toThrow();
+    expect(await existen(id)).toEqual({ usuarios: 0, eventos: 0 });
+  });
+
+  it('BR-70: un ejecutor guardado no sirve después del COMMIT', async () => {
+    const { unidad } = conectar();
+    const id = randomUUID();
+    let guardado: ReturnType<typeof ejecutorDe> | undefined;
+    await unidad.ejecutar((tx) => {
+      guardado = ejecutorDe(tx);
+      return Promise.resolve();
+    });
+
+    await expect(
+      guardado!.execute(
+        sql`INSERT INTO "user" (id, name, email) VALUES (${id}, 'Ana', ${`${id}@sgd.test`})`,
+      ),
+    ).rejects.toMatchObject({ cause: { message: 'La transacción no está abierta' } });
+    expect(await existen(id)).toEqual({ usuarios: 0, eventos: 0 });
+  });
+
+  it('BR-70: el tipo del ejecutor no ofrece transaction', () => {
+    expectTypeOf<ReturnType<typeof ejecutorDe>>().not.toHaveProperty('transaction');
+  });
+
+  it('BR-70: el ejecutor no abre transacciones anidadas que confirmarían la exterior', async () => {
+    const { unidad } = conectar();
+    const id = randomUUID();
+    const error = new Error('falla después');
+
+    const trabajo = unidad.ejecutar(async (tx) => {
+      await crearUser(tx, id);
+      const ejecutor = ejecutorDe(tx) as unknown as { transaction: (f: () => unknown) => unknown };
+      await expect(
+        Promise.resolve().then(() => ejecutor.transaction(async () => {})),
+      ).rejects.toThrow(/No se anidan transacciones/);
+      throw error;
+    });
+
+    await expect(trabajo).rejects.toBe(error);
+    expect(await existen(id)).toEqual({ usuarios: 0, eventos: 0 });
   });
 
   it('TEC: la transacción es READ COMMITTED y la conexión lleva los límites del servidor', async () => {

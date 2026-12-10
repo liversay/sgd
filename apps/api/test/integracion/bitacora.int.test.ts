@@ -1,9 +1,12 @@
+import { inspect } from 'node:util';
+import { asc } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ContextoAuditoria, EventoNuevo } from '../../src/aplicacion/bitacora/puertos.js';
 import { calcularHash, HASH_INICIAL } from '../../src/dominio/bitacora/cadena.js';
 import type { EventoSellable, Json } from '../../src/dominio/bitacora/evento.js';
 import { crearBitacoraPg } from '../../src/infraestructura/db/bitacora-pg.js';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
+import { bitacora } from '../../src/infraestructura/db/esquema.js';
 import { crearUnidadDeTrabajo } from '../../src/infraestructura/db/unidad-de-trabajo.js';
 import { RelojFalso } from '../falsos/reloj-falso.js';
 import { consultar, crearBaseDeWorker } from './entorno.js';
@@ -191,5 +194,81 @@ describe('cadena de hash (BR-72)', () => {
     expect(filas).toHaveLength(50);
     expect(new Set(filas.map((fila) => fila.hash_anterior)).size).toBe(50);
     verificarCadena(filas);
+  });
+
+  it('BR-72: la cadena también se recalcula leyendo las filas con Drizzle', async () => {
+    await registrarSolo({
+      ...evento,
+      antes: { n: '123', b: 'true', s: '"x"' },
+      despues: ['1', 'null'],
+    });
+    await registrarSolo({ ...evento, antes: [], despues: {} });
+
+    const filas = await conexion.select().from(bitacora).orderBy(asc(bitacora.id));
+
+    expect(filas).toHaveLength(2);
+    let anterior = HASH_INICIAL;
+    for (const fila of filas) {
+      expect(fila.hash).toBe(calcularHash(anterior, fila));
+      anterior = fila.hash;
+    }
+    expect(filas[0]!.antes).toEqual({ n: '123', b: 'true', s: '"x"' });
+  });
+
+  it.each<unknown>(['123', 'true', 'texto', 7, true])(
+    'BR-72: antes o despues %j, que no es objeto ni arreglo, se rechaza sin guardar nada',
+    async (valor) => {
+      await expect(registrarSolo({ ...evento, antes: valor as never })).rejects.toThrow(
+        /objeto o un arreglo/,
+      );
+      await expect(registrarSolo({ ...evento, despues: valor as never })).rejects.toThrow(
+        /objeto o un arreglo/,
+      );
+      expect(await leerFilas()).toEqual([]);
+    },
+  );
+
+  it('BR-72: accion, entidad y entidad_id se guardan sin NUL ni sustitutos sueltos, como se sellaron', async () => {
+    await registrarSolo({
+      ...evento,
+      accion: 'usuario.cr\u0000ear',
+      entidad: 'usua\uD800rio',
+      entidadId: 'id\u0000-\uDC00',
+    });
+
+    const filas = await leerFilas();
+    expect(
+      filas.map(({ accion, entidad, entidad_id }) => ({ accion, entidad, entidad_id })),
+    ).toEqual([{ accion: 'usuario.crear', entidad: 'usua�rio', entidad_id: 'id-�' }]);
+    verificarCadena(filas);
+  });
+
+  it('BR-72: la base rechaza dos eventos con el mismo hash_anterior', async () => {
+    await registrarSolo();
+
+    await expect(
+      consultar(
+        base.urlOwner,
+        `INSERT INTO bitacora (ocurrido_en, accion, entidad, entidad_id, hash_anterior, hash)
+         VALUES (now(), 'x', 'x', 'x', '${HASH_INICIAL}', '${'1'.repeat(64)}')`,
+      ),
+    ).rejects.toMatchObject({ code: '23505' });
+  });
+});
+
+describe('fallos al registrar', () => {
+  it('TEC: el error no lleva la consulta, sus parámetros ni una causa que los contenga', async () => {
+    const fallo = await registrarSolo({
+      ...evento,
+      accion: 'x'.repeat(51),
+      antes: { nota: 'dato-sensible-xyz' },
+    }).catch((error: unknown) => error);
+
+    expect(fallo).toBeInstanceOf(Error);
+    expect(fallo).toMatchObject({ codigo: '22001' });
+    expect((fallo as Error).cause).toBeUndefined();
+    expect(inspect(fallo, { depth: Infinity })).not.toMatch(
+      /dato-sensible-xyz|insert|select|xxxxx/i,
+    );
   });
 });

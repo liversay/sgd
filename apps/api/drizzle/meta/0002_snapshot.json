@@ -1,5 +1,5 @@
 {
-  "id": "f4f3fb59-3987-4c9f-84e5-b21646444e61",
+  "id": "27a6230f-4d45-4c18-899e-88be36f3601e",
   "prevId": "6e19e8ea-6e92-48be-ade1-4022d0ccdd80",
   "version": "7",
   "dialect": "postgresql",
@@ -212,7 +212,15 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "bitacora_hash_anterior_unique": {
+          "name": "bitacora_hash_anterior_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hash_anterior"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

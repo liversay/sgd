@@ -159,6 +159,7 @@ export const bitacora = pgTable('bitacora', {
   despues: jsonb('despues').$type<Json>(),
   ip: inet('ip'),
   userAgent: varchar('user_agent', { length: 255 }),
-  hashAnterior: char('hash_anterior', { length: 64 }).notNull(),
+  // Único: dos eventos con el mismo anterior serían una bifurcación de la cadena.
+  hashAnterior: char('hash_anterior', { length: 64 }).notNull().unique(),
   hash: char('hash', { length: 64 }).notNull(),
 });

@@ -2,6 +2,12 @@ import { isIPv4, isIPv6, SocketAddress } from 'node:net';
 
 export type Json = string | number | boolean | null | Json[] | { [clave: string]: Json };
 
+/**
+ * Valor de `antes` o `despues`: un objeto o un arreglo. Un texto suelto no sirve: Drizzle vuelve a
+ * interpretar un `jsonb` que es un texto (`"123"` se leería como `123`) y el hash no se recalcularía.
+ */
+export type JsonEstructurado = Json[] | { [clave: string]: Json };
+
 /** Lo que cambió, tal como lo describe el caso de uso. */
 export type EventoNuevo = {
   usuarioId: string | null;
@@ -9,8 +15,8 @@ export type EventoNuevo = {
   entidad: string;
   entidadId: string;
   documentoId?: string | null;
-  antes?: Json | null;
-  despues?: Json | null;
+  antes?: JsonEstructurado | null;
+  despues?: JsonEstructurado | null;
 };
 
 /** Datos de la petición; `requestId` va al log, no a la tabla. */
@@ -53,7 +59,7 @@ export function normalizarIp(ip: string | null): string | null {
 }
 
 /** Quita lo que PostgreSQL no guardaría igual en `varchar` ni en `jsonb`: NUL y sustitutos sueltos. */
-function limpiarTexto(texto: string): string {
+export function limpiarTexto(texto: string): string {
   return texto.replaceAll('\u0000', '').replace(/\p{Surrogate}/gu, '\uFFFD');
 }
 
@@ -78,10 +84,15 @@ function limpiarValor(valor: Json): Json {
 /**
  * `antes` o `despues` tal como los guardará `jsonb`: lo que no es JSON se convierte como en
  * `JSON.stringify` y se quitan NUL y sustitutos sueltos de claves y valores, que `jsonb` rechaza.
- * Lo que entra en el hash es esto mismo, y es lo que se guarda (BR-72).
+ * Lo que entra en el hash es esto mismo, y es lo que se guarda (BR-72). Rechaza lo que no sea un
+ * objeto o un arreglo (ver `JsonEstructurado`): es un error de programación, no un dato del cliente.
  */
-export function limpiarJson(valor: Json | null | undefined): Json | null {
+export function limpiarJson(valor: JsonEstructurado | null | undefined): JsonEstructurado | null {
   if (valor === undefined || valor === null) return null;
   const comoJson = JSON.stringify(valor) as string | undefined;
-  return comoJson === undefined ? null : limpiarValor(JSON.parse(comoJson) as Json);
+  const leido = comoJson === undefined ? undefined : (JSON.parse(comoJson) as Json);
+  if (leido === null || typeof leido !== 'object') {
+    throw new TypeError('antes y despues deben ser un objeto o un arreglo');
+  }
+  return limpiarValor(leido) as JsonEstructurado;
 }

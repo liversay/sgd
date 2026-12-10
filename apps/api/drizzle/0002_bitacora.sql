@@ -11,7 +11,8 @@ CREATE TABLE "bitacora" (
 	"ip" "inet",
 	"user_agent" varchar(255),
 	"hash_anterior" char(64) NOT NULL,
-	"hash" char(64) NOT NULL
+	"hash" char(64) NOT NULL,
+	CONSTRAINT "bitacora_hash_anterior_unique" UNIQUE("hash_anterior")
 );
 --> statement-breakpoint
 -- Solo inserción (BR-71, docs/06 §8.7): el trigger rechaza UPDATE, DELETE y TRUNCATE aunque los

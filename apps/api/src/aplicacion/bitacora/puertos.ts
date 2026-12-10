@@ -1,6 +1,11 @@
 import type { ContextoAuditoria, EventoNuevo } from '../../dominio/bitacora/evento.js';
 
-export type { ContextoAuditoria, EventoNuevo, Json } from '../../dominio/bitacora/evento.js';
+export type {
+  ContextoAuditoria,
+  EventoNuevo,
+  Json,
+  JsonEstructurado,
+} from '../../dominio/bitacora/evento.js';
 
 declare const marcaTransaccion: unique symbol;
 
@@ -9,7 +14,11 @@ export interface Transaccion {
   readonly [marcaTransaccion]: true;
 }
 
-/** Puerto de salida: ejecuta `trabajo` en una transacción; si falla, no queda ningún cambio. */
+/**
+ * Puerto de salida: ejecuta `trabajo` en una transacción; si falla, no queda ningún cambio.
+ * Las unidades de trabajo no se anidan: dentro de `trabajo` no se llama a otra `ejecutar` (sería
+ * otra transacción, que se confirma aparte) y todo se hace con la `tx` recibida.
+ */
 export interface UnidadDeTrabajo {
   ejecutar<T>(trabajo: (tx: Transaccion) => Promise<T>): Promise<T>;
 }

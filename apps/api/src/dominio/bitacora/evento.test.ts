@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { limpiarJson, normalizarIp, recortarUserAgent } from './evento.js';
+import { limpiarJson, limpiarTexto, normalizarIp, recortarUserAgent } from './evento.js';
+
+describe('limpieza de textos', () => {
+  it('TEC: quita NUL y cambia los sustitutos sueltos por U+FFFD', () => {
+    expect(limpiarTexto('a\u0000b\uD800c\uDC00😀')).toBe('ab�c�😀');
+  });
+});
+
+describe('forma de antes y despues', () => {
+  it.each<unknown>(['123', 'true', 'texto', 7, true, new Date('2026-12-10T00:00:00Z')])(
+    'BR-72: %j en el nivel superior se rechaza: jsonb lo devolvería distinto al leerlo con Drizzle',
+    (valor) => {
+      expect(() => limpiarJson(valor as never)).toThrow(/objeto o un arreglo/);
+    },
+  );
+});
 
 describe('normalización de los datos del cliente', () => {
   it.each([
