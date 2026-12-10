@@ -18,10 +18,16 @@ export function normalizarEmail(email: string): string {
  * `maxIntentos` contraseñas se verifican antes del bloqueo; si la contraseña resulta correcta,
  * `registrarInicioCorrecto` reinicia el contador (también en el último intento permitido).
  *
+ * `alBloquear` se llama si este intento es el que deja la cuenta bloqueada.
+ *
  * Rechaza sin contar: usuario sin perfil, inactivo o con el bloqueo vigente. Un correo inexistente
  * sigue adelante: la autenticación lo rechaza con el mismo error genérico.
  */
-export async function reservarIntento(deps: Dependencias, email: string): Promise<boolean> {
+export async function reservarIntento(
+  deps: Dependencias,
+  email: string,
+  alBloquear?: () => void,
+): Promise<boolean> {
   const cuenta = await deps.usuarios.buscarPorEmail(email);
   if (!cuenta) return true;
   if (!cuenta.perfil?.activo) return false;
@@ -31,11 +37,16 @@ export async function reservarIntento(deps: Dependencias, email: string): Promis
     bloqueoMinutos: await deps.parametros.loginBloqueoMinutos(),
   };
   let permitido = false;
+  let bloquea = false;
   await actualizarEstado(deps, cuenta.usuarioId, (estado) => {
     const ahora = deps.reloj.ahora();
     permitido = !estaBloqueada(estado, ahora);
-    return permitido ? trasFalloDeInicio(estado, ahora, params).estado : estado;
+    if (!permitido) return estado;
+    const fallo = trasFalloDeInicio(estado, ahora, params);
+    bloquea = fallo.seBloqueo;
+    return fallo.estado;
   });
+  if (permitido && bloquea) alBloquear?.();
   return permitido;
 }
 

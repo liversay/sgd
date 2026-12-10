@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { RepositorioUsuariosDrizzle } from '../../src/infraestructura/auth/repositorio-usuarios.js';
 import { ParametrosEnMemoria } from '../falsos/parametros-en-memoria.js';
 import { RelojFalso } from '../falsos/reloj-falso.js';
 import {
@@ -40,6 +41,22 @@ async function cuentaNueva() {
   const email = correoNuevo();
   const id = await crearCuenta(api.auth, base.urlApp, { email });
   return { email, id };
+}
+
+/** Detiene a quien la cruza hasta que se abra, y avisa cuando alguien llega. */
+function compuerta() {
+  let llegar!: () => void;
+  let abrir!: () => void;
+  const alguienEspera = new Promise<void>((resolver) => (llegar = resolver));
+  const paso = new Promise<void>((resolver) => (abrir = resolver));
+  return {
+    alguienEspera,
+    abrir: () => abrir(),
+    cruzar: () => {
+      llegar();
+      return paso;
+    },
+  };
 }
 
 async function fallar(email: string, veces: number) {
@@ -189,6 +206,40 @@ describe('bloqueo por intentos fallidos (BR-64)', () => {
       expect(estado).toEqual({ intentos_fallidos: 5, bloqueado_hasta: hora('10:15') });
       expect(await sesionesDe(base.urlApp, id)).toBe(0);
     }
+  });
+
+  it('BR-64: un fallo que termina tarde no revoca la sesión del quinto intento correcto', async () => {
+    const { email, id } = await cuentaNueva();
+    await fallar(email, 3);
+
+    // El 4.º (incorrecto) se detiene al verificar y el 5.º (correcto) antes de reiniciar el
+    // contador: la cuenta figura bloqueada y la sesión del 5.º ya existe.
+    const fallo = compuerta();
+    const reinicio = compuerta();
+    const { password } = await api.auth.$context;
+    const verificar = password.verify;
+    vi.spyOn(password, 'verify').mockImplementation(async (datos) => {
+      if (datos.password === INCORRECTA) await fallo.cruzar();
+      return verificar(datos);
+    });
+    const guardar = RepositorioUsuariosDrizzle.prototype.guardarEstado;
+    vi.spyOn(RepositorioUsuariosDrizzle.prototype, 'guardarEstado').mockImplementation(
+      async function (this: RepositorioUsuariosDrizzle, usuarioId, anterior, nuevo) {
+        if (nuevo.intentosFallidos === 0) await reinicio.cruzar();
+        return guardar.call(this, usuarioId, anterior, nuevo);
+      },
+    );
+
+    const cuarto = iniciarSesion(api.app, email, INCORRECTA);
+    await fallo.alguienEspera;
+    const quinto = iniciarSesion(api.app, email, CONTRASENA);
+    await reinicio.alguienEspera;
+    fallo.abrir();
+    expect((await cuarto).status).toBe(401);
+    reinicio.abrir();
+
+    expect((await quinto).status).toBe(200);
+    expect(await sesionesDe(base.urlApp, id)).toBe(1);
   });
 
   it('BR-64: al bloquearse la cuenta se revocan sus sesiones abiertas (docs/06 §2.5)', async () => {

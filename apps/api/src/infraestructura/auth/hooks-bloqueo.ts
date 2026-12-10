@@ -24,6 +24,8 @@ export function crearHooksBloqueo(deps: {
   parametros: Parametros;
   reloj: Reloj;
 }) {
+  // Peticiones cuyo intento dejó la cuenta bloqueada: la clave es la misma en `before` y `after`.
+  const bloquean = new WeakSet<Request>();
   return {
     /**
      * Normaliza el correo (Better Auth lo pasa a minúsculas, pero no quita espacios) y reserva el
@@ -37,7 +39,10 @@ export function crearHooksBloqueo(deps: {
       if (typeof cuerpo?.email !== 'string') return;
       const email = normalizarEmail(cuerpo.email);
 
-      if (!(await reservarIntento(deps, email))) {
+      const permitido = await reservarIntento(deps, email, () => {
+        if (ctx.request) bloquean.add(ctx.request);
+      });
+      if (!permitido) {
         // Mismo costo que una contraseña incorrecta (scrypt): el tiempo de respuesta no lo delata.
         const password = typeof cuerpo.password === 'string' ? cuerpo.password : '';
         await ctx.context.password.hash(password);
@@ -48,7 +53,9 @@ export function crearHooksBloqueo(deps: {
 
     /**
      * Un acierto reinicia el contador. Un fallo ya se contó al reservar; si con él la cuenta quedó
-     * bloqueada, se revocan sus sesiones abiertas (docs/06 §2.5).
+     * bloqueada, se revocan sus sesiones abiertas (docs/06 §2.5). Solo lo hace el intento que
+     * bloqueó: otro fallo que termine tarde vería el bloqueo provisional de un quinto intento
+     * correcto y borraría su sesión.
      */
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== RUTA) return;
@@ -60,6 +67,7 @@ export function crearHooksBloqueo(deps: {
         await registrarInicioCorrecto(deps, email);
         return;
       }
+      if (!ctx.request || !bloquean.has(ctx.request)) return;
       const bloqueada = await cuentaBloqueada(deps, email);
       if (bloqueada) await ctx.context.internalAdapter.deleteUserSessions(bloqueada);
     }),
