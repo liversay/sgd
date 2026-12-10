@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.4"
+version: "0.5"
 date: 2026-12-09
 ---
 
@@ -235,7 +235,7 @@ Escenario: Un usuario activo inicia sesión
 Escenario: Una contraseña incorrecta no abre sesión
   Dado el usuario "reg.ana"
   Cuando intenta iniciar sesión con una contraseña incorrecta
-  Entonces ve el mensaje genérico "Usuario o contraseña incorrectos"
+  Entonces ve el mensaje genérico "Credenciales inválidas o cuenta bloqueada"
   Y no se crea ninguna sesión
 ```
 
@@ -3145,3 +3145,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: datos de prueba con parámetros, permisos por rol, motivos, clase de valor y moneda sin tipo de cambio; escenarios ajustados (zona horaria y `ON CONFLICT` en la numeración, duplicados, campos que nunca se eliminan, devolución con motivo y destino, umbral `≥`, vencimiento al final del día hábil con `floor`, anulación por alcance y solo en `REGISTRADO`, `EN_TRAMITE` o `DEVUELTO`, confidencialidad sin nombres de rol); escenarios nuevos para BR-08, BR-24, BR-41, BR-64, BR-75 y BR-90, devolución al registrador, umbral exactamente igual, falta de tipo de cambio y anulación de un FINALIZADO; secciones nuevas para #29 (`CFG`) y #30 (`GEX`); matriz con las 57 reglas; puntos abiertos actualizados |
 | 0.3 | 2026-12-08 | Alineado con 01, 03 y 04 v0.3 y 02 v0.2 (reglas renumeradas: plazos BR-45 a BR-49, avisos BR-48, reasignación BR-41). El trámite empieza al registrar: sin estado `REGISTRADO` ni acción `ENVIAR`; plazo único de 30 días hábiles por oficina, también en la oficina de origen, con días hábiles completos en hora de Panamá y aviso a los 22 días; montos solo en B/.: se eliminan los escenarios de monedas y tipos de cambio; el PDF solo sirve para extraer datos: se eliminan los escenarios de adjuntos, versiones, volumen `pdfs` y PDF alterado, y se agrega la sección `EXT` (#32) con prellenado, campo sin regla, PDF escaneado, archivo no guardado y duplicado por hash; #29 pasa a «Catálogos de feriados, motivos y parámetros». Datos de prueba con jefe en todas las oficinas, permisos con alcance de oficina, reglas de extracción y PDF de ejemplo. Escenarios nuevos para BR-25, BR-42, BR-43, BR-46 (recálculo), BR-49, BR-65 (un jefe no ve otra oficina; Gerencia sí), BR-83 y BR-95, rangos de BR-90 y reinicio del contador de BR-64. Matriz con las 64 reglas vigentes. Se cierran I-08 a I-18 y se registran I-19 a I-21 |
 | 0.4 | 2026-12-09 | CA-INF-02 conserva su ID, pero cada ejemplo indica el issue que lo hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25: la migración de #14 es mínima y cada tabla nace con su issue. CA-INF-01 y CA-INF-03 siguen en #14 |
+| 0.5 | 2026-12-09 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |

@@ -4,7 +4,7 @@ Las organizaciones reciben y generan documentos **administrativos** (notas, memo
 
 El SGD centraliza el ciclo **registro → tramitación → seguimiento → consulta → auditoría → información gerencial**. Los flujos se configuran por tipo de documento, los campos se definen por tipo, el acceso se controla por roles y la bitácora es verificable.
 
-> **Estado:** la definición (milestone **M0**) está cerrada y el esqueleto técnico (issue #14) funciona de punta a punta: navegador → API → PostgreSQL. Todavía no hay lógica de negocio: la SPA solo muestra el estado de la conexión con la base de datos.
+> **Estado:** la definición (milestone **M0**) está cerrada. El esqueleto técnico (issue #14) funciona de punta a punta y ya hay inicio y cierre de sesión (issue #15). Todavía no hay roles ni módulos de documentos: con sesión, la SPA solo muestra el estado de la conexión con la base de datos.
 
 ## Documentación
 
@@ -67,29 +67,48 @@ La arquitectura prevista está en [docs/02-arquitectura.md §6](docs/02-arquitec
 
 ## Levantar la aplicación con Docker Compose
 
-1. Crear el archivo de entorno `.env` (no se versiona) a partir de la plantilla, con contraseñas propias. Compose las inserta en las URL de conexión, así que deben ser **seguras para una URL** (solo letras y números; `openssl rand -hex 24` sirve):
+1. Crear el archivo de entorno `.env` (no se versiona) a partir de la plantilla, con contraseñas y un secreto propios. Compose las inserta en las URL de conexión, así que deben ser **seguras para una URL** (solo letras y números; `openssl rand -hex 24` sirve):
 
    ```sh
-   ADMIN=$(openssl rand -hex 24); OWNER=$(openssl rand -hex 24); APP=$(openssl rand -hex 24)
+   ADMIN=$(openssl rand -hex 24); OWNER=$(openssl rand -hex 24); APP=$(openssl rand -hex 24); SECRETO=$(openssl rand -hex 32)
    sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$ADMIN/" \
        -e "s/^SGD_OWNER_PASSWORD=.*/SGD_OWNER_PASSWORD=$OWNER/" \
        -e "s/^SGD_APP_PASSWORD=.*/SGD_APP_PASSWORD=$APP/" \
        -e "s#sgd_owner:CAMBIAR@#sgd_owner:$OWNER@#" \
        -e "s#sgd_app:CAMBIAR@#sgd_app:$APP@#" \
+       -e "s/^BETTER_AUTH_SECRET=.*/BETTER_AUTH_SECRET=$SECRETO/" \
        .env.example > .env
    ```
 
-   También se puede copiar `.env.example` a `.env` y reemplazar cada `CAMBIAR` a mano, con la misma contraseña de cada rol en su variable `*_PASSWORD` y en su URL. Sin `.env`, Compose se detiene y avisa qué variable falta.
+   También se puede copiar `.env.example` a `.env` y reemplazar cada `CAMBIAR` a mano, con la misma contraseña de cada rol en su variable `*_PASSWORD` y en su URL. Sin `.env`, Compose se detiene y avisa qué variable falta. Un `.env` creado antes de la autenticación necesita las variables nuevas:
 
-2. Levantar los servicios `api` y `db`:
+   | Variable | Para qué |
+   | --- | --- |
+   | `BETTER_AUTH_SECRET` | Firma las cookies de sesión (32 caracteres o más). Si cambia, se cierran todas las sesiones |
+   | `BETTER_AUTH_URL` | URL pública de la aplicación (`http://localhost:3000`). Con `https`, la cookie lleva `Secure` |
+   | `TRUSTED_ORIGINS` | Orígenes desde los que se aceptan peticiones que cambian datos, separados por comas y sin ruta. Debe incluir el que muestra el navegador; si no, iniciar sesión da `403`. La plantilla trae además `http://localhost:5173` (Vite): **es solo para desarrollo** y en producción se quita |
+   | `TRUST_PROXY` | `true` solo con un proxy inverso de confianza delante (opcional) |
+   | `ADMIN_EMAIL`, `ADMIN_NOMBRE`, `ADMIN_PASSWORD` | Primer administrador (contraseña de 12 a 128 caracteres) |
+
+2. Definir el primer administrador en `.env`. La contraseña va **entre comillas simples**: sin ellas, `$` y `#` se pueden interpretar y se guardaría otra contraseña (por eso tampoco puede contener una comilla simple):
+
+   ```sh
+   ADMIN_EMAIL=admin@ejemplo.com
+   ADMIN_NOMBRE='Nombre Apellido'
+   ADMIN_PASSWORD='una-contraseña-larga-y-propia'
+   ```
+
+3. Levantar los servicios `api` y `db`:
 
    ```sh
    docker compose up --build
    ```
 
-3. Abrir <http://localhost:3000>: la SPA muestra «Base de datos: conectada». La verificación de salud es `GET http://localhost:3000/api/v1/salud`. La API aplica las migraciones antes de aceptar peticiones.
+4. Abrir <http://localhost:3000> e iniciar sesión con el administrador: la SPA muestra «Base de datos: conectada». La verificación de salud, pública, es `GET http://localhost:3000/api/v1/salud`. Antes de aceptar peticiones, el contenedor aplica las migraciones y crea el administrador (si ya existe, no cambia nada).
 
-PostgreSQL no se publica en el equipo (solo lo ve `api`) y los datos viven en el volumen `pgdata`. No hay ningún volumen para PDF: el sistema no los almacena. Para detener los servicios: `docker compose down`; para borrar también los datos: `docker compose down -v`. Con `PORT` en `.env` se cambia el puerto publicado.
+5. Después de instalar, **vaciar `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD`** en `.env` y recrear el contenedor (`docker compose up -d`): así la contraseña no queda en el archivo ni en la configuración del contenedor. Además, un valor no válido que quede ahí impide arrancar.
+
+PostgreSQL no se publica en el equipo (solo lo ve `api`) y los datos viven en el volumen `pgdata`. No hay ningún volumen para PDF: el sistema no los almacena. Para detener los servicios: `docker compose down`; para borrar también los datos: `docker compose down -v`. Con `PORT` en `.env` se cambia el puerto publicado; hay que cambiarlo también en `BETTER_AUTH_URL` y `TRUSTED_ORIGINS`.
 
 ## Desarrollo local
 
@@ -100,11 +119,12 @@ pnpm install
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db   # PostgreSQL en 127.0.0.1:5432
 pnpm build                                              # compila shared, la API y la SPA
 node --env-file=.env apps/api/dist/migrar.js            # aplica las migraciones con sgd_owner
-DIR_ESTATICOS=apps/web/dist node --env-file=<(grep -v '^DATABASE_URL_MIGRACIONES=' .env) apps/api/dist/main.js   # API y SPA en :3000
+pnpm seed:admin                                         # crea el administrador de ADMIN_* (opcional)
+DIR_ESTATICOS=apps/web/dist node --env-file=<(grep -vE '^(DATABASE_URL_MIGRACIONES|ADMIN_)' .env) apps/api/dist/main.js   # API y SPA en :3000
 pnpm --filter @sgd/web dev                              # alternativa: Vite con recarga en :5173
 ```
 
-La API se inicia sin `DATABASE_URL_MIGRACIONES` (la credencial del dueño solo la usa `migrar.js`, ver [docs/06 §8.7](docs/06-seguridad-rbac.md)); por eso se filtra esa línea del `.env`, ya que `env -u` no sirve: `--env-file` la volvería a cargar. La sustitución `<(...)` funciona en bash y zsh. `docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha; para iniciar sesión desde :5173, `TRUSTED_ORIGINS` debe incluir `http://localhost:5173` (como en `.env.example`). Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
+La API se inicia sin `DATABASE_URL_MIGRACIONES` (la credencial del dueño solo la usan las migraciones y el *seed*, ver [docs/06 §8.7](docs/06-seguridad-rbac.md)) ni los datos del administrador; por eso se filtran esas líneas del `.env`, ya que `env -u` no sirve: `--env-file` la volvería a cargar. La sustitución `<(...)` funciona en bash y zsh. `docker-compose.dev.yml` publica la base solo en `127.0.0.1`. Vite redirige `/api` a `http://localhost:3000`, así que la API debe estar en marcha; para iniciar sesión desde :5173, `TRUSTED_ORIGINS` debe incluir `http://localhost:5173` (como en `.env.example`; solo en desarrollo). Después de cambiar `packages/shared` hay que volver a ejecutar `pnpm build`. Para parar la base: `docker compose -f docker-compose.yml -f docker-compose.dev.yml down` (con `-v` borra sus datos).
 
 ## Pruebas y verificaciones
 
@@ -122,7 +142,7 @@ Todos los comandos se ejecutan en la raíz, después de `pnpm install`.
 | `pnpm build` | Compila `shared`, la API y la SPA | — |
 | `pnpm test:e2e` | E2E con Playwright contra el Compose de pruebas (ver abajo) | Docker, Chromium |
 
-Pruebas E2E: usan valores ficticios de `.env.test`, un proyecto de Compose propio (`sgd-test`) y su propio volumen, de modo que no tocan los datos de desarrollo. La primera vez hay que instalar el navegador con `pnpm exec playwright install chromium`.
+Pruebas E2E: usan valores ficticios de `.env.test`, un proyecto de Compose propio (`sgd-test`) y su propio volumen, de modo que no tocan los datos de desarrollo. La API admite 5 inicios de sesión por minuto e IP y las pruebas usan 3: repetir `pnpm test:e2e` antes de un minuto puede dar `429`. La primera vez hay que instalar el navegador con `pnpm exec playwright install chromium`.
 
 ```sh
 docker compose --env-file .env.test -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
