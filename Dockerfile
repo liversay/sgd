@@ -32,6 +32,7 @@ COPY apps/api/drizzle apps/api/drizzle
 COPY --from=compilacion /app/apps/web/dist apps/web/dist
 USER node
 EXPOSE 3000
-# Si la migración falla, el contenedor termina sin atender peticiones. La API arranca sin la
-# credencial del dueño de la base (docs/06-seguridad-rbac.md §8.7) y, con `exec`, recibe las señales.
-CMD ["sh", "-c", "node apps/api/dist/migrar.js && exec env -u DATABASE_URL_MIGRACIONES node apps/api/dist/main.js"]
+# Si la migración o el seed fallan, el contenedor termina sin atender peticiones. El seed se omite
+# sin las tres variables ADMIN_*. La API arranca sin la credencial del dueño de la base
+# (docs/06-seguridad-rbac.md §8.7) ni los datos del administrador y, con `exec`, recibe las señales.
+CMD ["sh", "-c", "node apps/api/dist/migrar.js && node apps/api/dist/seed-admin.js && exec env -u DATABASE_URL_MIGRACIONES -u ADMIN_EMAIL -u ADMIN_NOMBRE -u ADMIN_PASSWORD node apps/api/dist/main.js"]

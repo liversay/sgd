@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leerConfig, leerUrlMigraciones } from './config.js';
+import { leerConfig, leerDatosAdministrador, leerUrlMigraciones } from './config.js';
 
 const SECRETO = 'secreto-de-prueba-de-al-menos-32-caracteres';
 
@@ -131,5 +131,29 @@ describe('leerUrlMigraciones', () => {
 
     expect(error.message).toBe('La variable de entorno DATABASE_URL_MIGRACIONES no es válida');
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('secreto');
+  });
+});
+
+describe('leerDatosAdministrador', () => {
+  const completo = {
+    ADMIN_EMAIL: 'admin@sgd.test',
+    ADMIN_NOMBRE: 'Administradora Inicial',
+    ADMIN_PASSWORD: 'contraseña-ficticia',
+  };
+
+  it('TEC: devuelve los datos si las tres variables ADMIN_* están definidas', () => {
+    expect(leerDatosAdministrador(completo)).toEqual({
+      datos: {
+        email: 'admin@sgd.test',
+        nombre: 'Administradora Inicial',
+        password: 'contraseña-ficticia',
+      },
+    });
+  });
+
+  it('TEC: nombra las variables ADMIN_* que faltan o están vacías', () => {
+    const env = { ...completo, ADMIN_NOMBRE: '', ADMIN_PASSWORD: undefined };
+
+    expect(leerDatosAdministrador(env)).toEqual({ faltan: ['ADMIN_NOMBRE', 'ADMIN_PASSWORD'] });
   });
 });

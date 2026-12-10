@@ -35,6 +35,20 @@ export function leerUrlMigraciones(env: NodeJS.ProcessEnv): string {
   return leerUrlPostgres(env, 'DATABASE_URL_MIGRACIONES');
 }
 
+/**
+ * Datos del primer administrador (06 §8.6), o las variables que faltan. Solo los usa el seed, que
+ * se omite si no están las tres; su contenido lo valida el propio seed.
+ */
+export function leerDatosAdministrador(
+  env: NodeJS.ProcessEnv,
+): { datos: { email: string; nombre: string; password: string } } | { faltan: string[] } {
+  const { ADMIN_EMAIL: email, ADMIN_NOMBRE: nombre, ADMIN_PASSWORD: password } = env;
+  if (email && nombre && password) return { datos: { email, nombre, password } };
+  return {
+    faltan: ['ADMIN_EMAIL', 'ADMIN_NOMBRE', 'ADMIN_PASSWORD'].filter((variable) => !env[variable]),
+  };
+}
+
 function leerPuerto(valor: string | undefined): number {
   if (!valor) return 3000;
   const puerto = Number(valor);
