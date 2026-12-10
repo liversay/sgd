@@ -16,11 +16,24 @@ export function crearPool(url: string, opciones: pg.PoolConfig = {}) {
   return pool;
 }
 
-/** Conexión de la API en ejecución. */
+/**
+ * Límites que aplica el propio servidor (no las migraciones): cancela la sentencia o la espera de
+ * un candado antes de que el cliente se rinda por `query_timeout`, y cierra la conexión de una
+ * transacción olvidada. Solo el servidor detiene el trabajo; el límite del cliente no lo cancela.
+ */
+export const LIMITES_SERVIDOR = {
+  statement_timeout: 2000,
+  lock_timeout: 2000,
+  idle_in_transaction_session_timeout: 3000,
+} satisfies pg.PoolConfig;
+
+/** Conexión de la API en ejecución; el pool queda en `$client`. */
 export function crearConexion(url: string) {
   // Si la base se cuelga, ninguna petición retiene una conexión del pool. La espera por conexión no
   // supera el límite de la verificación de salud (2 s) y la de consulta queda justo por encima.
-  return drizzle(crearPool(url, { connectionTimeoutMillis: 2000, query_timeout: 2500 }));
+  return drizzle(
+    crearPool(url, { connectionTimeoutMillis: 2000, query_timeout: 2500, ...LIMITES_SERVIDOR }),
+  );
 }
 
 export type Conexion = ReturnType<typeof crearConexion>;

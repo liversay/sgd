@@ -52,12 +52,36 @@ export function normalizarIp(ip: string | null): string | null {
   return entreCorchetes === undefined && isIPv4(direccion) ? direccion : null;
 }
 
+/** Quita lo que PostgreSQL no guardaría igual en `varchar` ni en `jsonb`: NUL y sustitutos sueltos. */
+function limpiarTexto(texto: string): string {
+  return texto.replaceAll('\u0000', '').replace(/\p{Surrogate}/gu, '\uFFFD');
+}
+
 /**
  * Recorta a lo que admite la columna, contando caracteres como PostgreSQL. Quita también lo que
- * la base no guardaría igual (NUL y sustitutos sueltos), o el hash no se podría recalcular.
+ * la base no guardaría igual, o el hash no se podría recalcular.
  */
 export function recortarUserAgent(ua: string | null): string | null {
   if (ua === null) return null;
-  const limpio = ua.replaceAll('\u0000', '').replace(/\p{Surrogate}/gu, '�');
-  return Array.from(limpio).slice(0, MAXIMO_USER_AGENT).join('');
+  return Array.from(limpiarTexto(ua)).slice(0, MAXIMO_USER_AGENT).join('');
+}
+
+function limpiarValor(valor: Json): Json {
+  if (typeof valor === 'string') return limpiarTexto(valor);
+  if (valor === null || typeof valor !== 'object') return valor;
+  if (Array.isArray(valor)) return valor.map(limpiarValor);
+  return Object.fromEntries(
+    Object.entries(valor).map(([clave, dato]) => [limpiarTexto(clave), limpiarValor(dato)]),
+  );
+}
+
+/**
+ * `antes` o `despues` tal como los guardará `jsonb`: lo que no es JSON se convierte como en
+ * `JSON.stringify` y se quitan NUL y sustitutos sueltos de claves y valores, que `jsonb` rechaza.
+ * Lo que entra en el hash es esto mismo, y es lo que se guarda (BR-72).
+ */
+export function limpiarJson(valor: Json | null | undefined): Json | null {
+  if (valor === undefined || valor === null) return null;
+  const comoJson = JSON.stringify(valor) as string | undefined;
+  return comoJson === undefined ? null : limpiarValor(JSON.parse(comoJson) as Json);
 }

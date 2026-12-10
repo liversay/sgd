@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizarIp, recortarUserAgent } from './evento.js';
+import { limpiarJson, normalizarIp, recortarUserAgent } from './evento.js';
 
 describe('normalización de los datos del cliente', () => {
   it.each([
@@ -53,6 +53,39 @@ describe('normalización de los datos del cliente', () => {
   });
 
   it('TEC: quita lo que PostgreSQL no podría guardar tal cual (NUL y sustitutos sueltos)', () => {
-    expect(recortarUserAgent('a\u0000b\uD800c')).toBe('ab�c');
+    expect(recortarUserAgent('a\u0000b\uD800c')).toBe('ab\uFFFDc');
+  });
+});
+
+describe('limpieza de antes y despues', () => {
+  it('TEC: quita NUL y sustitutos sueltos de claves y valores, en todos los niveles', () => {
+    const sucio = {
+      'cla\u0000ve': 'va\u0000lor',
+      lista: ['x\uDC00y', { 'z\uD800': 1 }],
+      bien: '😀',
+    };
+
+    expect(limpiarJson(sucio)).toEqual({
+      clave: 'valor',
+      lista: ['x\uFFFDy', { 'z\uFFFD': 1 }],
+      bien: '😀',
+    });
+  });
+
+  it('BR-72: deja el valor como lo guardaría jsonb', () => {
+    const valor = { a: undefined, b: Number.NaN, c: new Date('2026-12-10T00:00:00Z'), d: [1] };
+
+    expect(limpiarJson(valor as never)).toEqual({ b: null, c: '2026-12-10T00:00:00.000Z', d: [1] });
+  });
+
+  it('BR-72: un valor ausente queda nulo', () => {
+    expect(limpiarJson(null)).toBeNull();
+    expect(limpiarJson(undefined)).toBeNull();
+  });
+
+  it('BR-72: no cambia un valor limpio', () => {
+    const limpio = { a: [1, 'dos', true, null, { b: 'é' }] };
+
+    expect(limpiarJson(limpio)).toEqual(limpio);
   });
 });

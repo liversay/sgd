@@ -45,6 +45,12 @@ describe('contenido canónico', () => {
     );
   });
 
+  it('BR-72: ordena las claves por unidades de código, no según el idioma', () => {
+    expect(contenidoCanonico({ ...evento, antes: { é: 3, a: 2, Z: 1 } })).toContain(
+      '"antes":{"Z":1,"a":2,"é":3}',
+    );
+  });
+
   it('BR-72: la fecha lleva milisegundos aunque sean cero', () => {
     const ocurridoEn = new Date('2026-12-10T14:05:09Z');
 

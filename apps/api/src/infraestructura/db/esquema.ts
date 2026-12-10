@@ -9,15 +9,21 @@
 import { relations } from 'drizzle-orm';
 import {
   bigint,
+  bigserial,
   boolean,
+  char,
   index,
+  inet,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
   timestamp,
   uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
+import type { Json } from '../../dominio/bitacora/evento.js';
 
 const fecha = (nombre: string) => timestamp(nombre, { withTimezone: true });
 
@@ -134,4 +140,25 @@ export const usuario = pgTable('usuario', {
     .$onUpdate(() => new Date())
     .notNull(),
   actualizadoPor: uuid('actualizado_por'),
+});
+
+/**
+ * Bitácora de solo inserción (docs/04 §3.5, BR-70 a BR-72). Sin claves foráneas: el evento
+ * sobrevive a todo. Los privilegios de `sgd_app` y los triggers que impiden modificarla están en
+ * la migración `0002_bitacora`.
+ */
+export const bitacora = pgTable('bitacora', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  ocurridoEn: fecha('ocurrido_en').notNull(),
+  usuarioId: uuid('usuario_id'),
+  accion: varchar('accion', { length: 50 }).notNull(),
+  entidad: varchar('entidad', { length: 50 }).notNull(),
+  entidadId: varchar('entidad_id', { length: 64 }).notNull(),
+  documentoId: uuid('documento_id'),
+  antes: jsonb('antes').$type<Json>(),
+  despues: jsonb('despues').$type<Json>(),
+  ip: inet('ip'),
+  userAgent: varchar('user_agent', { length: 255 }),
+  hashAnterior: char('hash_anterior', { length: 64 }).notNull(),
+  hash: char('hash', { length: 64 }).notNull(),
 });
