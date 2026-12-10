@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
 import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from '../../src/infraestructura/auth/repositorio-usuarios.js';
+import { crearBitacoraPg } from '../../src/infraestructura/db/bitacora-pg.js';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
+import { crearUnidadDeTrabajo } from '../../src/infraestructura/db/unidad-de-trabajo.js';
 import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
 import { RelojSistema } from '../../src/infraestructura/reloj-sistema.js';
 import { crearApp } from '../../src/presentacion/app.js';
@@ -34,6 +36,8 @@ export function prepararApi({
     db,
     parametros,
     reloj,
+    unidadDeTrabajo: crearUnidadDeTrabajo(db.$client),
+    bitacora: crearBitacoraPg(reloj),
     config: {
       secreto,
       url: entornoPrueba.BETTER_AUTH_URL!,

@@ -28,6 +28,11 @@ export class BitacoraEnMemoria implements Bitacora, UnidadDeTrabajo {
     }
   }
 
+  /** `tx` es una transacción de esta unidad de trabajo que sigue abierta. */
+  estaAbierta(tx: Transaccion): boolean {
+    return this.abiertas.has(tx);
+  }
+
   registrar(tx: Transaccion, evento: EventoNuevo, contexto: ContextoAuditoria): Promise<void> {
     const pendientes = this.abiertas.get(tx);
     if (!pendientes) return Promise.reject(new Error('No hay una transacción abierta'));

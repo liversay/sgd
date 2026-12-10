@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
-import type { Auth } from '../../infraestructura/auth/crear-auth.js';
+import { conContextoAuditoria } from '../../infraestructura/auth/contexto-auditoria.js';
+import { CABECERA_IP_CLIENTE, type Auth } from '../../infraestructura/auth/crear-auth.js';
 import { MENSAJE_FALLO_INICIO } from '../../infraestructura/auth/hooks-bloqueo.js';
 import { describirSinDatos } from '../../infraestructura/auth/registro-sin-datos.js';
 import { errorInterno, responderError } from '../errores.js';
@@ -19,7 +20,8 @@ const ORIGEN_DEL_ERROR = 'Error de Better Auth';
  * - un inicio de sesión rechazado (400 o 401, sea cual sea la causa) se responde siempre igual,
  *   `401` con el mensaje genérico, para no revelar si el correo existe ni por qué falló (§2.6);
  * - un error interno de Better Auth (5xx) es el `500 ERROR_INTERNO` de docs/05 §2;
- * - el token de sesión no viaja en el cuerpo: solo en la cookie `HttpOnly` (docs/06 §2.5).
+ * - el token de sesión no viaja en el cuerpo: solo en la cookie `HttpOnly` (docs/06 §2.5);
+ * - los hooks reciben el contexto de auditoría (IP, `User-Agent`, `X-Request-Id`) de la petición.
  */
 export function crearRutasAuth(auth: Auth): Hono {
   const rutas = new Hono();
@@ -28,7 +30,7 @@ export function crearRutasAuth(auth: Auth): Hono {
     if (!RUTAS_PERMITIDAS.has(`${c.req.method} ${c.req.path}`)) return c.notFound();
     let respuesta: Response;
     try {
-      respuesta = await auth.handler(c.req.raw);
+      respuesta = await conContextoAuditoria(contextoDe(c), () => auth.handler(c.req.raw));
     } catch (error) {
       return errorInterno(c, ORIGEN_DEL_ERROR, describirSinDatos(error));
     }
@@ -58,6 +60,15 @@ export function quitarTokens(valor: unknown): unknown {
       .filter(([clave]) => clave !== 'token')
       .map(([clave, interno]) => [clave, quitarTokens(interno)]),
   );
+}
+
+/** La IP es la que fijó el middleware `ipCliente`; se normaliza al registrar. */
+function contextoDe(c: Context) {
+  return {
+    ip: c.req.header(CABECERA_IP_CLIENTE) ?? null,
+    userAgent: c.req.header('User-Agent') ?? null,
+    requestId: c.get('requestId'),
+  };
 }
 
 function falloDeInicio(c: Context) {
