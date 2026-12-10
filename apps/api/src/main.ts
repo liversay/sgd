@@ -1,14 +1,38 @@
 import { serve } from '@hono/node-server';
+import { crearAuth } from './infraestructura/auth/crear-auth.js';
+import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
 import { crearConexion } from './infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from './infraestructura/db/verificador-base-datos-pg.js';
+import { ParametrosPorDefecto } from './infraestructura/parametros-por-defecto.js';
+import { RelojSistema } from './infraestructura/reloj-sistema.js';
 import { crearApp } from './presentacion/app.js';
 
 try {
-  const { puerto, databaseUrl, dirEstaticos } = leerConfig(process.env);
+  const {
+    puerto,
+    databaseUrl,
+    dirEstaticos,
+    auth: configAuth,
+    confiarEnProxy,
+  } = leerConfig(process.env);
   const conexion = crearConexion(databaseUrl);
   const verificadorBd = new VerificadorBaseDatosPg(conexion);
-  const app = crearApp({ verificadorBd, dirEstaticos });
+  // Hasta #29 los parámetros de BR-90 son los valores por defecto.
+  const auth = crearAuth({
+    db: conexion,
+    parametros: new ParametrosPorDefecto(),
+    reloj: new RelojSistema(),
+    config: configAuth,
+  });
+  const app = crearApp({
+    verificadorBd,
+    auth,
+    perfiles: new RepositorioUsuariosDrizzle(conexion),
+    origenesConfiables: configAuth.origenesConfiables,
+    confiarEnProxy,
+    dirEstaticos,
+  });
   // No se atienden peticiones si al arrancar no hay base de datos.
   await verificadorBd.verificar().catch(async (error: unknown) => {
     await conexion.$client.end();

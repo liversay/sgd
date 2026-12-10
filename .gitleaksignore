@@ -1,0 +1,3 @@
+# Falsos positivos verificados. Cada línea excluye un solo hallazgo (commit:archivo:regla:línea).
+# config.test.ts: texto ficticio que prueba el largo mínimo de BETTER_AUTH_SECRET.
+e812fde4d43dec50161da21e721dccdcdb79efd4:apps/api/src/infraestructura/config.test.ts:generic-api-key:4

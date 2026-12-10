@@ -1,6 +1,6 @@
 ---
 title: "SGD — AI log (detalle por sesión)"
-version: "0.2"
+version: "0.3"
 date: 2026-12-09
 ---
 
@@ -127,3 +127,51 @@ Además, el coordinador decidió sobre la marcha, con su razón registrada en el
 - Buscar conflictos entre tareas antes de despachar ahorró varias rondas de corrección.
 - Los revisores encontraron fallos que las pruebas del implementador no podían ver (una base que se cuelga sin cerrar la conexión, una verificación que pasa en vacío): conviene pedir al implementador una prueba por cada modo de fallo de una dependencia externa, no solo el caso «responde» y el caso «error».
 - Un script de verificación que pasa en verde sin haber verificado nada es peor que uno que falla: se probó explícitamente el caso vacío.
+
+---
+
+## Sesión 4 — 2026-12-09 — Autenticación con Better Auth (issue #15)
+
+**Herramienta:** Claude Code como coordinador, con un subagente implementador por tarea y subagentes revisores (skills `superpowers:brainstorming`, `writing-plans`, `using-git-worktrees`, `subagent-driven-development` y `test-driven-development`). Rama `feat/15-autenticacion`.
+
+### Decisiones del product owner
+
+| Decisión | Efecto |
+| --- | --- |
+| No repartir los criterios CA-AUT entre issues (opción A del diseño) | #15 exige CA-AUT-02, 03, 04 y 06; CA-AUT-01, 05, 07 y 08 se exigirán cuando existan sus dependencias (#16, #17, #34) y `docs/09` conserva la asignación |
+| Detuvo al agente de la Tarea 4 y después pidió continuarla | Se lanzó un agente nuevo desde el mismo punto |
+
+El diseño (`docs/superpowers/specs/2026-12-09-autenticacion-design.md`) lista aparte las decisiones que tomó la IA y que el product owner puede corregir. En el registro de la sesión no consta que haya corregido ninguna.
+
+### Ejecución multiagente
+
+Diseño y plan, y luego 8 tareas: T0 trazabilidad más estricta, T1 esquema y migración, T2 política de bloqueo, T3 Better Auth, T4 sesión y CSRF, T5 *seed*, T6 pantalla, T7 E2E y documentación. Antes de despachar, el coordinador buscó conflictos entre tareas y resolvió cuatro: un adaptador de reloj que el plan omitía, variables de entorno que habrían roto Compose y la CI entre tareas, la firma de `crearApp` y el E2E existente, que dejaba de pasar con la pantalla de inicio de sesión.
+
+### Hallazgos de las revisiones que cambiaron el código
+
+| Tarea | Hallazgo | Corrección |
+| --- | --- | --- |
+| T3 | Revisión de seguridad automática y revisor: con peticiones en paralelo se verificaban más contraseñas que el máximo (16 de 16 en la prueba que lo reprodujo) | El intento se reserva de forma atómica **antes** de verificar la contraseña; se ajustó el diseño |
+| T3 | `list-sessions` devolvía los tokens de sesión y había muchas rutas de Better Auth sin uso abiertas | Rutas desactivadas, lista blanca y borrado recursivo de `token` |
+| T3 | `rememberMe: false` creaba una sesión de 24 horas | El servidor ignora el campo |
+| T3 | Los errores internos escribían en el log la consulta con sus parámetros | Registro propio sin datos |
+| T6 | Recargar o reabrir la página reiniciaba el conteo de inactividad y podían quedar datos de otra sesión en la caché | Una marca vencida no se pisa; la caché se limpia al terminar o cambiar la sesión |
+| T7 | La verificación completa mostró una prueba intermitente (una de las primeras ejecuciones con cobertura): un fallo que terminaba tarde borraba la sesión de un quinto intento correcto, un menor que la revisión de T3 había aplazado | Se reprodujo con una prueba determinista y solo el intento que bloquea la cuenta revoca las sesiones |
+
+### Decisiones de la IA, pendientes de que el product owner las confirme
+
+- El intento se reserva antes de verificar (cambia la redacción del diseño).
+- Al bloquear por intentos se revocan las sesiones del usuario (`docs/06` §2.5). Consecuencia: quien conozca un correo puede sacar a esa persona fallando 5 veces. **Confirmado por el product owner el 2026-12-10: se mantiene.**
+- Un inicio de sesión rechazado por cualquier causa responde `401 NO_AUTENTICADO` con el mensaje genérico.
+
+### Resultado verificable
+
+Pruebas unitarias, de componentes y de integración (PostgreSQL real), y 5 E2E sobre Compose (CA-INF-01 y CA-AUT-02, 03, 04 y 06); `pnpm trazabilidad` en 0 errores con los cinco criterios exigidos. Los E2E de la Tarea 7 pasaron a la primera: describen comportamiento que ya cubrían las pruebas de integración.
+
+### Pendiente
+
+Bitácora de bloqueos y log de intentos fallidos con IP (#34); roles y permisos (#16); alta, desactivación con revocación, cambio de contraseña y desbloqueo (#17); parámetros en la base (#29). Menores aplazados por las revisiones: otras pestañas siguen mostrando contenido tras cerrar sesión, y un `401` de otras peticiones todavía no vuelve al inicio de sesión.
+
+### Lecciones
+- Un límite de intentos probado solo en secuencia puede no cumplirse: hay que probarlo en paralelo.
+- Conviene listar las rutas que expone una librería de autenticación y abrir solo las que se usan, no confiar en sus opciones por defecto.

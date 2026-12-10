@@ -3,8 +3,32 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authSinBase } from '../../test/falsos/auth-sin-base.js';
+import { RepositorioPerfilesEnMemoria } from '../../test/falsos/repositorio-perfiles-en-memoria.js';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
+import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { crearApp } from './app.js';
+
+const auth = authSinBase();
+const ORIGEN = 'http://localhost:3000';
+const sinSesion = {
+  auth,
+  perfiles: new RepositorioPerfilesEnMemoria({
+    id: 'u1',
+    nombreCompleto: 'Ana Pérez',
+    cargo: null,
+    activo: true,
+  }),
+  origenesConfiables: [ORIGEN],
+};
+// Una sesión vigente sin pasar por la base: solo se reemplaza la consulta de la sesión.
+const conSesion = {
+  ...sinSesion,
+  auth: {
+    ...auth,
+    api: { getSession: async () => ({ headers: new Headers(), response: { user: { id: 'u1' } } }) },
+  } as unknown as Auth,
+};
 
 // Los fallos se escriben en el log; se silencia para no ensuciar la salida.
 beforeEach(() => {
@@ -15,17 +39,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const appDisponible = () => crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible() });
+const appDisponible = () =>
+  crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.disponible() });
+
+const appConSesion = () =>
+  crearApp({ ...conSesion, verificadorBd: VerificadorBaseDatosFalso.disponible() });
 
 const appCaida = (error?: Error) =>
-  crearApp({ verificadorBd: VerificadorBaseDatosFalso.caida(error) });
+  crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.caida(error) });
 
 describe('GET /api/v1/salud', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('CA-INF-01: responde 200 con el estado de la API y de la base de datos', async () => {
+  it('TEC: responde 200 con el estado de la API y de la base de datos', async () => {
     const respuesta = await appDisponible().request('/api/v1/salud');
 
     expect(respuesta.status).toBe(200);
@@ -35,7 +63,7 @@ describe('GET /api/v1/salud', () => {
     expect(respuesta.headers.get('X-Request-Id')).toBeTruthy();
   });
 
-  it('CA-INF-01: responde 503 sin detalles internos si la base de datos falla', async () => {
+  it('TEC: responde 503 sin detalles internos si la base de datos falla', async () => {
     const error = new Error('password authentication failed for user "sgd_app" at db:5432');
 
     const respuesta = await appCaida(error).request('/api/v1/salud');
@@ -50,9 +78,9 @@ describe('GET /api/v1/salud', () => {
     expect(respuesta.headers.get('X-Request-Id')).toBe(cuerpo.error.traceId);
   });
 
-  it('CA-INF-01: por defecto espera 2000 ms a la base de datos antes de responder 503', async () => {
+  it('TEC: por defecto espera 2000 ms a la base de datos antes de responder 503', async () => {
     vi.useFakeTimers();
-    const app = crearApp({ verificadorBd: VerificadorBaseDatosFalso.colgada() });
+    const app = crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.colgada() });
     let estado: number | undefined;
     const peticion = Promise.resolve(app.request('/api/v1/salud')).then((respuesta) => {
       estado = respuesta.status;
@@ -66,8 +94,9 @@ describe('GET /api/v1/salud', () => {
     expect(estado).toBe(503);
   });
 
-  it('CA-INF-01: respeta el tiempo máximo de salud configurado', async () => {
+  it('TEC: respeta el tiempo máximo de salud configurado', async () => {
     const app = crearApp({
+      ...sinSesion,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -79,7 +108,7 @@ describe('GET /api/v1/salud', () => {
 });
 
 describe('registro de fallos en el log del servidor', () => {
-  it('CA-INF-01: escribe la causa de la salud fallida, sin enviarla en la respuesta', async () => {
+  it('TEC: escribe la causa de la salud fallida, sin enviarla en la respuesta', async () => {
     const error = new Error('password authentication failed for user "sgd_app"');
 
     const respuesta = await appCaida(error).request('/api/v1/salud');
@@ -91,8 +120,9 @@ describe('registro de fallos en el log del servidor', () => {
     expect(await respuesta.text()).not.toContain('password');
   });
 
-  it('CA-INF-01: escribe que se agotó el tiempo de espera de la base de datos', async () => {
+  it('TEC: escribe que se agotó el tiempo de espera de la base de datos', async () => {
     const app = crearApp({
+      ...sinSesion,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -107,9 +137,9 @@ describe('registro de fallos en el log del servidor', () => {
 });
 
 describe('errores no controlados', () => {
-  it('CA-INF-01: responde 500 ERROR_INTERNO sin detalles y lo escribe en el log', async () => {
+  it('TEC: responde 500 ERROR_INTERNO sin detalles y lo escribe en el log', async () => {
     const error = new Error('detalle interno: relation "usuario" does not exist');
-    const app = appDisponible();
+    const app = appConSesion();
     app.get('/api/v1/falla', () => {
       throw error;
     });
@@ -133,7 +163,7 @@ describe('errores no controlados', () => {
 });
 
 describe('X-Request-Id', () => {
-  it('CA-INF-01: lo genera el servidor e ignora el que envíe el cliente', async () => {
+  it('TEC: lo genera el servidor e ignora el que envíe el cliente', async () => {
     const respuesta = await appDisponible().request('/api/v1/no-existe', {
       headers: { 'X-Request-Id': 'id-del-cliente' },
     });
@@ -145,8 +175,16 @@ describe('X-Request-Id', () => {
 });
 
 describe('rutas inexistentes', () => {
-  it('CA-INF-01: responde 404 en JSON con el formato de error', async () => {
+  it('CA-AUT-03: sin sesión, una ruta inexistente de /api/v1 responde 401', async () => {
     const respuesta = await appDisponible().request('/api/v1/no-existe');
+    const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
+
+    expect(respuesta.status).toBe(401);
+    expect(cuerpo.error.codigo).toBe('NO_AUTENTICADO');
+  });
+
+  it('TEC: con sesión, responde 404 en JSON con el formato de error', async () => {
+    const respuesta = await appConSesion().request('/api/v1/no-existe');
     const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
 
     expect(respuesta.status).toBe(404);
@@ -176,20 +214,17 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   });
 
   const conSpa = () =>
-    crearApp({ verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
+    crearApp({ ...conSesion, verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
 
-  it.each(['/', '/cualquier/ruta', '/apiario'])(
-    'CA-INF-01: responde index.html en %s',
-    async (ruta) => {
-      const respuesta = await conSpa().request(ruta);
+  it.each(['/', '/cualquier/ruta', '/apiario'])('TEC: responde index.html en %s', async (ruta) => {
+    const respuesta = await conSpa().request(ruta);
 
-      expect(respuesta.status).toBe(200);
-      expect(respuesta.headers.get('Content-Type')).toContain('text/html');
-      expect(await respuesta.text()).toBe(html);
-    },
-  );
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.headers.get('Content-Type')).toContain('text/html');
+    expect(await respuesta.text()).toBe(html);
+  });
 
-  it('CA-INF-01: sirve un asset existente con su tipo', async () => {
+  it('TEC: sirve un asset existente con su tipo', async () => {
     const respuesta = await conSpa().request('/assets/app.js');
 
     expect(respuesta.status).toBe(200);
@@ -203,14 +238,14 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
     ['GET', '/api/v1/no-existe'],
     ['GET', '/assets/no-existe.js'],
     ['POST', '/cualquier/ruta'],
-  ])('CA-INF-01: %s %s responde 404 en JSON, no la SPA', async (method, ruta) => {
-    const respuesta = await conSpa().request(ruta, { method });
+  ])('TEC: %s %s responde 404 en JSON, no la SPA', async (method, ruta) => {
+    const respuesta = await conSpa().request(ruta, { method, headers: { Origin: ORIGEN } });
 
     expect(respuesta.status).toBe(404);
     expect(respuestaErrorSchema.parse(await respuesta.json()).error.codigo).toBe('NO_ENCONTRADO');
   });
 
-  it('CA-INF-01: la salud sigue respondiendo', async () => {
+  it('TEC: la salud sigue respondiendo', async () => {
     const respuesta = await conSpa().request('/api/v1/salud');
 
     expect(respuesta.status).toBe(200);
@@ -218,7 +253,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   });
 
   it.each(['/', '/cualquier/ruta', '/assets/app.js'])(
-    'CA-INF-01: %s lleva las cabeceras de seguridad',
+    'TEC: %s lleva las cabeceras de seguridad',
     async (ruta) => {
       const respuesta = await conSpa().request(ruta);
 
@@ -231,7 +266,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   );
 
   it.each(['/..%2fsecreto.txt', '/assets/..%2f..%2fsecreto.txt'])(
-    'CA-INF-01: no entrega archivos fuera de la carpeta (%s)',
+    'TEC: no entrega archivos fuera de la carpeta (%s)',
     async (ruta) => {
       const respuesta = await conSpa().request(ruta);
 
@@ -239,16 +274,17 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
     },
   );
 
-  it('CA-INF-01: falla al crear la app si la carpeta no tiene index.html', () => {
+  it('TEC: falla al crear la app si la carpeta no tiene index.html', () => {
     expect(() =>
       crearApp({
+        ...sinSesion,
         verificadorBd: VerificadorBaseDatosFalso.disponible(),
         dirEstaticos: join(raiz, 'no-existe'),
       }),
     ).toThrow('index.html');
   });
 
-  it('CA-INF-01: sin carpeta de estáticos, / responde 404', async () => {
+  it('TEC: sin carpeta de estáticos, / responde 404', async () => {
     const respuesta = await appDisponible().request('/');
 
     expect(respuesta.status).toBe(404);
@@ -269,8 +305,9 @@ describe('cabeceras de seguridad (docs/06-seguridad-rbac.md §8.5)', () => {
   it.each([
     ['200', appDisponible, '/api/v1/salud', 200],
     ['503', appCaida, '/api/v1/salud', 503],
-    ['404', appDisponible, '/api/v1/no-existe', 404],
-  ])('CA-INF-01: la respuesta %s las incluye', async (_, crear, ruta, estado) => {
+    ['401', appDisponible, '/api/v1/no-existe', 401],
+    ['404', appConSesion, '/api/v1/no-existe', 404],
+  ])('TEC: la respuesta %s las incluye', async (_, crear, ruta, estado) => {
     const respuesta = await crear().request(ruta);
 
     expect(respuesta.status).toBe(estado);
@@ -279,7 +316,7 @@ describe('cabeceras de seguridad (docs/06-seguridad-rbac.md §8.5)', () => {
     }
   });
 
-  it('CA-INF-01: no envía Strict-Transport-Security por HTTP', async () => {
+  it('TEC: no envía Strict-Transport-Security por HTTP', async () => {
     const respuesta = await appDisponible().request('/api/v1/salud');
 
     expect(respuesta.headers.get('Strict-Transport-Security')).toBeNull();
@@ -288,7 +325,7 @@ describe('cabeceras de seguridad (docs/06-seguridad-rbac.md §8.5)', () => {
   it.each([
     ['directo', 'https://sgd.test/api/v1/salud', {}],
     ['detrás del proxy', '/api/v1/salud', { 'X-Forwarded-Proto': 'https' }],
-  ])('CA-INF-01: envía Strict-Transport-Security con HTTPS %s', async (_, url, headers) => {
+  ])('TEC: envía Strict-Transport-Security con HTTPS %s', async (_, url, headers) => {
     const respuesta = await appDisponible().request(url, { headers });
 
     expect(respuesta.headers.get('Strict-Transport-Security')).toBe(

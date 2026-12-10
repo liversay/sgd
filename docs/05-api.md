@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.4"
+version: "0.5"
 date: 2026-12-09
 ---
 
@@ -35,22 +35,22 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
 
 ### 1.2 Autenticación (Better Auth)
 
-- Las rutas **`/api/auth/*`** las monta y gestiona **Better Auth** (no forman parte de `/api/v1` ni de este contrato). Las que usa la SPA son:
+- Las rutas **`/api/auth/*`** las monta y gestiona **Better Auth** (no forman parte de `/api/v1`). Solo están abiertas `sign-in/email`, `sign-out` y `get-session`; **cualquier otra ruta de Better Auth responde `404 NO_ENCONTRADO`**, incluidas las de alta de cuentas (BR-64, CA-AUT-06):
 
   | Método | Ruta | Uso |
   | --- | --- | --- |
   | POST | `/api/auth/sign-in/email` | Inicio de sesión con correo y contraseña. Aplica el bloqueo por intentos fallidos (BR-64) |
   | POST | `/api/auth/sign-out` | Cierre de sesión |
-  | POST | `/api/auth/change-password` | Cambio de contraseña del propio usuario |
-  | GET | `/api/auth/get-session` | Sesión actual (lo usa el middleware y la SPA al arrancar) |
+  | POST | `/api/auth/change-password` | Cambio de contraseña del propio usuario. **Todavía cerrada** (`404`): se abre cuando se implemente el cambio de contraseña (#17) |
+  | GET | `/api/auth/get-session` | Sesión actual de Better Auth. La SPA no la usa para saber si hay sesión: usa `GET /api/v1/sesion` |
 
-- La sesión viaja en una **cookie** emitida por Better Auth con `HttpOnly`, `Secure` (en producción) y `SameSite=Lax`. La API no acepta tokens en cabeceras `Authorization`.
-- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo.
+- La sesión viaja en una **cookie** emitida por Better Auth con `HttpOnly`, `SameSite=Lax` y, si `BETTER_AUTH_URL` es `https`, `Secure`. La API no acepta tokens en cabeceras `Authorization`, y las respuestas de `/api/auth/*` no incluyen el token de sesión en el cuerpo.
+- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo. Hoy (#15) carga el perfil y `activo`; la oficina y los roles activos llegan con #16 y #17.
 - El perfil, los permisos efectivos y los parámetros que necesita la SPA se obtienen con `GET /api/v1/sesion` (§5.1).
 
 ### 1.3 Protección CSRF
 
-- Toda petición con método distinto de `GET`, `HEAD` u `OPTIONS` a `/api/v1` y `/api/auth` debe traer una cabecera `Origin` (o, en su defecto, `Referer`) que coincida con la lista de orígenes de confianza (`TRUSTED_ORIGINS`). Se usa el middleware `csrf()` de Hono en `/api/v1` y la opción `trustedOrigins` de Better Auth en `/api/auth`.
+- Toda petición con método distinto de `GET`, `HEAD` u `OPTIONS` a `/api/v1` y `/api/auth` debe traer una cabecera `Origin` (o, en su defecto, `Referer`) que coincida con la lista de orígenes de confianza (`TRUSTED_ORIGINS`), sea cual sea el tipo de contenido. Lo comprueba un **middleware propio** de la API (el `csrf()` de Hono solo revisa formularios), antes de la sesión y de Better Auth, así que una petición de otro origen no cuenta como intento de inicio de sesión. Better Auth conserva además su comprobación (`trustedOrigins`). Un cliente que no sea un navegador debe enviar `Origin`.
 - La cookie `SameSite=Lax` impide que otro sitio envíe la cookie en peticiones `POST` cruzadas.
 - Las rutas `GET` **no modifican datos de negocio**. La única excepción es que cada exportación CSV deja su propio evento en la bitácora (BR-74).
 - Si la verificación falla, la respuesta es `403 CSRF_INVALIDO`.
@@ -119,6 +119,12 @@ Todos los errores usan la misma estructura:
 | 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, extracción de PDF, exportaciones) | — |
 | 500 | `ERROR_INTERNO` | Error no controlado; el detalle técnico solo va al log | — |
 | 503 | `SERVICIO_NO_DISPONIBLE` | Base de datos no disponible | — |
+
+**Inicio de sesión (`POST /api/auth/sign-in/email`).** Sus errores usan el mismo formato:
+
+- `401 NO_AUTENTICADO` con el mensaje único «Credenciales inválidas o cuenta bloqueada» para **cualquier** rechazo: correo inexistente, contraseña incorrecta, cuenta bloqueada, usuario sin perfil o inactivo, y también un cuerpo mal formado o que no cumple el formato (aquí no se responde `400` ni `422`), para no revelar qué cuentas existen (BR-64).
+- `429 DEMASIADAS_SOLICITUDES` con la cabecera `Retry-After` (segundos) al superar 5 peticiones por minuto por IP ([06 §8.4](06-seguridad-rbac.md)).
+- `403 CSRF_INVALIDO` si el origen no es de confianza (§1.3).
 
 **Criterio 409 frente a 422:** `409` indica un conflicto con el **estado actual** del recurso (otro usuario pudo cambiarlo; refrescar puede resolverlo). `422` indica que la petición **por sí misma** incumple una regla.
 
@@ -219,7 +225,7 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | Usuario actual: `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | **Hoy** (#15) entrega `id`, `nombreCompleto`, `cargo`, `area: null` y `roles` y `permisos` vacíos; el resto llega con #16, #17 y #29. Contrato completo: usuario actual con `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
 | GET | `/salud` | Público (sin sesión) | — | Comprobación de salud para Compose, el balanceador y la SPA. `200` con `{ "datos": { "estado": "ok", "baseDatos": "ok" } }` si la base responde a `select 1`; la comprobación espera como máximo 2 s. `503` con el formato de error de §2 (`SERVICIO_NO_DISPONIBLE`, mensaje «La base de datos no responde.» y `traceId`) si no responde o se agota el tiempo, sin detalles internos: la causa solo va al log |
 
 ### 5.2 Documentos administrativos — `/documentos/administrativos`
@@ -1071,3 +1077,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: acciones de permiso definitivas (`ENVIAR`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`, `VERIFICAR`); acción `REASIGNAR` y `responsable`; motivos del catálogo en rechazar, devolver y anular; devolución al registrador; catálogos de motivos y parámetros; sellos de bitácora; feriados con `id` y `activo`; desvínculo de expedientes; `fechaVencimiento` y `claseValor`; exportaciones de listados; se eliminan las rutas `DELETE` |
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: el documento nace `EN_TRAMITE` y se elimina la acción `ENVIAR`; plazo único por oficina (`oficinaIngresoEn`, `oficinaVenceEn`, `areaActual`) sin plazo por etapa; se eliminan las rutas de adjuntos y versiones, monedas y tipos de cambio; montos solo en B/. sin campo de moneda; registro desde PDF en 2 pasos con `POST …/extraer` y `pdfOrigenNombre` / `pdfOrigenSha256`; CRUD de reglas de extracción y de feriados con recálculo de vencimientos; alcance de oficina (`TODAS` / `PROPIA`) en permisos, listados, bandejas, expedientes y SIG; edición solo en `DEVUELTO`; anulación sin `motivoAnulacion`; jefe obligatorio por oficina; advertencias de BR-43 al configurar flujos; descarga de sellos y verificación con un sello opcional; rangos de parámetros de BR-90; citas renumeradas (BR-45 a BR-49); se cierran API-01 a API-08 de v0.2 y quedan los nuevos API-09 a API-12 |
 | 0.4 | 2026-12-09 | Agrega `GET /api/v1/salud` (§5.1 y §7), público, con `200` y `503` `SERVICIO_NO_DISPONIBLE` en el formato de error de §2 (issue #14) |
+| 0.5 | 2026-12-09 | Autenticación (issue #15): §1.2 solo quedan abiertas `sign-in/email`, `sign-out` y `get-session` (el resto responde `404`; `change-password` se abrirá con #17) y el token no viaja en el cuerpo; §1.3 CSRF con un middleware propio en `/api/v1` y `/api/auth` en lugar de `csrf()` de Hono; §2.1 respuestas del inicio de sesión (`401` genérico para cualquier rechazo, `429` con `Retry-After`); §5.1 campos que `/sesion` entrega hoy |

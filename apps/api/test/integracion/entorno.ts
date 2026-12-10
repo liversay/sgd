@@ -7,6 +7,13 @@ export const entornoPrueba = parseEnv(
   readFileSync(new URL('../../../../.env.test', import.meta.url), 'utf8'),
 ) as Record<string, string>;
 
+/** Las variables de Better Auth que `main` exige, con los valores ficticios de `.env.test`. */
+export function stubEnvAuth(stub: (nombre: string, valor: string) => unknown) {
+  for (const nombre of ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'TRUSTED_ORIGINS']) {
+    stub(nombre, entornoPrueba[nombre]!);
+  }
+}
+
 /** URL del servidor de pruebas, con las credenciales de `base` o, sin ella, las de administrador. */
 export function urlDe(baseDatos: string, base?: string): string {
   const url = new URL(process.env.TEST_ADMIN_DATABASE_URL!);

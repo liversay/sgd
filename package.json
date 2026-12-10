@@ -16,7 +16,8 @@
     "test:cov:unit": "COBERTURA=unit vitest run --project unit --project web --coverage",
     "test:cov:total": "COBERTURA=total vitest run --coverage",
     "test:e2e": "playwright test",
-    "build": "pnpm -r --if-present run build"
+    "build": "pnpm -r --if-present run build",
+    "seed:admin": "pnpm --filter @sgd/api seed:admin"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

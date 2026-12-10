@@ -1,0 +1,135 @@
+import { randomUUID } from 'node:crypto';
+import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
+import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
+import { RepositorioUsuariosDrizzle } from '../../src/infraestructura/auth/repositorio-usuarios.js';
+import { crearConexion } from '../../src/infraestructura/db/conexion.js';
+import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
+import { RelojSistema } from '../../src/infraestructura/reloj-sistema.js';
+import { crearApp } from '../../src/presentacion/app.js';
+import { ParametrosEnMemoria } from '../falsos/parametros-en-memoria.js';
+import { consultar, entornoPrueba } from './entorno.js';
+
+export const ORIGEN = entornoPrueba.TRUSTED_ORIGINS!;
+export const CONTRASENA = 'contraseña-correcta-de-prueba';
+export const MENSAJE_FALLO = 'Credenciales inválidas o cuenta bloqueada';
+
+/** API completa (Better Auth incluido) sobre la base `urlApp`, con el limitador apagado por defecto. */
+export function prepararApi({
+  urlApp,
+  secreto = entornoPrueba.BETTER_AUTH_SECRET!,
+  reloj = new RelojSistema(),
+  parametros = new ParametrosEnMemoria(),
+  limiteActivo = false,
+  confiarEnProxy = false,
+}: {
+  urlApp: string;
+  secreto?: string;
+  reloj?: Reloj;
+  parametros?: Parametros;
+  limiteActivo?: boolean;
+  confiarEnProxy?: boolean;
+}) {
+  const db = crearConexion(urlApp);
+  const auth = crearAuth({
+    db,
+    parametros,
+    reloj,
+    config: {
+      secreto,
+      url: entornoPrueba.BETTER_AUTH_URL!,
+      origenesConfiables: [ORIGEN],
+      limiteActivo,
+    },
+  });
+  const app = crearApp({
+    verificadorBd: new VerificadorBaseDatosPg(db),
+    auth,
+    perfiles: new RepositorioUsuariosDrizzle(db),
+    origenesConfiables: [ORIGEN],
+    confiarEnProxy,
+  });
+  return { app, auth, cerrar: () => db.$client.end() };
+}
+
+/** Correo único: las pruebas de un archivo comparten la base del worker. */
+export const correoNuevo = () => `ana.${randomUUID()}@sgd.test`;
+
+/** Crea `user` y `account` con Better Auth y, si se pide, el perfil `usuario`. */
+export async function crearCuenta(
+  auth: Auth,
+  urlApp: string,
+  {
+    email,
+    password = CONTRASENA,
+    perfil = true,
+    activo = true,
+  }: { email: string; password?: string; perfil?: boolean; activo?: boolean },
+): Promise<string> {
+  const contexto = await auth.$context;
+  const user = await contexto.internalAdapter.createUser(
+    { email, name: 'Ana Pérez' },
+    { method: 'admin' },
+  );
+  await contexto.internalAdapter.linkAccount({
+    userId: user.id,
+    providerId: 'credential',
+    accountId: user.id,
+    password: await contexto.password.hash(password),
+  });
+  if (perfil) {
+    await consultar(
+      urlApp,
+      `INSERT INTO usuario (id, nombre_completo, activo) VALUES ('${user.id}', 'Ana Pérez', ${activo})`,
+    );
+  }
+  return user.id;
+}
+
+export function iniciarSesion(
+  app: { request: (ruta: string, init: RequestInit) => Response | Promise<Response> },
+  email: unknown,
+  password: unknown,
+  extra: Record<string, unknown> = {},
+) {
+  return app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGEN },
+    body: JSON.stringify({ email, password, ...extra }),
+  });
+}
+
+/** Las cookies de `Set-Cookie` como cabecera `Cookie`. */
+export function cookieDe(respuesta: Response): string {
+  return respuesta.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';')[0])
+    .join('; ');
+}
+
+export async function sesionesDe(urlApp: string, usuarioId: string): Promise<number> {
+  const filas = await consultar(
+    urlApp,
+    `SELECT count(*)::int AS n FROM session WHERE user_id = '${usuarioId}'`,
+  );
+  return filas[0]!.n as number;
+}
+
+export async function estadoDe(urlApp: string, usuarioId: string) {
+  const filas = await consultar(
+    urlApp,
+    `SELECT intentos_fallidos, bloqueado_hasta FROM usuario WHERE id = '${usuarioId}'`,
+  );
+  return filas[0] as { intentos_fallidos: number; bloqueado_hasta: Date | null };
+}
+
+/** Estado, cuerpo sin `traceId` y cabeceras que importan: lo que distingue una respuesta de otra. */
+export async function huella(respuesta: Response) {
+  const cuerpo = (await respuesta.json()) as { error?: { traceId?: string } };
+  if (cuerpo.error) delete cuerpo.error.traceId;
+  return {
+    estado: respuesta.status,
+    cuerpo,
+    cookies: respuesta.headers.getSetCookie(),
+    tipo: respuesta.headers.get('Content-Type'),
+  };
+}

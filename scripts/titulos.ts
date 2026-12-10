@@ -35,11 +35,16 @@ function quitarComentarios(fuente: string): string {
 const TITULO = /^[ \t]*(?:it|test|describe)(?:\.(\w+))?\(\s*(['"`])((?:\\.|(?!\2).)*)\2/gm;
 const DESACTIVADOS = new Set(['skip', 'todo', 'skipIf', 'runIf', 'fails']);
 
-export function extraerTitulos(fuente: string): string[] {
-  const titulos: string[] = [];
+export interface TituloDePrueba {
+  titulo: string;
+  archivo: string;
+}
+
+export function extraerTitulos(fuente: string, archivo: string): TituloDePrueba[] {
+  const titulos: TituloDePrueba[] = [];
   for (const m of quitarComentarios(fuente).matchAll(TITULO)) {
     if (m[1] && DESACTIVADOS.has(m[1])) continue;
-    titulos.push(m[3] ?? '');
+    titulos.push({ titulo: m[3] ?? '', archivo });
   }
   return titulos;
 }

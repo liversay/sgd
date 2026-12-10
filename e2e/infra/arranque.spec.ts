@@ -1,19 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-
-// `docker compose` lee estas variables; con otras definidas se comprueba otro entorno levantado.
-const compose = (...argumentos: string[]) =>
-  execFileSync('docker', ['compose', ...argumentos], {
-    encoding: 'utf8',
-    env: {
-      COMPOSE_FILE: 'docker-compose.yml:docker-compose.test.yml',
-      COMPOSE_ENV_FILES: '.env.test',
-      ...process.env,
-    },
-  })
-    .split('\n')
-    .filter(Boolean)
-    .sort();
+import { compose, iniciarSesion } from '../entorno.js';
 
 test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volumen de PDF', async ({
   page,
@@ -27,6 +13,7 @@ test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volum
   });
 
   const respuesta = await page.goto('/');
+  await iniciarSesion(page);
 
   await expect(page.getByText('Base de datos: conectada')).toBeVisible();
   // Sin la cabecera, la ausencia de violaciones no probaría nada.

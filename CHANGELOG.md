@@ -14,12 +14,22 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Pruebas unitarias, de integración (PostgreSQL real con Testcontainers), de componentes (MSW) y E2E (Playwright sobre Compose).
 - `pnpm trazabilidad`: informe BR/CA → pruebas, incremental con `trazabilidad.config.json`; umbrales de cobertura por capa.
 - Pipeline de GitHub Actions (`lint`, `typecheck`, `unit`, `integration`, `security`, `build`, `e2e`).
+- Inicio y cierre de sesión con correo y contraseña (Better Auth), sin registro público, con cookie `HttpOnly` y sesión de 8 horas (#15).
+- Todo `/api/v1` exige sesión salvo `salud`; `GET /api/v1/sesion` devuelve el perfil (#15).
+- Bloqueo de la cuenta tras 5 intentos fallidos durante 15 minutos, con revocación de sus sesiones, y límite de 5 inicios de sesión por minuto e IP (#15).
+- Protección CSRF por `Origin` en `/api/v1` y `/api/auth` (#15).
+- *Seed* idempotente del primer administrador (`ADMIN_*`, `pnpm seed:admin`) (#15).
+- Pantalla de inicio de sesión, cierre de sesión y cierre automático tras 30 minutos de inactividad (#15).
+- E2E de `CA-AUT-02`, `CA-AUT-03`, `CA-AUT-04` y `CA-AUT-06`, que pasan a exigidos en la trazabilidad (#15).
 
 ### Cambiado
 - El núcleo de la bitácora (BR-70 a BR-72) se adelanta a M1 como #34, antes del RBAC (#16); #25 queda con la verificación y el sello diario. `docs/09` v0.5, `docs/12` v0.2 (orden de M1 y convención de merge) y `docs/10` v0.5. Sin protección de rama: CA-INF-03 y §8.2 pasan a ser una convención de quien revisa.
 - `docs/09` v0.4: CA-INF-02 indica el issue que hace pasar cada ejemplo (#16, #17, #19, #25) y se completa con #25.
 - `docs/10` v0.4: trazabilidad incremental, `test.projects` de Vitest 5, sin `dependency-review-action` y umbrales de cobertura por job.
 - README con requisitos, arranque con Compose, desarrollo local y comandos de prueba.
+- La API necesita `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` y `TRUSTED_ORIGINS` para arrancar: un `.env` anterior debe agregarlas (#15).
+- `docs/05` v0.5, `docs/06` v0.4 y `docs/09` v0.5 (mensaje de `CA-AUT-02`) con la autenticación implementada (#15).
+- La trazabilidad de los criterios exigidos solo cuenta pruebas de integración y E2E; las técnicas usan `TEC:` (`docs/10` v0.5) (#15).
 
 ## [0.1.0] - 2026-12-06
 

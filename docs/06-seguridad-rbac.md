@@ -1,7 +1,7 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.3"
-date: 2026-12-08
+version: "0.4"
+date: 2026-12-09
 ---
 
 # Seguridad y RBAC
@@ -26,8 +26,8 @@ Este documento explica cómo el SGD autentica a los usuarios, cómo decide qué 
 ### 2.1 Método
 
 - **Email y contraseña** (`emailAndPassword` de Better Auth). No hay inicio de sesión con proveedores externos en el MVP.
-- **Sin registro público** (BR-64): se configura `disableSignUp: true`. La pantalla de login no ofrece «Crear cuenta» y el endpoint de registro de Better Auth responde error.
-- Better Auth usa su adaptador Drizzle y guarda usuarios, credenciales y sesiones en PostgreSQL (tablas `user`, `account`, `session`, `verification`). Esas tablas las genera su CLI y no se modifican a mano.
+- **Sin registro público** (BR-64): se configura `disableSignUp: true` y, como eso solo responde `400`, la ruta de alta se desactiva (`disabledPaths`) y responde `404`. La API solo atiende `sign-in/email`, `sign-out` y `get-session` ([05-api.md §1.2](05-api.md)). La pantalla de login no ofrece «Crear cuenta».
+- Better Auth usa su adaptador Drizzle y guarda usuarios, credenciales y sesiones en PostgreSQL (tablas `user`, `account`, `session`, `verification`). Su CLI genera el esquema de Drizzle como punto de partida y el esquema versionado se ajusta a [04-modelo-de-datos.md](04-modelo-de-datos.md): ids `uuid` v7, `timestamptz` y nombres en *snake_case*. Son cambios de tipos y nombres, no de estructura; si una versión de Better Auth cambia su esquema, hay que regenerarlo y volver a ajustarlo. El límite de peticiones usa además la tabla `rate_limit`.
 
 ### 2.2 Relación entre `user` y `usuario`
 
@@ -60,9 +60,11 @@ Un usuario **no se borra** (BR-50): se desactiva (`usuario.activo = false`). Al 
 
 Quitarle un rol a un usuario desactiva la fila de `usuario_rol` (`activo = false`); no se borra (BR-50).
 
-El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de contraseña (`POST /usuarios/:id/restablecer-contrasena`) exigen `SEGURIDAD · EDITAR`. El primer administrador se crea con un script de *seed* que se ejecuta una sola vez al instalar el sistema y lee sus datos de variables de entorno.
+El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de contraseña (`POST /usuarios/:id/restablecer-contrasena`) exigen `SEGURIDAD · EDITAR`. El primer administrador se crea con un script de *seed* que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD`. En Docker corre en cada arranque del contenedor, después de las migraciones, y en desarrollo con `pnpm seed:admin`. Es idempotente: si el correo ya existe no cambia nada, y si falta alguna variable se omite. Un valor no válido detiene el arranque. El administrador queda sin oficina ni roles hasta #17 y #16.
 
 ### 2.4 Política de contraseñas
+
+**Estado (#15):** se aplican la longitud y el hash. La lista de contraseñas comunes, la comprobación contra el email y el nombre, el cambio en el primer acceso, el cambio y el restablecimiento todavía no existen (#17).
 
 | Regla | Valor por defecto |
 | --- | --- |
@@ -77,22 +79,23 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 
 | Aspecto | Configuración |
 | --- | --- |
-| Cookie | `HttpOnly`, `Secure` (en producción), `SameSite=Lax`, `Path=/`, con el prefijo de Better Auth. El token nunca se expone a JavaScript |
+| Cookie | `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` si `BETTER_AUTH_URL` es `https`, con el prefijo de Better Auth. El token nunca se expone a JavaScript: tampoco va en el cuerpo de las respuestas |
 | Almacenamiento | Tabla `session` de PostgreSQL. Se puede revocar del lado del servidor |
-| Expiración | **8 horas** (`expiresIn`), una jornada laboral. La sesión se renueva al usarla, como máximo una vez por hora (`updateAge`) |
-| Inactividad | La SPA cierra la sesión después de 30 minutos sin actividad. El servidor la rechaza cuando expira |
+| Expiración | **8 horas** (`expiresIn`), una jornada laboral. La sesión se renueva al usarla, como máximo una vez por hora (`updateAge`). El campo `rememberMe` que envíe el cliente se ignora |
+| Inactividad | La SPA cierra la sesión después de 30 minutos sin actividad, contados entre todas las pestañas, también si al recargar o reabrir la página el plazo ya venció. Si el cierre falla, oculta el contenido y reintenta. Es un control del navegador: el servidor no mide la inactividad y rechaza la sesión cuando expira |
 | Cierre de sesión | `POST /api/auth/sign-out` borra la sesión en la base de datos y la cookie. La SPA limpia la caché de TanStack Query |
-| Revocación | Al desactivar un usuario, al cambiar o restablecer su contraseña o al bloquearlo se revocan sus sesiones |
-| Caché de cookie | Si se activa el *cookie cache* de Better Auth, su duración no supera 5 minutos, para que una revocación se aplique rápido |
+| Revocación | Al desactivar un usuario, al cambiar o restablecer su contraseña o al bloquearlo se revocan sus sesiones. Hoy (#15) se revocan al bloquearlo (si el intento que bloquea trae la contraseña correcta, se cierran las anteriores y queda la nueva); a un usuario inactivo `/api/v1` lo rechaza en cada petición, y el resto llega con #17 |
+| Caché de cookie | Desactivada: la sesión se consulta en la base en cada petición, así una sesión cerrada o revocada deja de valer al instante (CA-AUT-04) |
 
 ### 2.6 Bloqueo por intentos fallidos (BR-64)
 
-- **Por cuenta:** cada inicio de sesión fallido incrementa `usuario.intentos_fallidos`. Al llegar a `login_max_intentos` (5 por defecto, entero de 1 a 20), la cuenta se bloquea durante `login_bloqueo_minutos` (15 por defecto, entero de 1 a 1440): se fija `usuario.bloqueado_hasta = ahora + N minutos`. Ambos valores son parámetros de la tabla `parametro` (BR-90).
+- **Por cuenta:** cada inicio de sesión fallido de un usuario activo incrementa `usuario.intentos_fallidos`. Al llegar a `login_max_intentos` (5 por defecto, entero de 1 a 20), la cuenta se bloquea durante `login_bloqueo_minutos` (15 por defecto, entero de 1 a 1440): se fija `usuario.bloqueado_hasta = ahora + N minutos`. Ambos valores son parámetros de la tabla `parametro` (BR-90).
 - Mientras `bloqueado_hasta` sea posterior a la hora actual, el inicio de sesión se rechaza aunque la contraseña sea correcta. Al vencer el plazo, la cuenta se desbloquea sola.
 - **Reinicio del contador** (BR-64): `intentos_fallidos` vuelve a 0 con un inicio de sesión correcto o cuando vence el bloqueo (en el primer intento posterior a `bloqueado_hasta`, que vuelve a contar desde cero). El administrador puede desbloquear antes de tiempo con `POST /usuarios/:id/desbloquear` (§2.3), que también lo pone en 0.
 - La respuesta de error es **la misma** para email inexistente, contraseña incorrecta y cuenta bloqueada («Credenciales inválidas o cuenta bloqueada»), para no revelar qué cuentas existen. Un email inexistente no tiene contador que incrementar.
-- El bloqueo y el desbloqueo se registran en la bitácora (BR-63): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear` con el actor, o como evento del sistema si vence el plazo y la cuenta vuelve a usarse. Los intentos fallidos individuales se registran en el log de la aplicación con la IP, sin la contraseña.
-- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión: el hook *before* rechaza si la cuenta está bloqueada y el hook *after* actualiza el contador. Complementa la limitación por IP de §8.4.
+- Al bloquearse la cuenta se **revocan sus sesiones abiertas** (§2.5). Consecuencia: quien conozca un correo puede cerrar la sesión de esa persona y bloquearla fallando 5 veces.
+- El bloqueo y el desbloqueo se registran en la bitácora (BR-63): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear` con el actor, o como evento del sistema si vence el plazo y la cuenta vuelve a usarse. Los intentos fallidos individuales se registran en el log de la aplicación con la IP, sin la contraseña. **Pendiente:** los eventos de bitácora (#34) y el log con la IP todavía no existen; tampoco el desbloqueo manual (#17) ni la tabla `parametro` (#29): hasta entonces rigen los valores por defecto de BR-90.
+- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido. Las sesiones se revocan en el hook *before*, en cuanto la reserva fija el bloqueo y antes de verificar: así vale aunque la petición falle después, y si ese intento era correcto se cierran las sesiones anteriores y la nueva se conserva. Complementa la limitación por IP de §8.4.
 
 ## 3. Modelo RBAC
 
@@ -526,7 +529,7 @@ La SPA consulta `GET /api/v1/sesion` al iniciar sesión y lo guarda con TanStack
 ### 8.1 CSRF
 
 - La cookie de sesión es `SameSite=Lax`, lo que ya impide que otro sitio la envíe en un `POST`.
-- El middleware `csrf()` de Hono rechaza las peticiones que cambian estado (`POST`, `PUT`, `PATCH`) cuyo `Origin` no coincide con el de la aplicación. Better Auth hace la misma comprobación en sus rutas (`trustedOrigins`).
+- Un middleware propio, en `/api/v1` y `/api/auth`, rechaza con `403 CSRF_INVALIDO` las peticiones que no son `GET`, `HEAD` ni `OPTIONS` cuyo `Origin` (o `Referer`) no está en `TRUSTED_ORIGINS`, sin importar el tipo de contenido: el `csrf()` de Hono solo revisa formularios. Better Auth conserva además su comprobación (`trustedOrigins`).
 - Las peticiones `GET` no cambian datos de negocio; las exportaciones solo insertan su evento en la bitácora (BR-74).
 - La API sirve la SPA desde el mismo origen, así que no se habilita CORS.
 
@@ -564,6 +567,8 @@ El PDF solo sirve para extraer datos (BR-06): llega únicamente a `POST /documen
 
 Al superar el límite se responde `429` con la cabecera `Retry-After`.
 
+**Estado (#15):** está el del inicio de sesión (Better Auth aplica además su límite general de 100 peticiones cada 10 s a sus otras rutas abiertas); los demás llegan con sus rutas. La IP es la de la conexión; con un proxy inverso de confianza delante se pone `TRUST_PROXY=true` y se usa la última de `X-Forwarded-For`. Tras Docker Desktop (y con `localhost` en Linux) los clientes llegan con la IP de la puerta de enlace de Docker, así que todos comparten el límite de 5 inicios de sesión por minuto.
+
 ### 8.5 Cabeceras de seguridad
 
 Se aplican con el middleware `secureHeaders()` de Hono:
@@ -582,7 +587,7 @@ La API no revela detalles internos en los errores: responde un código y un mens
 
 ### 8.6 Secretos por variables de entorno
 
-- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `DATABASE_URL` (usuario de aplicación), `DATABASE_URL_MIGRACIONES` (usuario dueño), `PDF_FIRMA_SECRET` (firma del resultado de la extracción, API-10) y los datos del administrador inicial se leen de variables de entorno.
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`, `TRUST_PROXY`, `DATABASE_URL` (usuario de aplicación), `DATABASE_URL_MIGRACIONES` (usuario dueño), `PDF_FIRMA_SECRET` (firma del resultado de la extracción, API-10) y los datos del administrador inicial (`ADMIN_EMAIL`, `ADMIN_NOMBRE`, `ADMIN_PASSWORD`) se leen de variables de entorno. El proceso de la API no recibe `DATABASE_URL_MIGRACIONES` ni `ADMIN_*`, pero siguen en la configuración del contenedor: después de instalar conviene vaciar `ADMIN_*` y recrearlo.
 - En Docker Compose vienen de un archivo `.env` que **no se versiona**. El repositorio incluye solo un `.env.example` sin valores reales. En producción se recomiendan los *secrets* de Docker.
 - `BETTER_AUTH_SECRET` y `PDF_FIRMA_SECRET` tienen al menos 32 bytes aleatorios cada uno. Si se cambia `BETTER_AUTH_SECRET`, se invalidan todas las sesiones; si se cambia `PDF_FIRMA_SECRET`, solo se invalidan las extracciones aún no registradas.
 - Los logs y la bitácora nunca guardan contraseñas, tokens de sesión ni cookies.
@@ -602,6 +607,7 @@ Se usan dos usuarios de PostgreSQL:
 | `documento`, `secuencia_documento`, `secuencia_expediente`, `documento_expediente`, `expediente`, `area`, `usuario`, `usuario_rol`, catálogos (incluidos `regla_extraccion`, `motivo`, `feriado` y `parametro`), flujos, `rol`, `permiso`, `notificacion` | ✔ | ✔ | ✔ | — |
 | `session`, `verification` (Better Auth) | ✔ | ✔ | ✔ | ✔ |
 | `user`, `account` (Better Auth) | ✔ | ✔ | ✔ | — |
+| `rate_limit` (límite de peticiones; Better Auth borra las filas vencidas) | ✔ | ✔ | ✔ | ✔ |
 
 - Sin `UPDATE` ni `DELETE` en `bitacora`, `movimiento` y `sello_bitacora` (BR-39, BR-71, BR-75), y sin `DELETE` en documentos, catálogos, permisos, asignaciones de roles ni vínculos con expedientes (BR-50): se desactivan con `activo = false`. Tampoco se otorga `TRUNCATE`.
 - `usuario_rol` tiene columna `activo`, así que quitar un rol es un `UPDATE` y la bitácora guarda el antes y el después (`usuario_rol.quitar`).
@@ -666,3 +672,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: acciones `VER_CONFIDENCIAL`, `ENVIAR`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR` y `VERIFICAR` en lugar de la correspondencia provisional; anulación en `TRAMITACION`; confidencialidad y anulación sin depender del nombre de los roles; definición de «a cargo» y de participación en el flujo; combinaciones válidas de módulo, acción y alcance; bloqueo de cuenta con `intentos_fallidos` y `bloqueado_hasta`; permisos revocados con `activo`; matriz de roles ampliada; `/sesion` en lugar de `/me` |
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: alcance de oficina `TODAS` / `PROPIA` en el permiso (BR-65), en la resolución, en el filtrado SQL, en la caché y en la SPA; matriz con `APROBADOR` (jefe) en `PROPIA`, `GERENCIA` en `TODAS` y SIG de oficina para el jefe; se elimina la acción `ENVIAR` y el estado `REGISTRADO` (BR-32); edición solo en `DEVUELTO` con `REGISTRO · EDITAR`; anulación en `EN_TRAMITE` o `DEVUELTO`; pasada definida por BR-37; confidenciales visibles para quienes actuaron (BR-62); reasignación por el jefe de la oficina actual y jefe obligatorio (BR-41, BR-42); `usuario_rol.activo` sin `DELETE`; reinicio del contador de BR-64; PDF procesado en memoria y sin almacenamiento, con hash firmado y protección contra ReDoS; módulos sin monedas ni tipos de cambio y con reglas de extracción y feriados; se cierran SEG-01 a SEG-06 de v0.2 y quedan los nuevos SEG-07 y SEG-08 |
+| 0.4 | 2026-12-09 | Autenticación (issue #15): rutas de Better Auth cerradas (§2.1) y esquema generado ajustado a 04 (§2.1); *seed* del administrador (§2.3, §8.6); sesiones sin caché de cookie, `rememberMe` ignorado, inactividad también al recargar y revocación al bloquear (§2.5); intento reservado antes de verificar (§2.6); CSRF con middleware propio (§8.1); tabla `rate_limit` en la matriz de privilegios (§8.7); se indica lo que aún no está implementado (§2.4, §2.5, §2.6, §8.4) |
