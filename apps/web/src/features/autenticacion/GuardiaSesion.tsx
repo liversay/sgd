@@ -12,7 +12,8 @@ export function GuardiaSesion({ children }: { children: ReactNode }) {
   const { data, isPending, refetch } = useSesion();
 
   // Con datos manda el último que se supo: un fallo de red al revalidar no expulsa a nadie.
-  if (data) return <SesionIniciada>{children}</SesionIniciada>;
+  // `key`: si cambia la persona, el contenido se monta de nuevo y no conserva nada de la anterior.
+  if (data) return <SesionIniciada key={data.id}>{children}</SesionIniciada>;
   if (data === null) return <PantallaLogin />;
   if (isPending) return <p role="status">Comprobando la sesión…</p>;
   return (
@@ -30,7 +31,23 @@ export function GuardiaSesion({ children }: { children: ReactNode }) {
 function SesionIniciada({ children }: { children: ReactNode }) {
   const { mutate, isPending, isError } = useCerrarSesion();
   const cerrar = () => mutate();
-  useInactividad(MINUTOS_DE_INACTIVIDAD, cerrar);
+  const vencida = useInactividad(MINUTOS_DE_INACTIVIDAD, cerrar);
+
+  // Venció el plazo: nada protegido a la vista, aunque el servidor aún no haya cerrado la sesión.
+  // Tampoco el formulario, porque la cookie sigue valiendo.
+  if (vencida) {
+    if (!isError) return <p role="status">Cerrando la sesión por inactividad…</p>;
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p role="alert" className="text-destructive">
+          La sesión venció por inactividad, pero no se pudo cerrar. Revise la conexión.
+        </p>
+        <Button variant="outline" onClick={cerrar}>
+          Reintentar
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <>

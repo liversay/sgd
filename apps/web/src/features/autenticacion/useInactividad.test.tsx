@@ -71,6 +71,23 @@ describe('useInactividad', () => {
     expect(alCerrar).toHaveBeenCalledTimes(2);
   });
 
+  it('BR-61: al montar con una marca vencida cierra sin pisarla y lo indica', () => {
+    const marca = String(Date.now() - 31 * MINUTO);
+    localStorage.setItem('sgd.ultimaActividad', marca);
+    const { alCerrar, result } = montar();
+    expect(alCerrar).toHaveBeenCalledTimes(1);
+    expect(result.current).toBe(true);
+    expect(localStorage.getItem('sgd.ultimaActividad')).toBe(marca);
+  });
+
+  it('BR-61: al montar con una marca reciente la renueva y no cierra', () => {
+    localStorage.setItem('sgd.ultimaActividad', String(Date.now() - 29 * MINUTO));
+    const { alCerrar, result } = montar();
+    expect(result.current).toBe(false);
+    avanzar(29);
+    expect(alCerrar).not.toHaveBeenCalled();
+  });
+
   it('TEC: al desmontarse deja de contar', () => {
     const { alCerrar, unmount } = montar();
     unmount();

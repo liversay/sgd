@@ -1,10 +1,12 @@
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, useQuery } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { conSesion, errorApi, montar, responderSesion, sinSesion } from '../../../test/api';
+import { conSesion, errorApi, montar, perfil, responderSesion, sinSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { App } from '../../App';
+import { GuardiaSesion } from './GuardiaSesion';
 
 const MINUTO = 60_000;
 const formulario = () => screen.findByRole('button', { name: 'Iniciar sesión' });
@@ -26,6 +28,22 @@ function servidorConSesion(abierta: boolean) {
     }),
   );
   return { estado, consultas };
+}
+
+const revalidar = () => {
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+};
+const marcarHace = (minutos: number) =>
+  localStorage.setItem('sgd.ultimaActividad', String(Date.now() - minutos * MINUTO));
+function iniciarSesion() {
+  fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+    target: { value: 'ana@sgd.test' },
+  });
+  fireEvent.change(screen.getByLabelText('Contraseña'), {
+    target: { value: 'ficticia-de-prueba' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 }
 
 describe('GuardiaSesion', () => {
@@ -148,5 +166,106 @@ describe('GuardiaSesion', () => {
     await act(() => vi.advanceTimersByTimeAsync(MINUTO));
     expect(await formulario()).toBeDefined();
     expect(estado.cierres).toBe(1);
+  });
+
+  it('BR-61: al reabrir con la inactividad vencida cierra sin mostrar el contenido', async () => {
+    marcarHace(31);
+    const { estado } = servidorConSesion(true);
+    const hijo = vi.fn(() => <p>contenido protegido</p>);
+    const Hijo = hijo;
+    montar(
+      <GuardiaSesion>
+        <Hijo />
+      </GuardiaSesion>,
+    );
+    expect(await formulario()).toBeDefined();
+    expect(estado.cierres).toBe(1);
+    expect(hijo).not.toHaveBeenCalled();
+  });
+
+  it('BR-61: una marca antigua no cierra una sesión recién iniciada', async () => {
+    marcarHace(24 * 60);
+    const { estado } = servidorConSesion(false);
+    montar(<App />);
+    await formulario();
+    iniciarSesion();
+    expect(await botonCerrar()).toBeDefined();
+    expect(estado.cierres).toBe(0);
+  });
+
+  it('BR-61: al cerrar sesión se borra la marca de actividad', async () => {
+    servidorConSesion(true);
+    montar(<App />);
+    fireEvent.click(await botonCerrar());
+    await formulario();
+    expect(localStorage.getItem('sgd.ultimaActividad')).toBeNull();
+  });
+
+  it('BR-61: si vence la inactividad y sign-out falla, oculta el contenido y permite reintentar', async () => {
+    marcarHace(31);
+    const { estado } = servidorConSesion(true);
+    let caida = true;
+    servidor.use(
+      http.post('*/api/auth/sign-out', () => {
+        if (caida) return HttpResponse.error();
+        estado.abierta = false;
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    // Como en main.tsx: los efectos de montaje se ejecutan dos veces.
+    montar(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'La sesión venció por inactividad, pero no se pudo cerrar. Revise la conexión.',
+    );
+    expect(screen.queryByText(/Base de datos/)).toBeNull();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+
+    caida = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await formulario()).toBeDefined();
+  });
+
+  it('BR-61: si la sesión pasa a nula se limpia la caché', async () => {
+    const { estado } = servidorConSesion(true);
+    const { cliente } = montar(<App />);
+    await botonCerrar();
+    cliente.setQueryData(['documentos'], ['secreto']);
+
+    estado.abierta = false;
+    revalidar();
+
+    await formulario();
+    expect(cliente.getQueryData(['documentos'])).toBeUndefined();
+  });
+
+  it('BR-61: si cambia el usuario se limpia la caché y se vuelve a montar el contenido', async () => {
+    let usuario = perfil.id;
+    responderSesion(() => HttpResponse.json({ datos: { ...perfil, id: usuario } }));
+    function Documentos() {
+      const { data } = useQuery({
+        queryKey: ['documentos'],
+        queryFn: () => Promise.resolve(`documentos de ${usuario}`),
+        staleTime: Infinity,
+      });
+      return <p>{data}</p>;
+    }
+    const { cliente } = montar(
+      <GuardiaSesion>
+        <Documentos />
+      </GuardiaSesion>,
+    );
+    await screen.findByText(`documentos de ${perfil.id}`);
+    cliente.setQueryData(['otros'], ['secreto']);
+
+    usuario = '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0002';
+    revalidar();
+
+    expect(await screen.findByText(`documentos de ${usuario}`)).toBeDefined();
+    expect(cliente.getQueryData(['otros'])).toBeUndefined();
   });
 });
