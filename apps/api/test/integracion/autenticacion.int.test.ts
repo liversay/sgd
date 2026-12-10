@@ -202,7 +202,7 @@ describe('POST /api/auth/sign-out', () => {
     expect(await despues.json()).toBeNull();
   });
 
-  it('TEC: Better Auth rechaza el cierre de sesión con cookie desde un origen ajeno', async () => {
+  it('TEC: se rechaza el cierre de sesión con cookie desde un origen ajeno', async () => {
     const email = correoNuevo();
     const id = await cuenta({ email });
     const cookie = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));

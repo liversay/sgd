@@ -28,3 +28,15 @@ export interface RepositorioUsuarios {
    */
   guardarEstado(usuarioId: string, anterior: EstadoCuenta, nuevo: EstadoCuenta): Promise<boolean>;
 }
+
+export type PerfilUsuario = {
+  id: string;
+  nombreCompleto: string;
+  cargo: string | null;
+  activo: boolean;
+};
+
+/** Puerto de salida: perfil de negocio (`usuario`) de quien hace la petición. */
+export interface RepositorioPerfiles {
+  buscarPorId(usuarioId: string): Promise<PerfilUsuario | null>;
+}

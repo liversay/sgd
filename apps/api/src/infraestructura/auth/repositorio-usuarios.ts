@@ -2,12 +2,14 @@ import { and, eq, sql } from 'drizzle-orm';
 import type {
   CuentaDeAcceso,
   EstadoCuenta,
+  PerfilUsuario,
+  RepositorioPerfiles,
   RepositorioUsuarios,
 } from '../../aplicacion/autenticacion/puertos.js';
 import type { Conexion } from '../db/conexion.js';
 import { user, usuario } from '../db/esquema.js';
 
-export class RepositorioUsuariosDrizzle implements RepositorioUsuarios {
+export class RepositorioUsuariosDrizzle implements RepositorioUsuarios, RepositorioPerfiles {
   constructor(private readonly db: Conexion) {}
 
   async buscarPorEmail(email: string): Promise<CuentaDeAcceso | null> {
@@ -29,6 +31,19 @@ export class RepositorioUsuariosDrizzle implements RepositorioUsuarios {
       return { usuarioId, perfil: null };
     }
     return { usuarioId, perfil: { activo, estado: { intentosFallidos, bloqueadoHasta } } };
+  }
+
+  async buscarPorId(usuarioId: string): Promise<PerfilUsuario | null> {
+    const [fila] = await this.db
+      .select({
+        id: usuario.id,
+        nombreCompleto: usuario.nombreCompleto,
+        cargo: usuario.cargo,
+        activo: usuario.activo,
+      })
+      .from(usuario)
+      .where(eq(usuario.id, usuarioId));
+    return fila ?? null;
   }
 
   async leerEstado(usuarioId: string): Promise<EstadoCuenta | null> {

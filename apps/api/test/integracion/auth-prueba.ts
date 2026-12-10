@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
 import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
+import { RepositorioUsuariosDrizzle } from '../../src/infraestructura/auth/repositorio-usuarios.js';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
 import { RelojSistema } from '../../src/infraestructura/reloj-sistema.js';
@@ -40,7 +41,13 @@ export function prepararApi({
       limiteActivo,
     },
   });
-  const app = crearApp({ verificadorBd: new VerificadorBaseDatosPg(db), auth, confiarEnProxy });
+  const app = crearApp({
+    verificadorBd: new VerificadorBaseDatosPg(db),
+    auth,
+    perfiles: new RepositorioUsuariosDrizzle(db),
+    origenesConfiables: [ORIGEN],
+    confiarEnProxy,
+  });
   return { app, auth, cerrar: () => db.$client.end() };
 }
 

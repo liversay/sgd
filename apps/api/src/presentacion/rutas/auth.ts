@@ -1,8 +1,8 @@
-import type { RespuestaError } from '@sgd/shared';
 import { Hono, type Context } from 'hono';
 import type { Auth } from '../../infraestructura/auth/crear-auth.js';
 import { MENSAJE_FALLO_INICIO } from '../../infraestructura/auth/hooks-bloqueo.js';
 import { describirSinDatos } from '../../infraestructura/auth/registro-sin-datos.js';
+import { errorInterno, responderError } from '../errores.js';
 
 /** Las únicas rutas de Better Auth que usa la SPA (docs/05 §1.2); el resto responde 404. */
 const RUTAS_PERMITIDAS = new Set([
@@ -10,6 +10,8 @@ const RUTAS_PERMITIDAS = new Set([
   'POST /api/auth/sign-out',
   'GET /api/auth/get-session',
 ]);
+
+const ORIGEN_DEL_ERROR = 'Error de Better Auth';
 
 /**
  * Rutas de Better Auth (`/api/auth/*`, docs/05 §1.2). Sobre su respuesta:
@@ -28,11 +30,13 @@ export function crearRutasAuth(auth: Auth): Hono {
     try {
       respuesta = await auth.handler(c.req.raw);
     } catch (error) {
-      return errorInterno(c, describirSinDatos(error));
+      return errorInterno(c, ORIGEN_DEL_ERROR, describirSinDatos(error));
     }
 
     if (respuesta.status === 404) return c.notFound();
-    if (respuesta.status >= 500) return errorInterno(c, `respuesta ${respuesta.status}`);
+    if (respuesta.status >= 500) {
+      return errorInterno(c, ORIGEN_DEL_ERROR, `respuesta ${respuesta.status}`);
+    }
     if (c.req.path === '/api/auth/sign-in/email' && [400, 401].includes(respuesta.status)) {
       return falloDeInicio(c);
     }
@@ -57,20 +61,7 @@ export function quitarTokens(valor: unknown): unknown {
 }
 
 function falloDeInicio(c: Context) {
-  const cuerpo: RespuestaError = {
-    error: { codigo: 'NO_AUTENTICADO', mensaje: MENSAJE_FALLO_INICIO, traceId: c.get('requestId') },
-  };
-  return c.json(cuerpo, 401);
-}
-
-/** El detalle va al log sin datos (correo, token); la respuesta, sin detalles. */
-function errorInterno(c: Context, detalle: string) {
-  const traceId = c.get('requestId');
-  console.error(`[${traceId}] Error de Better Auth en ${c.req.method} ${c.req.path}: ${detalle}`);
-  const cuerpo: RespuestaError = {
-    error: { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', traceId },
-  };
-  return c.json(cuerpo, 500);
+  return responderError(c, 401, 'NO_AUTENTICADO', MENSAJE_FALLO_INICIO);
 }
 
 async function sinToken(respuesta: Response): Promise<Response> {

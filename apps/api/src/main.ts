@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
+import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
 import { crearConexion } from './infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from './infraestructura/db/verificador-base-datos-pg.js';
@@ -24,7 +25,14 @@ try {
     reloj: new RelojSistema(),
     config: configAuth,
   });
-  const app = crearApp({ verificadorBd, auth, confiarEnProxy, dirEstaticos });
+  const app = crearApp({
+    verificadorBd,
+    auth,
+    perfiles: new RepositorioUsuariosDrizzle(conexion),
+    origenesConfiables: configAuth.origenesConfiables,
+    confiarEnProxy,
+    dirEstaticos,
+  });
   // No se atienden peticiones si al arrancar no hay base de datos.
   await verificadorBd.verificar().catch(async (error: unknown) => {
     await conexion.$client.end();

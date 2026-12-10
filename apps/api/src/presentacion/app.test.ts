@@ -4,10 +4,31 @@ import { join } from 'node:path';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authSinBase } from '../../test/falsos/auth-sin-base.js';
+import { RepositorioPerfilesEnMemoria } from '../../test/falsos/repositorio-perfiles-en-memoria.js';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
+import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { crearApp } from './app.js';
 
 const auth = authSinBase();
+const ORIGEN = 'http://localhost:3000';
+const sinSesion = {
+  auth,
+  perfiles: new RepositorioPerfilesEnMemoria({
+    id: 'u1',
+    nombreCompleto: 'Ana Pérez',
+    cargo: null,
+    activo: true,
+  }),
+  origenesConfiables: [ORIGEN],
+};
+// Una sesión vigente sin pasar por la base: solo se reemplaza la consulta de la sesión.
+const conSesion = {
+  ...sinSesion,
+  auth: {
+    ...auth,
+    api: { getSession: async () => ({ headers: new Headers(), response: { user: { id: 'u1' } } }) },
+  } as unknown as Auth,
+};
 
 // Los fallos se escriben en el log; se silencia para no ensuciar la salida.
 beforeEach(() => {
@@ -19,10 +40,13 @@ afterEach(() => {
 });
 
 const appDisponible = () =>
-  crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.disponible() });
+  crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.disponible() });
+
+const appConSesion = () =>
+  crearApp({ ...conSesion, verificadorBd: VerificadorBaseDatosFalso.disponible() });
 
 const appCaida = (error?: Error) =>
-  crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.caida(error) });
+  crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.caida(error) });
 
 describe('GET /api/v1/salud', () => {
   afterEach(() => {
@@ -56,7 +80,7 @@ describe('GET /api/v1/salud', () => {
 
   it('TEC: por defecto espera 2000 ms a la base de datos antes de responder 503', async () => {
     vi.useFakeTimers();
-    const app = crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.colgada() });
+    const app = crearApp({ ...sinSesion, verificadorBd: VerificadorBaseDatosFalso.colgada() });
     let estado: number | undefined;
     const peticion = Promise.resolve(app.request('/api/v1/salud')).then((respuesta) => {
       estado = respuesta.status;
@@ -72,7 +96,7 @@ describe('GET /api/v1/salud', () => {
 
   it('TEC: respeta el tiempo máximo de salud configurado', async () => {
     const app = crearApp({
-      auth,
+      ...sinSesion,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -98,7 +122,7 @@ describe('registro de fallos en el log del servidor', () => {
 
   it('TEC: escribe que se agotó el tiempo de espera de la base de datos', async () => {
     const app = crearApp({
-      auth,
+      ...sinSesion,
       verificadorBd: VerificadorBaseDatosFalso.colgada(),
       tiempoMaximoSaludMs: 20,
     });
@@ -115,7 +139,7 @@ describe('registro de fallos en el log del servidor', () => {
 describe('errores no controlados', () => {
   it('TEC: responde 500 ERROR_INTERNO sin detalles y lo escribe en el log', async () => {
     const error = new Error('detalle interno: relation "usuario" does not exist');
-    const app = appDisponible();
+    const app = appConSesion();
     app.get('/api/v1/falla', () => {
       throw error;
     });
@@ -151,8 +175,16 @@ describe('X-Request-Id', () => {
 });
 
 describe('rutas inexistentes', () => {
-  it('TEC: responde 404 en JSON con el formato de error', async () => {
+  it('CA-AUT-03: sin sesión, una ruta inexistente de /api/v1 responde 401', async () => {
     const respuesta = await appDisponible().request('/api/v1/no-existe');
+    const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
+
+    expect(respuesta.status).toBe(401);
+    expect(cuerpo.error.codigo).toBe('NO_AUTENTICADO');
+  });
+
+  it('TEC: con sesión, responde 404 en JSON con el formato de error', async () => {
+    const respuesta = await appConSesion().request('/api/v1/no-existe');
     const cuerpo = respuestaErrorSchema.parse(await respuesta.json());
 
     expect(respuesta.status).toBe(404);
@@ -182,7 +214,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   });
 
   const conSpa = () =>
-    crearApp({ auth, verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
+    crearApp({ ...conSesion, verificadorBd: VerificadorBaseDatosFalso.disponible(), dirEstaticos });
 
   it.each(['/', '/cualquier/ruta', '/apiario'])('TEC: responde index.html en %s', async (ruta) => {
     const respuesta = await conSpa().request(ruta);
@@ -207,7 +239,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
     ['GET', '/assets/no-existe.js'],
     ['POST', '/cualquier/ruta'],
   ])('TEC: %s %s responde 404 en JSON, no la SPA', async (method, ruta) => {
-    const respuesta = await conSpa().request(ruta, { method });
+    const respuesta = await conSpa().request(ruta, { method, headers: { Origin: ORIGEN } });
 
     expect(respuesta.status).toBe(404);
     expect(respuestaErrorSchema.parse(await respuesta.json()).error.codigo).toBe('NO_ENCONTRADO');
@@ -245,7 +277,7 @@ describe('SPA compilada (DIR_ESTATICOS)', () => {
   it('TEC: falla al crear la app si la carpeta no tiene index.html', () => {
     expect(() =>
       crearApp({
-        auth,
+        ...sinSesion,
         verificadorBd: VerificadorBaseDatosFalso.disponible(),
         dirEstaticos: join(raiz, 'no-existe'),
       }),
@@ -273,7 +305,8 @@ describe('cabeceras de seguridad (docs/06-seguridad-rbac.md §8.5)', () => {
   it.each([
     ['200', appDisponible, '/api/v1/salud', 200],
     ['503', appCaida, '/api/v1/salud', 503],
-    ['404', appDisponible, '/api/v1/no-existe', 404],
+    ['401', appDisponible, '/api/v1/no-existe', 401],
+    ['404', appConSesion, '/api/v1/no-existe', 404],
   ])('TEC: la respuesta %s las incluye', async (_, crear, ruta, estado) => {
     const respuesta = await crear().request(ruta);
 
