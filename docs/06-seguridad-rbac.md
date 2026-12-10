@@ -84,7 +84,7 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 | Expiración | **8 horas** (`expiresIn`), una jornada laboral. La sesión se renueva al usarla, como máximo una vez por hora (`updateAge`). El campo `rememberMe` que envíe el cliente se ignora |
 | Inactividad | La SPA cierra la sesión después de 30 minutos sin actividad, contados entre todas las pestañas, también si al recargar o reabrir la página el plazo ya venció. Si el cierre falla, oculta el contenido y reintenta. Es un control del navegador: el servidor no mide la inactividad y rechaza la sesión cuando expira |
 | Cierre de sesión | `POST /api/auth/sign-out` borra la sesión en la base de datos y la cookie. La SPA limpia la caché de TanStack Query |
-| Revocación | Al desactivar un usuario, al cambiar o restablecer su contraseña o al bloquearlo se revocan sus sesiones. Hoy (#15) se revocan al bloquearlo; a un usuario inactivo `/api/v1` lo rechaza en cada petición, y el resto llega con #17 |
+| Revocación | Al desactivar un usuario, al cambiar o restablecer su contraseña o al bloquearlo se revocan sus sesiones. Hoy (#15) se revocan al bloquearlo (si el intento que bloquea trae la contraseña correcta, se cierran las anteriores y queda la nueva); a un usuario inactivo `/api/v1` lo rechaza en cada petición, y el resto llega con #17 |
 | Caché de cookie | Desactivada: la sesión se consulta en la base en cada petición, así una sesión cerrada o revocada deja de valer al instante (CA-AUT-04) |
 
 ### 2.6 Bloqueo por intentos fallidos (BR-64)
@@ -95,7 +95,7 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 - La respuesta de error es **la misma** para email inexistente, contraseña incorrecta y cuenta bloqueada («Credenciales inválidas o cuenta bloqueada»), para no revelar qué cuentas existen. Un email inexistente no tiene contador que incrementar.
 - Al bloquearse la cuenta se **revocan sus sesiones abiertas** (§2.5). Consecuencia: quien conozca un correo puede cerrar la sesión de esa persona y bloquearla fallando 5 veces.
 - El bloqueo y el desbloqueo se registran en la bitácora (BR-63): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear` con el actor, o como evento del sistema si vence el plazo y la cuenta vuelve a usarse. Los intentos fallidos individuales se registran en el log de la aplicación con la IP, sin la contraseña. **Pendiente:** los eventos de bitácora (#34) y el log con la IP todavía no existen; tampoco el desbloqueo manual (#17) ni la tabla `parametro` (#29): hasta entonces rigen los valores por defecto de BR-90.
-- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido, y revoca las sesiones si falla el intento que dejó la cuenta bloqueada. Complementa la limitación por IP de §8.4.
+- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido. Las sesiones se revocan en el hook *before*, en cuanto la reserva fija el bloqueo y antes de verificar: así vale aunque la petición falle después, y si ese intento era correcto se cierran las sesiones anteriores y la nueva se conserva. Complementa la limitación por IP de §8.4.
 
 ## 3. Modelo RBAC
 
@@ -567,7 +567,7 @@ El PDF solo sirve para extraer datos (BR-06): llega únicamente a `POST /documen
 
 Al superar el límite se responde `429` con la cabecera `Retry-After`.
 
-**Estado (#15):** está el del inicio de sesión (Better Auth aplica además su límite general de 100 peticiones cada 10 s a sus otras rutas abiertas); los demás llegan con sus rutas. La IP es la de la conexión; con un proxy inverso de confianza delante se pone `TRUST_PROXY=true` y se usa la última de `X-Forwarded-For`.
+**Estado (#15):** está el del inicio de sesión (Better Auth aplica además su límite general de 100 peticiones cada 10 s a sus otras rutas abiertas); los demás llegan con sus rutas. La IP es la de la conexión; con un proxy inverso de confianza delante se pone `TRUST_PROXY=true` y se usa la última de `X-Forwarded-For`. Tras Docker Desktop (y con `localhost` en Linux) los clientes llegan con la IP de la puerta de enlace de Docker, así que todos comparten el límite de 5 inicios de sesión por minuto.
 
 ### 8.5 Cabeceras de seguridad
 

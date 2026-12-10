@@ -45,7 +45,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
   | GET | `/api/auth/get-session` | Sesión actual de Better Auth. La SPA no la usa para saber si hay sesión: usa `GET /api/v1/sesion` |
 
 - La sesión viaja en una **cookie** emitida por Better Auth con `HttpOnly`, `SameSite=Lax` y, si `BETTER_AUTH_URL` es `https`, `Secure`. La API no acepta tokens en cabeceras `Authorization`, y las respuestas de `/api/auth/*` no incluyen el token de sesión en el cuerpo.
-- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo.
+- El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo. Hoy (#15) carga el perfil y `activo`; la oficina y los roles activos llegan con #16 y #17.
 - El perfil, los permisos efectivos y los parámetros que necesita la SPA se obtienen con `GET /api/v1/sesion` (§5.1).
 
 ### 1.3 Protección CSRF

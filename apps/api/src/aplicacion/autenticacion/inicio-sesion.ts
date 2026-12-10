@@ -18,7 +18,8 @@ export function normalizarEmail(email: string): string {
  * `maxIntentos` contraseñas se verifican antes del bloqueo; si la contraseña resulta correcta,
  * `registrarInicioCorrecto` reinicia el contador (también en el último intento permitido).
  *
- * `alBloquear` se llama si este intento es el que deja la cuenta bloqueada.
+ * `alBloquear` se llama (y se espera) con el id del usuario si este intento es el que deja la cuenta
+ * bloqueada, antes de que se verifique la contraseña.
  *
  * Rechaza sin contar: usuario sin perfil, inactivo o con el bloqueo vigente. Un correo inexistente
  * sigue adelante: la autenticación lo rechaza con el mismo error genérico.
@@ -26,7 +27,7 @@ export function normalizarEmail(email: string): string {
 export async function reservarIntento(
   deps: Dependencias,
   email: string,
-  alBloquear?: () => void,
+  alBloquear?: (usuarioId: string) => Promise<void> | void,
 ): Promise<boolean> {
   const cuenta = await deps.usuarios.buscarPorEmail(email);
   if (!cuenta) return true;
@@ -46,7 +47,7 @@ export async function reservarIntento(
     bloquea = fallo.seBloqueo;
     return fallo.estado;
   });
-  if (permitido && bloquea) alBloquear?.();
+  if (permitido && bloquea) await alBloquear?.(cuenta.usuarioId);
   return permitido;
 }
 
@@ -55,16 +56,6 @@ export async function registrarInicioCorrecto(deps: Dependencias, email: string)
   const cuenta = await deps.usuarios.buscarPorEmail(email);
   if (!cuenta?.perfil) return;
   await actualizarEstado(deps, cuenta.usuarioId, () => trasInicioCorrecto());
-}
-
-/** BR-64: el id del usuario si su cuenta está bloqueada ahora; si no, `null`. */
-export async function cuentaBloqueada(
-  { usuarios, reloj }: Pick<Dependencias, 'usuarios' | 'reloj'>,
-  email: string,
-): Promise<string | null> {
-  const cuenta = await usuarios.buscarPorEmail(email);
-  if (!cuenta?.perfil) return null;
-  return estaBloqueada(cuenta.perfil.estado, reloj.ahora()) ? cuenta.usuarioId : null;
 }
 
 /** Lee, aplica la política y guarda solo si nadie cambió el estado entretanto; si no, repite. */

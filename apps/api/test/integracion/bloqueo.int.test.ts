@@ -256,6 +256,35 @@ describe('bloqueo por intentos fallidos (BR-64)', () => {
     expect(await sesion.json()).toBeNull();
   });
 
+  it('BR-64: si el quinto intento falla con un error ajeno a la API, igual revoca las sesiones', async () => {
+    const { email, id } = await cuentaNueva();
+    expect((await iniciarSesion(api.app, email, CONTRASENA)).status).toBe(200);
+    await fallar(email, 4);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn((await api.auth.$context).password, 'verify').mockRejectedValue(
+      new Error('fallo del controlador'),
+    );
+
+    expect((await iniciarSesion(api.app, email, INCORRECTA)).status).toBe(500);
+
+    expect((await estadoDe(base.urlApp, id)).bloqueado_hasta).toEqual(hora('10:15'));
+    expect(await sesionesDe(base.urlApp, id)).toBe(0);
+  });
+
+  it('BR-64: el quinto intento correcto cierra las sesiones anteriores y conserva la suya', async () => {
+    const { email, id } = await cuentaNueva();
+    const anterior = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));
+    await fallar(email, 4);
+
+    const nueva = cookieDe(await iniciarSesion(api.app, email, CONTRASENA));
+
+    const sesionDe = async (cookie: string) =>
+      (await api.app.request('/api/auth/get-session', { headers: { Cookie: cookie } })).json();
+    expect(await sesionDe(anterior)).toBeNull();
+    expect(await sesionDe(nueva)).not.toBeNull();
+    expect(await sesionesDe(base.urlApp, id)).toBe(1);
+  });
+
   it('BR-90: el máximo de intentos y los minutos de bloqueo salen del puerto Parametros', async () => {
     const otraApi = prepararApi({
       urlApp: base.urlApp,

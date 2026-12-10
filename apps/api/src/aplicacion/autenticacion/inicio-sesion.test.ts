@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ParametrosEnMemoria } from '../../../test/falsos/parametros-en-memoria.js';
 import { RelojFalso } from '../../../test/falsos/reloj-falso.js';
 import { RepositorioUsuariosEnMemoria } from '../../../test/falsos/repositorio-usuarios-en-memoria.js';
-import {
-  cuentaBloqueada,
-  normalizarEmail,
-  registrarInicioCorrecto,
-  reservarIntento,
-} from './inicio-sesion.js';
+import { normalizarEmail, registrarInicioCorrecto, reservarIntento } from './inicio-sesion.js';
 
 const hora = (hhmm: string) => new Date(`2026-12-14T${hhmm}:00Z`);
 const ANA = 'ana@sgd.test';
@@ -71,6 +66,22 @@ describe('reservarIntento', () => {
     expect(usuarios.estado('ana')).toEqual({ intentosFallidos: 5, bloqueadoHasta: hora('10:15') });
   });
 
+  it('BR-64: avisa con el id solo en el intento que bloquea, y espera a que termine', async () => {
+    const avisos: string[] = [];
+    const alBloquear = async (usuarioId: string) => {
+      await Promise.resolve();
+      avisos.push(usuarioId);
+    };
+
+    for (let i = 0; i < 4; i++) await reservarIntento(deps, ANA, alBloquear);
+    expect(avisos).toEqual([]);
+    await reservarIntento(deps, ANA, alBloquear);
+    expect(avisos).toEqual(['ana']);
+    await reservarIntento(deps, ANA, alBloquear);
+
+    expect(avisos).toEqual(['ana']);
+  });
+
   it('BR-64: con el bloqueo vigente no reserva ni mueve el bloqueo; al vencer, cuenta desde 1', async () => {
     for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
 
@@ -121,18 +132,6 @@ describe('reservarIntento', () => {
     }
 
     await expect(reservarIntento(deps, ANA)).rejects.toThrow('contador');
-  });
-});
-
-describe('cuentaBloqueada', () => {
-  it('BR-64: devuelve el id solo mientras el bloqueo está vigente', async () => {
-    await expect(cuentaBloqueada(deps, ANA)).resolves.toBeNull();
-    for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
-
-    await expect(cuentaBloqueada(deps, ANA)).resolves.toBe('ana');
-    await expect(cuentaBloqueada(deps, 'nadie@sgd.test')).resolves.toBeNull();
-    reloj.fijar(hora('10:16'));
-    await expect(cuentaBloqueada(deps, ANA)).resolves.toBeNull();
   });
 });
 
