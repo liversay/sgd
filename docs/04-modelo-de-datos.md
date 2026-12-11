@@ -215,7 +215,7 @@ Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHE
 
 ### 3.5 Bitácora
 
-**`bitacora`** (BR-70 a BR-74): solo inserción. `sgd_app` solo tiene `SELECT` e `INSERT` (y `USAGE` en la secuencia del `id`), y un *trigger* rechaza `UPDATE`, `DELETE` y `TRUNCATE` aunque los intente el dueño. `usuario_id` y `documento_id` no tienen clave foránea: el evento sobrevive a lo que describe.
+**`bitacora`** (BR-70 a BR-74): solo inserción. `sgd_app` solo tiene `SELECT` e `INSERT` por columnas, sin la columna `id` (y `USAGE` en su secuencia), y un *trigger* rechaza `UPDATE`, `DELETE` y `TRUNCATE` aunque los intente el dueño. `usuario_id` y `documento_id` no tienen clave foránea: el evento sobrevive a lo que describe.
 | Columna | Tipo | Notas |
 | --- | --- | --- |
 | id | bigserial PK | orden estricto de la cadena |

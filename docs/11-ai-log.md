@@ -191,7 +191,7 @@ Bitácora de bloqueos y log de intentos fallidos con IP (#34); roles y permisos 
 
 ### Ejecución multiagente
 
-Diseño (ajustado tras una revisión), plan y 5 tareas: T1 contenido canónico y hash, T2 tabla, repositorio y unidad de trabajo, T3 bloqueo e inicio de sesión, T4 cierre de sesión, *seed* e intentos fallidos, T5 trazabilidad y documentación. Los informes de T1 a T4 incluyen la salida en rojo anterior a la implementación; en T2 y T3 se rompió además el código a propósito para comprobar que las pruebas lo detectan.
+Diseño (ajustado tras una revisión), plan y 5 tareas: T1 contenido canónico y hash, T2 tabla, repositorio y unidad de trabajo, T3 bloqueo e inicio de sesión, T4 cierre de sesión, *seed* e intentos fallidos, T5 trazabilidad y documentación. T1 a T4 tuvieron revisión propia; la de T5 no se hizo por separado, sino dentro de la revisión final de la rama, por el límite de uso. Los informes de T1 a T4 incluyen la salida en rojo anterior a la implementación; en T2 y T3 se rompió además el código a propósito para comprobar que las pruebas lo detectan.
 
 ### Hallazgos de las revisiones
 
@@ -202,9 +202,23 @@ Diseño (ajustado tras una revisión), plan y 5 tareas: T1 contenido canónico y
 | T2 | El coordinador añadió `UNIQUE (hash_anterior)`, que `docs/04` no tenía, como defensa contra bifurcar la cadena | Documentado en `docs/04` §3.5 |
 | T3 | Revisión sin bloqueos. Menores aplazados: sesión huérfana si fallan a la vez el registro y su borrado, contexto de auditoría sin prueba de aislamiento en paralelo, *pool* sin máximo explícito | Pendientes |
 | T4 | Revisión sin bloqueos. Menores aplazados: dos cierres simultáneos pueden dejar dos `sesion.cerrar`, un `415` no deja línea de log, las respuestas correctas de `/api/auth` no traen `X-Request-Id` (anterior a #34) y un administrador ya sembrado no recibe `usuario.crear` retroactivo | Pendientes; los visibles desde fuera quedan escritos en `docs/05` y `docs/06` |
-| T2 | Menores aplazados: `sgd_app` puede insertar un `id` explícito y un `COMMIT` que agota el tiempo es ambiguo | Pendientes para la revisión final |
+| T2 | Menores aplazados: `sgd_app` podía insertar un `id` explícito, y un `COMMIT` que agota el tiempo es ambiguo | El primero se corrigió tras la revisión final; el segundo sigue aplazado |
 
 En T5, al exigir `CA-BIT-02` se agregó la prueba que faltaba de su primer escenario (la API no tiene rutas para editar ni borrar) y la trazabilidad mostró que el título `it.each` de `BR-71` no se reconocía.
+
+### Revisión final de la rama
+
+Resultado: *con arreglos*, sin hallazgos críticos ni importantes. Se corrigieron tres menores en una sola ronda:
+
+- El `INSERT` de `sgd_app` en `bitacora` pasó a ser por columnas, sin `id`: un `id` elegido a mano chocaba después con la secuencia y rompía las escrituras auditadas. Como Drizzle menciona en la consulta todas las columnas de la tabla (con `DEFAULT`), el repositorio inserta con una definición sin `id`.
+- `docs/09`: la cabecera de `CA-BIT-01` dice que su núcleo está en #34 y que se completa con #19 y #21; `CA-INF-02` tiene una prueba propia para sus filas de `bitacora`.
+- Esta bitácora de IA.
+
+El resto queda aplazado: el `COMMIT` ambiguo al agotar el tiempo; el filtro de SQLSTATE, que acepta códigos de Node como `EPIPE`; `$client` y un `COMMIT` ejecutado a mano, que solo frena la convención; y los menores de T3 y T4 de la tabla anterior.
+
+### Decisiones de la IA
+
+El diseño (`docs/superpowers/specs/2026-12-10-nucleo-bitacora-design.md`) lista seis en «Decisiones mías que puedes corregir»: el desbloqueo con el quinto intento correcto, el cierre de sesión frente a su registro, el alta por *seed*, `X-Request-Id`, el log sin correo y lo que no genera evento. El product owner aprobó el diseño que las listaba.
 
 ### Resultado verificable
 

@@ -1,4 +1,5 @@
 import { desc, sql } from 'drizzle-orm';
+import { pgTable } from 'drizzle-orm/pg-core';
 import type { Reloj } from '../../aplicacion/autenticacion/puertos.js';
 import type {
   Bitacora,
@@ -14,11 +15,14 @@ import {
   recortarUserAgent,
   type EventoSellable,
 } from '../../dominio/bitacora/evento.js';
-import { bitacora } from './esquema.js';
+import { bitacora, columnasDeEvento } from './esquema.js';
 import { ejecutorDe } from './unidad-de-trabajo.js';
 
 /** Clave del `pg_advisory_xact_lock` que serializa las escrituras en la bitácora. */
 export const CANDADO_BITACORA = 7_200_700_071;
+
+/** La misma tabla sin `id`, para que lo asigne la secuencia sin que la consulta lo mencione. */
+const eventoNuevo = pgTable('bitacora', columnasDeEvento());
 
 /**
  * La inserción del evento falló. Solo lleva el SQLSTATE: el error de Drizzle incluye la consulta
@@ -77,7 +81,7 @@ export function crearBitacoraPg(reloj: Reloj): Bitacora {
           .limit(1);
         const hashAnterior = ultimo?.hash ?? HASH_INICIAL;
 
-        await db.insert(bitacora).values({
+        await db.insert(eventoNuevo).values({
           ...nuevo,
           hashAnterior,
           hash: calcularHash(hashAnterior, nuevo),

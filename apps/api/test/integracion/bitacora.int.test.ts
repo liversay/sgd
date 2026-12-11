@@ -111,11 +111,18 @@ describe('BR-71: bitácora de solo inserción (docs/06 §8.7)', () => {
     },
   );
 
-  it('CA-BIT-02: sgd_app solo tiene SELECT e INSERT en la tabla y USAGE en la secuencia', async () => {
+  it('CA-BIT-02: sgd_app solo lee, inserta sin el id y usa la secuencia', async () => {
     const tabla = await consultar(
       base.urlOwner,
       `SELECT privilege_type FROM information_schema.table_privileges
        WHERE table_name = 'bitacora' AND grantee = 'sgd_app' ORDER BY privilege_type`,
+    );
+    const columnas = await consultar(
+      base.urlOwner,
+      `SELECT privilege_type, string_agg(column_name, ',' ORDER BY column_name) AS columnas
+       FROM information_schema.column_privileges
+       WHERE table_name = 'bitacora' AND grantee = 'sgd_app'
+       GROUP BY privilege_type ORDER BY privilege_type`,
     );
     const secuencia = await consultar(
       base.urlOwner,
@@ -123,8 +130,39 @@ describe('BR-71: bitácora de solo inserción (docs/06 §8.7)', () => {
               has_sequence_privilege('sgd_app', 'bitacora_id_seq', 'UPDATE') AS cambio`,
     );
 
-    expect(tabla).toEqual([{ privilege_type: 'INSERT' }, { privilege_type: 'SELECT' }]);
+    const sinId =
+      'accion,antes,despues,documento_id,entidad,entidad_id,hash,hash_anterior,ip,ocurrido_en,user_agent,usuario_id';
+    expect(tabla).toEqual([{ privilege_type: 'SELECT' }]);
+    expect(columnas).toEqual([
+      { privilege_type: 'INSERT', columnas: sinId },
+      // Del SELECT sobre la tabla completa: aquí sí está el id.
+      { privilege_type: 'SELECT', columnas: expect.stringContaining(',id,') },
+    ]);
     expect(secuencia).toEqual([{ uso: true, cambio: false }]);
+  });
+
+  it('BR-71: sgd_app no puede elegir el id, que chocaría con la secuencia', async () => {
+    await expect(
+      consultar(
+        base.urlApp,
+        `INSERT INTO bitacora (id, ocurrido_en, accion, entidad, entidad_id, hash_anterior, hash)
+         VALUES (1, now(), 'x', 'x', 'x', '${'1'.repeat(64)}', '${'2'.repeat(64)}')`,
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+
+    await registrarSolo();
+    expect(await leerFilas()).toHaveLength(1);
+  });
+
+  it('CA-INF-02: UPDATE y DELETE sobre una fila de bitacora se rechazan y la tabla no cambia', async () => {
+    await registrarSolo();
+    const antes = await leerFilas();
+
+    for (const sentencia of ["UPDATE bitacora SET accion = 'x'", 'DELETE FROM bitacora']) {
+      await expect(consultar(base.urlApp, sentencia)).rejects.toMatchObject({ code: '42501' });
+    }
+
+    expect(await leerFilas()).toEqual(antes);
   });
 });
 

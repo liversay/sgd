@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.6"
+version: "0.7"
 date: 2026-12-10
 ---
 
@@ -2548,7 +2548,7 @@ Esquema del escenario: Sin el permiso correspondiente no se gestiona el expedien
 
 ### CA-BIT-01 · Evento en la misma transacción
 
-**Issue:** #34 · **Verifica:** BR-70
+**Issue:** núcleo en #34; se completa con #19 y #21, que traen los documentos y sus acciones · **Verifica:** BR-70
 
 ```gherkin
 Escenario: Cada acción deja un evento completo
@@ -3148,3 +3148,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.4 | 2026-12-09 | CA-INF-02 conserva su ID, pero cada ejemplo indica el issue que lo hace pasar (permiso #16, área #17, documento #19, bitácora #25) y el escenario se completa con #25: la migración de #14 es mínima y cada tabla nace con su issue. CA-INF-01 y CA-INF-03 siguen en #14 |
 | 0.5 | 2026-12-09 | El núcleo de la bitácora se adelanta a M1 como #34 (CA-BIT-01 a CA-BIT-03 y las filas de `bitacora` de CA-INF-02); #25 queda con la verificación y el sello (CA-BIT-04 a CA-BIT-09). CA-INF-02 se completa con #19. CA-INF-03: sin protección de rama (decisión del product owner), el PR muestra el check en rojo y quien revisa no lo fusiona |
 | 0.6 | 2026-12-10 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |
+| 0.7 | 2026-12-10 | CA-BIT-01: su núcleo (el evento en la misma transacción que el cambio) está en #34 y el escenario, que usa documentos, se completa con #19 y #21 (issue #34) |

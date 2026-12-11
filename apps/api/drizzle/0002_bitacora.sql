@@ -25,7 +25,9 @@ END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "bitacora_solo_insercion" BEFORE UPDATE OR DELETE OR TRUNCATE ON "bitacora"
 	FOR EACH STATEMENT EXECUTE FUNCTION "bitacora_solo_insercion"();--> statement-breakpoint
--- Privilegios de sgd_app (docs/06-seguridad-rbac.md §8.7), explícitos: leer e insertar, y usar la
--- secuencia del id. Nada más.
-GRANT SELECT, INSERT ON "bitacora" TO sgd_app;--> statement-breakpoint
+-- Privilegios de sgd_app (docs/06-seguridad-rbac.md §8.7), explícitos: leer, insertar sin el id
+-- (uno elegido a mano chocaría después con la secuencia) y usar esa secuencia. Nada más.
+GRANT SELECT ON "bitacora" TO sgd_app;--> statement-breakpoint
+GRANT INSERT ("ocurrido_en", "usuario_id", "accion", "entidad", "entidad_id", "documento_id",
+	"antes", "despues", "ip", "user_agent", "hash_anterior", "hash") ON "bitacora" TO sgd_app;--> statement-breakpoint
 GRANT USAGE ON SEQUENCE "bitacora_id_seq" TO sgd_app;

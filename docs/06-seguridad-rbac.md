@@ -613,7 +613,7 @@ Se usan dos usuarios de PostgreSQL:
 
 - Sin `UPDATE` ni `DELETE` en `bitacora`, `movimiento` y `sello_bitacora` (BR-39, BR-71, BR-75), y sin `DELETE` en documentos, catálogos, permisos, asignaciones de roles ni vínculos con expedientes (BR-50): se desactivan con `activo = false`. Tampoco se otorga `TRUNCATE`.
 - `usuario_rol` tiene columna `activo`, así que quitar un rol es un `UPDATE` y la bitácora guarda el antes y el después (`usuario_rol.quitar`).
-- En `bitacora`, `sgd_app` tiene además `USAGE` en la secuencia del `id`. Como defensa adicional, un *trigger* rechaza cualquier `UPDATE`, `DELETE` o `TRUNCATE`, aunque lo intente el dueño ([04-modelo-de-datos.md §5](04-modelo-de-datos.md)). El sello diario que los auditores guardan fuera del sistema (BR-75) detecta además un truncado o un recálculo completo de la cadena hecho por el dueño.
+- En `bitacora`, el `INSERT` de `sgd_app` es por columnas y no incluye `id`: lo asigna siempre la secuencia, en la que tiene además `USAGE` (un `id` elegido a mano chocaría después con ella e impediría seguir registrando). Como defensa adicional, un *trigger* rechaza cualquier `UPDATE`, `DELETE` o `TRUNCATE`, aunque lo intente el dueño ([04-modelo-de-datos.md §5](04-modelo-de-datos.md)). El sello diario que los auditores guardan fuera del sistema (BR-75) detecta además un truncado o un recálculo completo de la cadena hecho por el dueño.
 - El puerto de PostgreSQL no se publica fuera de la red interna de Docker Compose.
 
 ### 8.8 Auditoría de los cambios de seguridad (BR-63)
