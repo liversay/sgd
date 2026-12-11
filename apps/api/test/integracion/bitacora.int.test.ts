@@ -85,7 +85,7 @@ afterEach(async () => {
   await conexion.$client.end();
 });
 
-describe('bitácora de solo inserción (docs/06 §8.7)', () => {
+describe('BR-71: bitácora de solo inserción (docs/06 §8.7)', () => {
   it('CA-BIT-02: sgd_app inserta y lee, pero no puede modificar ni borrar', async () => {
     await registrarSolo();
 

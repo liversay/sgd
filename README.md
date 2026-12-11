@@ -4,7 +4,7 @@ Las organizaciones reciben y generan documentos **administrativos** (notas, memo
 
 El SGD centraliza el ciclo **registro → tramitación → seguimiento → consulta → auditoría → información gerencial**. Los flujos se configuran por tipo de documento, los campos se definen por tipo, el acceso se controla por roles y la bitácora es verificable.
 
-> **Estado:** la definición (milestone **M0**) está cerrada. El esqueleto técnico (issue #14) funciona de punta a punta y ya hay inicio y cierre de sesión (issue #15). Todavía no hay roles ni módulos de documentos: con sesión, la SPA solo muestra el estado de la conexión con la base de datos.
+> **Estado:** la definición (milestone **M0**) está cerrada. El esqueleto técnico (issue #14) funciona de punta a punta y ya hay inicio y cierre de sesión (issue #15). Los inicios y cierres de sesión, los bloqueos y el alta del administrador quedan en una bitácora de solo inserción con cadena de hash (issue #34); todavía no se puede consultar ni verificar desde la aplicación (#25). Todavía no hay roles ni módulos de documentos: con sesión, la SPA solo muestra el estado de la conexión con la base de datos.
 
 ## Documentación
 

@@ -386,3 +386,24 @@ describe('sesion.iniciar', () => {
     ]);
   });
 });
+
+describe('CA-BIT-02: la API no ofrece cómo editar ni borrar la bitácora', () => {
+  it('CA-BIT-02: con sesión, PUT, PATCH y DELETE sobre un evento responden 404 y no cambian nada', async () => {
+    const { email, id } = await cuentaNueva();
+    const cookie = cookieDe(await iniciar(email, CONTRASENA));
+    const antes = await eventosDe(id);
+    const [evento] = await consultar(
+      base.urlApp,
+      `SELECT id FROM bitacora WHERE usuario_id = '${id}'`,
+    );
+
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const respuesta = await api.app.request(`/api/v1/bitacora/${String(evento!.id)}`, {
+        method,
+        headers: { Cookie: cookie, Origin: ORIGEN },
+      });
+      expect(respuesta.status).toBe(404);
+    }
+    expect(await eventosDe(id)).toEqual(antes);
+  });
+});

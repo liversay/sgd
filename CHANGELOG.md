@@ -21,8 +21,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - *Seed* idempotente del primer administrador (`ADMIN_*`, `pnpm seed:admin`) (#15).
 - Pantalla de inicio de sesión, cierre de sesión y cierre automático tras 30 minutos de inactividad (#15).
 - E2E de `CA-AUT-02`, `CA-AUT-03`, `CA-AUT-04` y `CA-AUT-06`, que pasan a exigidos en la trazabilidad (#15).
+- Bitácora de solo inserción con cadena de hash SHA-256 (tabla `bitacora`, migración `0002`): `sgd_app` solo lee e inserta y un *trigger* rechaza `UPDATE`, `DELETE` y `TRUNCATE` (#34).
+- Unidad de trabajo y servicio que registra el evento en la misma transacción que el cambio (#34).
+- Eventos `usuario.bloquear`, `usuario.desbloquear`, `usuario.crear` (*seed*), `sesion.iniciar` y `sesion.cerrar`, y una línea de log con la IP por cada inicio de sesión rechazado (#34).
+- `CA-AUT-07`, `CA-BIT-02` y `CA-BIT-03` pasan a exigidos en la trazabilidad (#34).
 
 ### Cambiado
+- Si `sesion.iniciar` no se puede registrar, el inicio de sesión responde `500` y no deja sesión (#34).
+- La API y el *seed* piden a PostgreSQL `statement_timeout` y `lock_timeout` de 2 s e `idle_in_transaction_session_timeout` de 3 s (#34).
+- `docs/04` v0.4, `docs/05` v0.6 y `docs/06` v0.5 con la bitácora implementada (#34).
 - El núcleo de la bitácora (BR-70 a BR-72) se adelanta a M1 como #34, antes del RBAC (#16); #25 queda con la verificación y el sello diario. `docs/09` v0.5, `docs/12` v0.2 (orden de M1 y convención de merge) y `docs/10` v0.5. Sin protección de rama: CA-INF-03 y §8.2 pasan a ser una convención de quien revisa.
 - `docs/09` v0.4: CA-INF-02 indica el issue que hace pasar cada ejemplo (#16, #17, #19, #25) y se completa con #25.
 - `docs/10` v0.4: trazabilidad incremental, `test.projects` de Vitest 5, sin `dependency-review-action` y umbrales de cobertura por job.

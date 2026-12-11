@@ -1,3 +1,12 @@
 {
-  "exigidos": ["CA-INF-01", "CA-AUT-02", "CA-AUT-03", "CA-AUT-04", "CA-AUT-06"]
+  "exigidos": [
+    "CA-INF-01",
+    "CA-AUT-02",
+    "CA-AUT-03",
+    "CA-AUT-04",
+    "CA-AUT-06",
+    "CA-AUT-07",
+    "CA-BIT-02",
+    "CA-BIT-03"
+  ]
 }
