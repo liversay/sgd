@@ -1,7 +1,9 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sembrarAdministrador } from '../../src/infraestructura/auth/seed-admin.js';
+import { crearBitacoraPg } from '../../src/infraestructura/db/bitacora-pg.js';
 import { crearPool } from '../../src/infraestructura/db/conexion.js';
+import { crearUnidadDeTrabajo } from '../../src/infraestructura/db/unidad-de-trabajo.js';
+import { RelojSistema } from '../../src/infraestructura/reloj-sistema.js';
 import { cookieDe, correoNuevo, iniciarSesion, prepararApi } from './auth-prueba.js';
 import { consultar, crearBaseDeWorker } from './entorno.js';
 
@@ -17,7 +19,10 @@ beforeAll(async () => {
   api = prepararApi({ urlApp: base.urlApp });
   // El seed corre con la credencial del dueño (docs/06 §8.7).
   pool = crearPool(base.urlOwner);
-  deps = { db: drizzle(pool) };
+  deps = {
+    unidadDeTrabajo: crearUnidadDeTrabajo(pool),
+    bitacora: crearBitacoraPg(new RelojSistema()),
+  };
 });
 
 afterAll(async () => {
@@ -42,7 +47,8 @@ async function filas() {
     base.urlOwner,
     `SELECT (SELECT count(*) FROM "user")::int AS users,
             (SELECT count(*) FROM account)::int AS accounts,
-            (SELECT count(*) FROM usuario)::int AS usuarios`,
+            (SELECT count(*) FROM usuario)::int AS usuarios,
+            (SELECT count(*) FROM bitacora)::int AS eventos`,
   );
   return fila;
 }
@@ -168,6 +174,67 @@ describe('seed del primer administrador', () => {
   });
 });
 
+const eventosDe = (email: string) =>
+  consultar(
+    base.urlOwner,
+    `SELECT b.* FROM bitacora b JOIN "user" u ON b.entidad_id = u.id::text
+     WHERE u.email = '${email}'`,
+  );
+
+describe('BR-63: el alta del administrador queda en la bitácora', () => {
+  it('BR-63: deja un solo usuario.crear, del sistema y sin datos de la credencial', async () => {
+    const admin = datos();
+
+    await sembrarAdministrador(deps, admin);
+    await sembrarAdministrador(deps, admin);
+
+    const eventos = await eventosDe(admin.email);
+    expect(eventos).toEqual([
+      expect.objectContaining({
+        usuario_id: null,
+        accion: 'usuario.crear',
+        entidad: 'usuario',
+        antes: null,
+        despues: { nombre_completo: admin.nombre, cargo: null, area_id: null, activo: true },
+        ip: null,
+        user_agent: null,
+      }),
+    ]);
+    expect(JSON.stringify(eventos)).not.toContain(admin.email);
+  });
+
+  it('BR-63: con dos ejecuciones simultáneas hay un solo usuario.crear', async () => {
+    const admin = datos();
+
+    await Promise.all([sembrarAdministrador(deps, admin), sembrarAdministrador(deps, admin)]);
+
+    expect(await eventosDe(admin.email)).toHaveLength(1);
+  });
+
+  it('BR-63: si el evento no se puede registrar, no se crea nada', async () => {
+    const antes = await filas();
+    await consultar(
+      base.urlOwner,
+      `CREATE FUNCTION fallar_evento() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'evento rechazado'; END $$`,
+      `CREATE TRIGGER fallar_evento BEFORE INSERT ON bitacora
+       FOR EACH ROW EXECUTE FUNCTION fallar_evento()`,
+    );
+
+    try {
+      await expect(sembrarAdministrador(deps, datos())).rejects.toThrow('bitácora');
+    } finally {
+      await consultar(
+        base.urlOwner,
+        'DROP TRIGGER fallar_evento ON bitacora',
+        'DROP FUNCTION fallar_evento',
+      );
+    }
+
+    expect(await filas()).toEqual(antes);
+  });
+});
+
 describe('script de seed', () => {
   /** Ejecuta `seed-admin` en este proceso, con las variables dadas, y devuelve lo que escribió. */
   async function ejecutar(variables: Record<string, string>) {
@@ -237,5 +304,28 @@ describe('script de seed', () => {
     expect(resultado.salida).not.toContain(CONTRASENA_ADMIN);
     expect(resultado.salida).not.toContain(email);
     expect(resultado.salida).not.toMatch(/[0-9a-f]{32}:[0-9a-f]{32}/);
+  });
+
+  it('TEC: el script se conecta con los límites del servidor', async () => {
+    await consultar(
+      base.urlOwner,
+      `CREATE FUNCTION avisar_limites() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'limites=%/%/%', current_setting('statement_timeout'),
+           current_setting('lock_timeout'),
+           current_setting('idle_in_transaction_session_timeout'); END $$`,
+      `CREATE TRIGGER avisar_limites BEFORE INSERT ON usuario
+       FOR EACH ROW EXECUTE FUNCTION avisar_limites()`,
+    );
+    try {
+      const { salida } = await ejecutar(variables(correoNuevo()));
+
+      expect(salida).toContain('limites=2s/2s/3s');
+    } finally {
+      await consultar(
+        base.urlOwner,
+        'DROP TRIGGER avisar_limites ON usuario',
+        'DROP FUNCTION avisar_limites',
+      );
+    }
   });
 });

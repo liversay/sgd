@@ -40,6 +40,9 @@ export function normalizarEmail(email: string): string {
  * `alBloquear` se llama (y se espera) con el id del usuario si este intento es el que deja la cuenta
  * bloqueada, después de confirmar la transacción y antes de que se verifique la contraseña.
  *
+ * `alIdentificar` recibe el id de la cuenta del correo, si existe, aunque el intento se rechace:
+ * es para el log de intentos fallidos.
+ *
  * Rechaza sin contar: usuario sin perfil, inactivo o con el bloqueo vigente. Un correo inexistente
  * sigue adelante: la autenticación lo rechaza con el mismo error genérico.
  */
@@ -48,9 +51,11 @@ export async function reservarIntento(
   email: string,
   contexto: ContextoAuditoria,
   alBloquear?: (usuarioId: string) => Promise<void> | void,
+  alIdentificar?: (usuarioId: string) => void,
 ): Promise<boolean> {
   const cuenta = await deps.usuarios.buscarPorEmail(email);
   if (!cuenta) return true;
+  alIdentificar?.(cuenta.usuarioId);
   if (!cuenta.perfil?.activo) return false;
   const { usuarioId } = cuenta;
 

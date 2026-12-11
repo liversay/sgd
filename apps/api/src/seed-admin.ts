@@ -1,17 +1,25 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { describirSinDatos } from './infraestructura/auth/registro-sin-datos.js';
 import { sembrarAdministrador } from './infraestructura/auth/seed-admin.js';
 import { leerDatosAdministrador, leerUrlMigraciones } from './infraestructura/config.js';
-import { crearPool } from './infraestructura/db/conexion.js';
+import { crearBitacoraPg } from './infraestructura/db/bitacora-pg.js';
+import { crearPool, LIMITES_SERVIDOR } from './infraestructura/db/conexion.js';
+import { crearUnidadDeTrabajo } from './infraestructura/db/unidad-de-trabajo.js';
+import { RelojSistema } from './infraestructura/reloj-sistema.js';
 
 try {
   const admin = leerDatosAdministrador(process.env);
   if ('faltan' in admin) {
     console.log(`Seed del administrador omitido: falta ${admin.faltan.join(', ')}.`);
   } else {
-    const pool = crearPool(leerUrlMigraciones(process.env));
+    const pool = crearPool(leerUrlMigraciones(process.env), LIMITES_SERVIDOR);
     try {
-      const resultado = await sembrarAdministrador({ db: drizzle(pool) }, admin.datos);
+      const resultado = await sembrarAdministrador(
+        {
+          unidadDeTrabajo: crearUnidadDeTrabajo(pool),
+          bitacora: crearBitacoraPg(new RelojSistema()),
+        },
+        admin.datos,
+      );
       console.log(
         resultado === 'creado'
           ? 'Administrador creado.'

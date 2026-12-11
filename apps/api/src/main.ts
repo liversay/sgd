@@ -21,19 +21,23 @@ try {
   const conexion = crearConexion(databaseUrl);
   const verificadorBd = new VerificadorBaseDatosPg(conexion);
   const reloj = new RelojSistema();
+  const auditoria = {
+    unidadDeTrabajo: crearUnidadDeTrabajo(conexion.$client),
+    bitacora: crearBitacoraPg(reloj),
+  };
   // Hasta #29 los parámetros de BR-90 son los valores por defecto.
   const auth = crearAuth({
     db: conexion,
     parametros: new ParametrosPorDefecto(),
     reloj,
-    unidadDeTrabajo: crearUnidadDeTrabajo(conexion.$client),
-    bitacora: crearBitacoraPg(reloj),
+    ...auditoria,
     config: configAuth,
   });
   const app = crearApp({
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
+    auditoria,
     origenesConfiables: configAuth.origenesConfiables,
     confiarEnProxy,
     dirEstaticos,

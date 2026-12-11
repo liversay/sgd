@@ -32,12 +32,15 @@ export function prepararApi({
   confiarEnProxy?: boolean;
 }) {
   const db = crearConexion(urlApp);
+  const auditoria = {
+    unidadDeTrabajo: crearUnidadDeTrabajo(db.$client),
+    bitacora: crearBitacoraPg(reloj),
+  };
   const auth = crearAuth({
     db,
     parametros,
     reloj,
-    unidadDeTrabajo: crearUnidadDeTrabajo(db.$client),
-    bitacora: crearBitacoraPg(reloj),
+    ...auditoria,
     config: {
       secreto,
       url: entornoPrueba.BETTER_AUTH_URL!,
@@ -49,6 +52,7 @@ export function prepararApi({
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),
+    auditoria,
     origenesConfiables: [ORIGEN],
     confiarEnProxy,
   });

@@ -13,7 +13,7 @@ import type {
   RepositorioUsuarios,
 } from '../../aplicacion/autenticacion/puertos.js';
 import type { Bitacora, UnidadDeTrabajo } from '../../aplicacion/bitacora/puertos.js';
-import { contextoAuditoriaActual } from './contexto-auditoria.js';
+import { anotarUsuarioDelIntento, contextoAuditoriaActual } from './contexto-auditoria.js';
 import { describirSinDatos } from './registro-sin-datos.js';
 
 export const MENSAJE_FALLO_INICIO = 'Credenciales inválidas o cuenta bloqueada';
@@ -47,8 +47,12 @@ export function crearHooksBloqueo(deps: {
       if (typeof cuerpo?.email !== 'string') return;
       const email = normalizarEmail(cuerpo.email);
 
-      const permitido = await reservarIntento(deps, email, contextoAuditoriaActual(), (usuarioId) =>
-        ctx.context.internalAdapter.deleteUserSessions(usuarioId),
+      const permitido = await reservarIntento(
+        deps,
+        email,
+        contextoAuditoriaActual(),
+        (usuarioId) => ctx.context.internalAdapter.deleteUserSessions(usuarioId),
+        anotarUsuarioDelIntento,
       );
       if (!permitido) {
         // Mismo costo que una contraseña incorrecta (scrypt): el tiempo de respuesta no lo delata.
