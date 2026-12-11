@@ -29,7 +29,7 @@ Stack de ADR-001; docs/04 §3.5 y §5; docs/05 §1.3; docs/06 §2.6, §8.7, §8.
 ## Diseño
 
 ### Tabla
-Las columnas de docs/04 §3.5, sin cambios. `usuario_id` y `documento_id` sin clave foránea (el evento sobrevive a todo y `documento` aún no existe). `sgd_app` recibe `SELECT`, `INSERT` y el uso de la secuencia; nada más. *Triggers* rechazan `UPDATE`, `DELETE` y `TRUNCATE` aunque los intente el dueño.
+Las columnas de docs/04 §3.5, sin cambios. `usuario_id` y `documento_id` sin clave foránea (el evento sobrevive a todo y `documento` aún no existe). `sgd_app` recibe `SELECT`, `INSERT` en todas las columnas menos `id` (lo asigna la secuencia) y el uso de esa secuencia; nada más. *Triggers* rechazan `UPDATE`, `DELETE` y `TRUNCATE` aunque los intente el dueño.
 
 ### Cadena de hash
 `hash = SHA-256(hash_anterior ‖ JSON canónico)`, en hexadecimal; el primer `hash_anterior` son 64 ceros. El JSON canónico incluye `ocurrido_en` (ISO 8601 UTC con milisegundos), `usuario_id`, `accion`, `entidad`, `entidad_id`, `documento_id`, `antes`, `despues`, `ip` y `user_agent`, con las claves ordenadas en todos los niveles. No incluye `id` (se asigna al insertar; el orden ya lo fija la cadena). Tiene que poder **recalcularse leyendo la fila de la base**: es lo que hará #25. La inserción toma `pg_advisory_xact_lock` antes de leer el último hash. El cálculo es una función pura de dominio.
