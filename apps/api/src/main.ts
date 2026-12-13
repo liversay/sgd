@@ -2,6 +2,9 @@ import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
+import { crearServicioUsuarios } from './aplicacion/usuarios/servicio-usuarios.js';
+import { RepositorioAdministracionUsuariosPg } from './infraestructura/db/usuarios-admin-pg.js';
+import { credencialesBetterAuth } from './infraestructura/auth/credenciales.js';
 import { crearServicioCatalogos } from './aplicacion/catalogos/servicio-catalogos.js';
 import { RepositorioCatalogosPg } from './infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from './aplicacion/seguridad/servicio-seguridad.js';
@@ -39,6 +42,7 @@ try {
     ...auditoria,
     config: configAuth,
   });
+  const repositorioSeguridad = new RepositorioSeguridadPg(conexion);
   const app = crearApp({
     verificadorBd,
     auth,
@@ -49,9 +53,17 @@ try {
       repositorio: new RepositorioCatalogosPg(conexion),
       nuevoId: uuidV7,
     }),
+    usuarios: crearServicioUsuarios({
+      ...auditoria,
+      usuarios: new RepositorioAdministracionUsuariosPg(conexion),
+      seguridad: repositorioSeguridad,
+      credenciales: credencialesBetterAuth,
+      reloj,
+      nuevoId: uuidV7,
+    }),
     seguridad: crearServicioSeguridad({
       ...auditoria,
-      repositorio: new RepositorioSeguridadPg(conexion),
+      repositorio: repositorioSeguridad,
       nuevoId: uuidV7,
     }),
     auditoria,

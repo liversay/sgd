@@ -1,3 +1,4 @@
+import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
@@ -28,6 +29,7 @@ const deSesion = {
   permisos: new RepositorioPermisosEnMemoria(),
   seguridad: {} as ServicioSeguridad,
   catalogos: {} as ServicioCatalogos,
+  usuarios: {} as ServicioUsuarios,
   origenesConfiables: [],
 };
 const conexiones: ReturnType<typeof crearConexion>[] = [];

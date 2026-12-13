@@ -9,6 +9,8 @@ export const perfil = {
   nombreCompleto: 'Ana Pérez',
   cargo: null,
   area: null,
+  esJefeDe: [],
+  debeCambiarContrasena: false,
   roles: [],
   permisos: [],
 };

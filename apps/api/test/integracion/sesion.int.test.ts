@@ -162,7 +162,7 @@ describe('sesión obligatoria en /api/v1', () => {
 });
 
 describe('GET /api/v1/sesion', () => {
-  it('BR-61: entrega el perfil, sin roles ni permisos hasta #16', async () => {
+  it('BR-61: entrega el perfil sin oficina, jefaturas, roles ni permisos', async () => {
     const { id, cookie } = await entrar();
     await consultar(base.urlApp, `UPDATE usuario SET cargo = 'Analista' WHERE id = '${id}'`);
 
@@ -176,6 +176,8 @@ describe('GET /api/v1/sesion', () => {
         nombreCompleto: 'Ana Pérez',
         cargo: 'Analista',
         area: null,
+        esJefeDe: [],
+        debeCambiarContrasena: false,
         roles: [],
         permisos: [],
       },

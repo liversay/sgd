@@ -1,3 +1,4 @@
+import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ const sinSesion = {
   permisos: new RepositorioPermisosEnMemoria(),
   seguridad: {} as ServicioSeguridad,
   catalogos: {} as ServicioCatalogos,
+  usuarios: {} as ServicioUsuarios,
   perfiles: new RepositorioPerfilesEnMemoria({
     id: 'u1',
     nombreCompleto: 'Ana Pérez',
@@ -37,7 +39,12 @@ const conSesion = {
   ...sinSesion,
   auth: {
     ...auth,
-    api: { getSession: async () => ({ headers: new Headers(), response: { user: { id: 'u1' } } }) },
+    api: {
+      getSession: async () => ({
+        headers: new Headers(),
+        response: { user: { id: 'u1' }, session: { id: 's1' } },
+      }),
+    },
   } as unknown as Auth,
 };
 

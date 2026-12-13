@@ -25,9 +25,6 @@ const cuerpoRoles = z.object({ rolIds: z.array(z.uuid()) });
 export function crearRutasSeguridad({ requierePermiso }: Rbac, servicio: ServicioSeguridad): Hono {
   const rutas = new Hono();
 
-  rutas.get('/usuarios', requierePermiso('SEGURIDAD', 'VER'), async (c) =>
-    c.json({ datos: await servicio.listarUsuarios() }),
-  );
   rutas.put('/usuarios/:id/roles', requierePermiso('SEGURIDAD', 'CONFIGURAR'), async (c) => {
     const id = idDeRuta(c);
     const { rolIds } = await cuerpoDe(c, cuerpoRoles);
