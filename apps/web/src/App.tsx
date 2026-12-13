@@ -5,10 +5,11 @@ import { EstadoSistema } from '@/features/salud/EstadoSistema';
 import { PantallaAdministracion } from '@/features/administracion/PantallaAdministracion';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { PantallaTipos } from '@/features/tipos/PantallaTipos';
+import { PantallaRegistroAdministrativo } from '@/features/documentos/PantallaRegistroAdministrativo';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
-type Vista = 'inicio' | 'administracion' | 'tipos' | 'seguridad';
+type Vista = 'inicio' | 'administrativos' | 'administracion' | 'tipos' | 'seguridad';
 
 export function App() {
   return (
@@ -25,7 +26,10 @@ function Vistas() {
   const [vista, setVista] = useState<Vista>('inicio');
   const puede = usePermiso();
   const hayNavegacion =
-    puede('SEGURIDAD', 'VER') || puede('ADMINISTRACION', 'VER') || puede('TIPOS_CAMPOS', 'VER');
+    puede('SEGURIDAD', 'VER') ||
+    puede('ADMINISTRACION', 'VER') ||
+    puede('TIPOS_CAMPOS', 'VER') ||
+    puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO');
   return (
     <>
       {hayNavegacion && (
@@ -36,6 +40,14 @@ function Vistas() {
           >
             Inicio
           </Button>
+          <Puede modulo="REGISTRO" accion="CREAR" categoria="ADMINISTRATIVO">
+            <Button
+              variant={vista === 'administrativos' ? 'default' : 'outline'}
+              onClick={() => setVista('administrativos')}
+            >
+              Administrativos
+            </Button>
+          </Puede>
           <Button
             variant={vista === 'administracion' ? 'default' : 'outline'}
             onClick={() => setVista('administracion')}
@@ -60,7 +72,9 @@ function Vistas() {
           </Puede>
         </nav>
       )}
-      {vista === 'seguridad' ? (
+      {vista === 'administrativos' ? (
+        <PantallaRegistroAdministrativo />
+      ) : vista === 'seguridad' ? (
         <PantallaSeguridad />
       ) : vista === 'tipos' ? (
         <PantallaTipos />
