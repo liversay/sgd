@@ -44,14 +44,32 @@ export class RepositorioDocumentosEnMemoria implements RepositorioDocumentos {
   }): Promise<Duplicado[]> {
     return this.filas.flatMap((f): Duplicado[] => {
       if (c.sha256 && f.pdfOrigenSha256 === c.sha256) {
-        return [{ id: f.id, numero: f.numero, motivo: 'PDF' }];
+        return [
+          {
+            id: f.id,
+            numero: f.numero,
+            motivo: 'PDF',
+            confidencial: f.confidencial,
+            creadoPor: f.creadoPor,
+          },
+        ];
       }
       const iguales =
         f.tipoDocumentoId === c.tipoDocumentoId &&
         f.remitente?.toLowerCase() === c.remitente?.toLowerCase() &&
         f.asunto?.toLowerCase() === c.asunto?.toLowerCase() &&
         f.creadoEn >= c.desde;
-      return iguales ? [{ id: f.id, numero: f.numero, motivo: 'DATOS' }] : [];
+      return iguales
+        ? [
+            {
+              id: f.id,
+              numero: f.numero,
+              motivo: 'DATOS',
+              confidencial: f.confidencial,
+              creadoPor: f.creadoPor,
+            },
+          ]
+        : [];
     });
   }
   private armar(f: DocumentoFila): DocumentoDetalle {

@@ -151,22 +151,33 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     return { nombre, sha256 };
   }
 
-  function advertenciasDe(duplicados: Duplicado[]): string[] {
-    return duplicados.map((d) =>
-      d.motivo === 'PDF'
-        ? `Posible duplicado: el PDF ya originó ${d.numero}`
-        : `Posible duplicado de ${d.numero}`,
-    );
+  /**
+   * El número de un documento confidencial solo se revela a quien lo registró (BR-62): para los
+   * demás el aviso no lo nombra, así no sirve para averiguar si existe.
+   */
+  function advertenciasDe(duplicados: Duplicado[], usuarioId: string): string[] {
+    return duplicados.map((d) => {
+      const nombre = !d.confidencial || d.creadoPor === usuarioId ? d.numero : null;
+      if (d.motivo === 'PDF') {
+        return nombre
+          ? `Posible duplicado: el PDF ya originó ${nombre}`
+          : 'Posible duplicado: el PDF ya originó otro documento';
+      }
+      return nombre ? `Posible duplicado de ${nombre}` : 'Posible duplicado de otro documento';
+    });
   }
 
-  async function duplicadosDe(criterio: {
-    tipoDocumentoId: string;
-    remitente?: string;
-    asunto?: string;
-    sha256?: string | null;
-  }) {
+  async function duplicadosDe(
+    usuarioId: string,
+    criterio: {
+      tipoDocumentoId: string;
+      remitente?: string;
+      asunto?: string;
+      sha256?: string | null;
+    },
+  ) {
     const desde = new Date(reloj.ahora().getTime() - DIAS_DUPLICADO * DIA_MS);
-    return advertenciasDe(await documentos.buscarDuplicados({ ...criterio, desde }));
+    return advertenciasDe(await documentos.buscarDuplicados({ ...criterio, desde }), usuarioId);
   }
 
   async function tipoAdministrativo(
@@ -353,26 +364,35 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     },
 
     /** Aviso por el hash del PDF, sin límite de días (BR-07, CA-EXT-08). */
-    async advertenciasDePdf(sha256: string): Promise<string[]> {
+    async advertenciasDePdf(sha256: string, usuarioId: string): Promise<string[]> {
       return advertenciasDe(
         await documentos.buscarDuplicados({
           sha256,
           desde: new Date(reloj.ahora().getTime() + DIA_MS),
         }),
+        usuarioId,
       );
     },
 
     /** Comprobación previa del aviso de duplicado (BR-07, docs/05 §5.2). No guarda nada. */
-    async verificarDuplicados(entrada: Record<string, unknown>): Promise<string[]> {
+    async verificarDuplicados(
+      entrada: Record<string, unknown>,
+      actor: ActorDocumento,
+    ): Promise<string[]> {
       const errores: DetalleError[] = [];
       const tipo = await tipoAdministrativo(entrada.tipoDocumentoId, errores);
       if (!tipo) throw new ErrorDeValidacion(errores);
-      const pdf = esObjeto(entrada.pdfOrigen) ? entrada.pdfOrigen : null;
-      return duplicadosDe({
+      // Solo vale el hash que el servidor firmó: si no, serviría para sondear la base.
+      const pdf =
+        entrada.pdfOrigen === undefined
+          ? null
+          : verificarPdfOrigen(entrada.pdfOrigen, actor, errores);
+      if (errores.length) throw new ErrorDeValidacion(errores);
+      return duplicadosDe(actor.usuarioId, {
         tipoDocumentoId: tipo.id,
         remitente: typeof entrada.remitente === 'string' ? entrada.remitente.trim() : undefined,
         asunto: typeof entrada.asunto === 'string' ? entrada.asunto.trim() : undefined,
-        sha256: typeof pdf?.sha256 === 'string' ? pdf.sha256 : null,
+        sha256: pdf?.sha256 ?? null,
       });
     },
 
@@ -411,7 +431,7 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       if (!actor.areaId) throw new ErrorSinPermiso('Su usuario no tiene una oficina asignada.');
       const areaOrigenId = actor.areaId;
 
-      const advertencias = await duplicadosDe({
+      const advertencias = await duplicadosDe(actor.usuarioId, {
         tipoDocumentoId: tipo.id,
         remitente: base.remitente,
         asunto: base.asunto,

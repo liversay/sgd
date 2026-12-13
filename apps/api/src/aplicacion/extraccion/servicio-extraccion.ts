@@ -41,7 +41,7 @@ export type DependenciasExtraccion = {
   /** Parámetro `pdf_max_mb` (BR-90). */
   pdfMaxMb: () => Promise<number>;
   /** Avisos de posible duplicado por el hash del PDF (BR-07); los da el registro de documentos. */
-  advertenciasDePdf?: (sha256: string) => Promise<string[]>;
+  advertenciasDePdf?: (sha256: string, usuarioId: string) => Promise<string[]>;
   nuevoId: () => string;
 };
 
@@ -311,7 +311,7 @@ export function crearServicioExtraccion(deps: DependenciasExtraccion) {
           sha256,
           firma: firmador.firmar({ nombre, sha256, usuarioId: actor.usuarioId }, reloj.ahora()),
         },
-        advertencias: (await deps.advertenciasDePdf?.(sha256)) ?? [],
+        advertencias: (await deps.advertenciasDePdf?.(sha256, actor.usuarioId)) ?? [],
       };
     },
   };

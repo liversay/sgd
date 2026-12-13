@@ -111,7 +111,13 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
     const mismoPdf = c.sha256 ? eq(documento.pdfOrigenSha256, c.sha256) : undefined;
     if (!mismosDatos && !mismoPdf) return [];
     const filas = await this.db
-      .select({ id: documento.id, numero: documento.numero, sha: documento.pdfOrigenSha256 })
+      .select({
+        id: documento.id,
+        numero: documento.numero,
+        sha: documento.pdfOrigenSha256,
+        confidencial: documento.confidencial,
+        creadoPor: documento.creadoPor,
+      })
       .from(documento)
       .where(or(mismoPdf, mismosDatos))
       .orderBy(desc(documento.creadoEn))
@@ -119,6 +125,8 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
     return filas.map((f) => ({
       id: f.id,
       numero: f.numero,
+      confidencial: f.confidencial,
+      creadoPor: f.creadoPor!,
       motivo: c.sha256 && f.sha === c.sha256 ? 'PDF' : 'DATOS',
     }));
   }

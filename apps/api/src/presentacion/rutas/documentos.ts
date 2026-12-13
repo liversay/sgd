@@ -108,7 +108,9 @@ export function crearRutasDocumentos(
 
   rutas.post(`${base}/verificar-duplicados`, crear, async (c) => {
     const entrada = await cuerpoDe(c, cuerpo);
-    return c.json({ datos: { advertencias: await servicio.verificarDuplicados(entrada) } });
+    return c.json({
+      datos: { advertencias: await servicio.verificarDuplicados(entrada, actorDocumento(c)) },
+    });
   });
 
   rutas.post(base, crear, async (c) => {

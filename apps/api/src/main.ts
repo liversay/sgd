@@ -80,7 +80,7 @@ try {
     extractor: new ExtractorPdfUnpdf(),
     firmador,
     reloj: reloj,
-    advertenciasDePdf: (sha256) => documentos.advertenciasDePdf(sha256),
+    advertenciasDePdf: (sha256, usuarioId) => documentos.advertenciasDePdf(sha256, usuarioId),
     pdfMaxMb: async () => Number((await configuracion.parametroPorClave('pdf_max_mb')).valor),
     nuevoId: uuidV7,
   });

@@ -229,15 +229,51 @@ describe('TEC: registrar (BR-01 a BR-05, BR-13, BR-30, BR-32, BR-45)', () => {
       ].slice(0, segundo.advertencias.length),
     );
     expect(segundo.advertencias.length).toBeGreaterThan(0);
-    expect(await servicio.advertenciasDePdf('b'.repeat(64))).toHaveLength(2);
+    expect(await servicio.advertenciasDePdf('b'.repeat(64), 'ana')).toHaveLength(2);
     expect(
-      await servicio.verificarDuplicados({
-        tipoDocumentoId: 'memo',
-        remitente: 'Dirección General',
-        asunto: 'Revisión de contrato',
-      }),
+      await servicio.verificarDuplicados(
+        {
+          tipoDocumentoId: 'memo',
+          remitente: 'Dirección General',
+          asunto: 'Revisión de contrato',
+        },
+        actor(),
+      ),
     ).toHaveLength(2);
-    await expect(servicio.verificarDuplicados({})).rejects.toBeInstanceOf(ErrorDeValidacion);
+    await expect(servicio.verificarDuplicados({}, actor())).rejects.toBeInstanceOf(
+      ErrorDeValidacion,
+    );
+  });
+});
+
+describe('TEC: el aviso de duplicado no revela documentos confidenciales (BR-62)', () => {
+  it('quien no lo registró recibe un aviso sin número; quien sí, el número', async () => {
+    const pdfOrigen = { nombre: 'a.pdf', sha256: 'c'.repeat(64), firma: 'f' };
+    const { documento } = await servicio.registrar(
+      entrada({ pdfOrigen, confidencial: true }),
+      actor(),
+    );
+    const ajeno = actor({ usuarioId: 'rosa' });
+    const aviso = await servicio.advertenciasDePdf('c'.repeat(64), 'rosa');
+    expect(aviso).toEqual(['Posible duplicado: el PDF ya originó otro documento']);
+    const previo = await servicio.verificarDuplicados({ ...entrada(), pdfOrigen }, ajeno);
+    expect(previo.length).toBeGreaterThan(0);
+    expect(previo.join(' ')).not.toContain(documento.numero);
+      `Posible duplicado: el PDF ya originó ${documento.numero}`,
+    ]);
+  });
+
+  it('verificar-duplicados rechaza un hash sin firma válida del servidor', async () => {
+    firmaValida = false;
+    await expect(
+      servicio.verificarDuplicados(
+        {
+          tipoDocumentoId: 'memo',
+          pdfOrigen: { nombre: 'x', sha256: 'd'.repeat(64), firma: 'mala' },
+        },
+        actor(),
+      ),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
   });
 });
 

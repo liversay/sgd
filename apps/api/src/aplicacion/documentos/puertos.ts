@@ -82,7 +82,13 @@ export type MovimientoNuevo = {
   ocurridoEn: Date;
 };
 
-export type Duplicado = { id: string; numero: string; motivo: 'DATOS' | 'PDF' };
+export type Duplicado = {
+  id: string;
+  numero: string;
+  motivo: 'DATOS' | 'PDF';
+  confidencial: boolean;
+  creadoPor: string;
+};
 
 export type CambiosDocumento = Partial<
   Pick<
