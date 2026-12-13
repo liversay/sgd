@@ -1,3 +1,4 @@
+import type { ServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
@@ -24,6 +25,7 @@ const deSesion = {
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
   perfiles: new RepositorioPerfilesEnMemoria(),
   permisos: new RepositorioPermisosEnMemoria(),
+  seguridad: {} as ServicioSeguridad,
   origenesConfiables: [],
 };
 const conexiones: ReturnType<typeof crearConexion>[] = [];

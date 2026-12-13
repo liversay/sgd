@@ -1,3 +1,4 @@
+import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +19,7 @@ const sinSesion = {
   auth,
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
   permisos: new RepositorioPermisosEnMemoria(),
+  seguridad: {} as ServicioSeguridad,
   perfiles: new RepositorioPerfilesEnMemoria({
     id: 'u1',
     nombreCompleto: 'Ana Pérez',

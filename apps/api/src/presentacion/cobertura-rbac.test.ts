@@ -1,3 +1,4 @@
+import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { describe, expect, it } from 'vitest';
 import { authSinBase } from '../../test/falsos/auth-sin-base.js';
 import { BitacoraEnMemoria } from '../../test/falsos/bitacora-en-memoria.js';
@@ -15,6 +16,7 @@ describe('cobertura de autorización (docs/06 §6.1)', () => {
       auditoria: { unidadDeTrabajo: bitacora, bitacora },
       perfiles: new RepositorioPerfilesEnMemoria(),
       permisos: new RepositorioPermisosEnMemoria(),
+      seguridad: {} as ServicioSeguridad,
       origenesConfiables: [],
       verificadorBd: VerificadorBaseDatosFalso.disponible(),
     });
