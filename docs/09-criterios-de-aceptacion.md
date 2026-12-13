@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.9"
+version: "0.10"
 date: 2026-12-13
 ---
 
@@ -597,7 +597,7 @@ Escenario: El administrador registra un feriado
 
 Escenario: No hay dos feriados en la misma fecha
   Cuando "adm.carlos" intenta registrar otro feriado con fecha "2026-12-08"
-  Entonces la API responde 422 con el error "Ya existe un feriado en esa fecha"
+  Entonces la API responde 409 con el error "Ya existe un feriado en esa fecha"
 
 Escenario: Un feriado se edita y la edición queda en la bitácora
   Cuando "adm.carlos" cambia la descripción del feriado "2026-12-25" a "Navidad"
@@ -3151,3 +3151,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.7 | 2026-12-10 | CA-BIT-01: su núcleo (el evento en la misma transacción que el cambio) está en #34 y el escenario, que usa documentos, se completa con #19 y #21 (issue #34) |
 | 0.8 | 2026-12-13 | CA-CAT-04: la identificación repetida responde `409 RECURSO_DUPLICADO`, como en docs/05 (issue #17) |
 | 0.9 | 2026-12-13 | CA-TIP-06: la clave repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; los pasos de CA-TIP-01, 04, 10 y 11 que usan el formulario de registro o documentos se completan con #19 y #20 (issue #18) |
+| 0.10 | 2026-12-13 | CA-CFG-01: la fecha repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; CA-CFG-02, 03 (tramitación) y 06 (efecto en otros módulos) se completan con #19, #22 y #23 (issue #29) |

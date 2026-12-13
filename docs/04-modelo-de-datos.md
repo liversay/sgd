@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.6"
+version: "0.7"
 date: 2026-12-13
 ---
 
@@ -185,7 +185,7 @@ erDiagram
 
 **`feriado`** (BR-46): mantenimiento de días feriados: `id`, `fecha date` única, `descripcion`, `activo`, auditoría.
 
-**`parametro`** (BR-90): `clave varchar(50) PK` (`zona_horaria`, `plazo_oficina_dias`, `semaforo_porcentaje_aviso`, `pdf_max_mb`, `job_plazos_minutos`, `login_max_intentos`, `login_bloqueo_minutos`, `sig_meta_a_tiempo`), `valor jsonb`, `descripcion`, auditoría. El dominio valida los rangos de BR-90.
+**`parametro`** (BR-90; la semilla de la migración `0006` carga los ocho valores por defecto de BR-90): `clave varchar(50) PK` (`zona_horaria`, `plazo_oficina_dias`, `semaforo_porcentaje_aviso`, `pdf_max_mb`, `job_plazos_minutos`, `login_max_intentos`, `login_bloqueo_minutos`, `sig_meta_a_tiempo`), `valor jsonb`, `descripcion`, auditoría. El dominio valida los rangos de BR-90.
 
 ### 3.4 Organización y seguridad
 
@@ -281,3 +281,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.4 | 2026-12-10 | Bitácora (§3.5, issue #34): privilegios y *trigger* de solo inserción, sin claves foráneas, `UNIQUE (hash_anterior)` y definición del contenido canónico que se sella |
 | 0.5 | 2026-12-13 | `area`, `tercero` y la clave foránea `usuario.area_id` (issue #17); `usuario.debe_cambiar_contrasena` marca la contraseña temporal |
 | 0.6 | 2026-12-13 | `tipo_documento`, `subtipo_documento` y `campo_definicion` (issue #18); `permiso.tipo_documento_id` pasa a ser clave foránea; `CHECK` que exige clase de valor solo en los tipos `VALOR`; sin `DELETE` para el rol de la aplicación (BR-21) |
+| 0.7 | 2026-12-13 | `motivo`, `feriado` y `parametro` (issue #29), con la semilla de los parámetros por defecto; `motivo` único por `(tipo, codigo)`; sin `DELETE` para el rol de la aplicación |
