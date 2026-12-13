@@ -259,6 +259,7 @@ describe('TEC: el aviso de duplicado no revela documentos confidenciales (BR-62)
     const previo = await servicio.verificarDuplicados({ ...entrada(), pdfOrigen }, ajeno);
     expect(previo.length).toBeGreaterThan(0);
     expect(previo.join(' ')).not.toContain(documento.numero);
+    expect(await servicio.advertenciasDePdf('c'.repeat(64), 'ana')).toEqual([
       `Posible duplicado: el PDF ya originó ${documento.numero}`,
     ]);
   });
