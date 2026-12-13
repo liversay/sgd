@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.13"
+version: "0.14"
 date: 2026-12-13
 ---
 
@@ -445,6 +445,8 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 
 **Advertencias (BR-43)**, que no bloquean la publicación: una etapa cuya oficina no tiene usuarios activos con el rol de la etapa, o cuya oficina está desactivada. Por ejemplo: `{ "codigo": "ETAPA_SIN_USUARIOS", "regla": "BR-43", "etapaOrden": 3, "mensaje": "La oficina «Dirección Financiera» no tiene usuarios activos con el rol «Aprobador»." }`. El job de plazos avisa además al administrador (notificación `CONFIG_FLUJO`) mientras la situación persista en un flujo vigente.
 
+> **Hoy (#21):** están los seis endpoints de §5.11. `POST` valida el cuerpo completo (`422` con el campo como `etapas.0.areaId` o `umbrales.0.montoDesde`), numera la versión con el tipo bloqueado (dos publicaciones simultáneas reciben versiones distintas) y deja el evento `flujo.configurar`, con la versión anterior en `antes`. `etapaOrden` aparece en cada umbral de la respuesta. Un tipo administrativo no admite etapas adicionales ni umbrales. `GET …/flujos/vigente` responde `404` si el tipo no tiene flujo. Registrar un documento de un tipo sin flujo vigente responde `409 TRANSICION_INVALIDA` con `regla: "BR-30"` y no consume correlativo. La advertencia de BR-43 de una etapa dice «La etapa N no tiene usuarios activos con el rol X en Y»; `PATCH /areas/:id` con `activo: false` devuelve `advertencias` por cada flujo vigente que usa la oficina. Las notificaciones `CONFIG_FLUJO` del job de plazos llegan con #23.
+
 ### 5.12 Catálogos de administración
 
 | Método | Ruta | Permiso | Reglas | Descripción |
@@ -483,7 +485,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | POST | `/usuarios/:id/desbloquear` | `SEGURIDAD · EDITAR · todos` | BR-63, BR-64 | Pone `intentosFallidos` en 0 y `bloqueadoHasta` en `null`. Evento `usuario.desbloquear` |
 | POST | `/usuarios/:id/restablecer-contrasena` | `SEGURIDAD · EDITAR · todos` | BR-63 | Genera una contraseña temporal que se muestra una sola vez (`{ contrasenaTemporal }`), revoca las sesiones y obliga a cambiarla. Quien no tiene `SEGURIDAD · CONFIGURAR` solo puede hacerlo con usuarios cuyos permisos cubre con alcance `TODAS` (`403 SIN_PERMISO`). Evento `usuario.restablecer_contrasena` (sin la contraseña) |
 | PUT | `/usuarios/:id/roles` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-63, BR-70 | Reemplaza los roles: `{ "rolIds": [ … ] }`. Un rol nuevo se inserta (o se reactiva si ya estaba inactivo) y uno quitado se **desactiva** (`usuario_rol.activo = false`); nunca se borra. Eventos `usuario_rol.asignar` y `usuario_rol.quitar` |
-| GET | `/roles` | `SEGURIDAD · VER · todos` | — | Roles (`codigo`, `nombre`, `activo`) |
+| GET | `/roles` | `SEGURIDAD · VER · todos` o `ADMINISTRACION · CONFIGURAR` | — | Roles (`codigo`, `nombre`, `activo`); quien configura flujos elige con ellos el rol de cada etapa |
 | POST | `/roles` | `SEGURIDAD · CREAR · todos` | BR-63 | Rol personalizado `{ codigo, nombre }` |
 | PATCH | `/roles/:id` | `SEGURIDAD · EDITAR · todos` | BR-50, BR-63 | `nombre`, `activo` |
 | GET | `/roles/:id/permisos` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Permisos del rol con su `alcanceOficina`; con `activo=todos` incluye los revocados |
@@ -1098,3 +1100,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.11 | 2026-12-13 | Reglas de extracción y `POST …/extraer` (issue #32): `campo` de una regla solo admite los campos base extraíbles de la categoría (`remitente`, `destinatario`, `asunto`, `descripcion` en administrativos; `monto`, `tercero_id`, `fecha_vencimiento`, `descripcion` en valor) o la clave de un campo adicional del tipo; en `valores`, `terceroId` se resuelve por la identificación del tercero activo; `camposNoEncontrados` nombra los campos base en camelCase y los adicionales como `datosExtra.<clave>`; `observaciones` lleva `{ campo, valorOriginal, mensaje }`; un tipo inactivo → `422 BR-23`; sin `advertencias` ni `429` hasta #19 |
 | 0.12 | 2026-12-13 | Registro, detalle y edición de documentos administrativos (issue #19): `advertencias` de `/extraer` junto a `datos` y por el hash del PDF; `esquema-formulario`; `GET /tipos-documento` también para `REGISTRO · CREAR`; `ETag` sin `If-Match` todavía; sin consulta ni valor hasta #23 y #20 |
 | 0.13 | 2026-12-13 | Registro, detalle y edición de documentos de valor (issue #20): subtipo, monto en B/., proveedor/acreedor (existente o creado en línea con `ADMINISTRACION · CREAR · VALOR`), fecha de vencimiento opcional, aviso de duplicado por tipo, tercero y monto, y etapa inicial por umbral de monto (BR-38) |
+| 0.14 | 2026-12-13 | Configuración de flujos (issue #21): validaciones con ruta del campo, `etapaOrden` en los umbrales, registro sin flujo vigente responde `409`, advertencias de BR-43 también al desactivar una oficina, y `GET /roles` abierto a `ADMINISTRACION · CONFIGURAR` para elegir el rol de cada etapa |

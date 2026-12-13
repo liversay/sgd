@@ -10,6 +10,7 @@ import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js
 import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
+import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
 import type { ServicioDocumentos } from '../aplicacion/documentos/servicio-documentos.js';
 import type { ServicioExtraccion } from '../aplicacion/extraccion/servicio-extraccion.js';
 import type { RepositorioTipos } from '../aplicacion/tipos/puertos.js';
@@ -28,6 +29,7 @@ import { crearRutasSalud } from './rutas/salud.js';
 import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
+import { crearRutasFlujos } from './rutas/flujos.js';
 import { crearRutasExtraccion } from './rutas/extraccion.js';
 import { crearRutasTipos } from './rutas/tipos.js';
 import { crearRutasUsuarios } from './rutas/usuarios.js';
@@ -50,6 +52,7 @@ export function crearApp({
   tipos,
   extraccion,
   documentos,
+  flujos,
   repositorioTipos,
   configuracion,
   usuarios,
@@ -74,6 +77,7 @@ export function crearApp({
   extraccion: ServicioExtraccion;
   /** Registro, detalle y edición de documentos (docs/05 §5.2). */
   documentos: ServicioDocumentos;
+  flujos: ServicioFlujos;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
   /** Feriados, motivos y parámetros (docs/05 §5.14). */
   configuracion: ServicioConfiguracion;
@@ -145,10 +149,11 @@ export function crearApp({
   app.route('/api/v1/sesion', crearRutasSesion(rbac, usuarios, configuracion));
   app.route('/api/v1', crearRutasUsuarios(rbac, usuarios));
   app.route('/api/v1', crearRutasSeguridad(rbac, seguridad));
-  app.route('/api/v1', crearRutasCatalogos(rbac, catalogos));
+  app.route('/api/v1', crearRutasCatalogos(rbac, catalogos, flujos));
   app.route('/api/v1', crearRutasTipos(rbac, tipos));
   app.route('/api/v1', crearRutasExtraccion(rbac, extraccion, repositorioTipos));
   app.route('/api/v1', crearRutasDocumentos(rbac, documentos, repositorioTipos));
+  app.route('/api/v1', crearRutasFlujos(rbac, flujos, repositorioTipos));
   app.route('/api/v1', crearRutasConfiguracion(rbac, configuracion));
 
   if (dirEstaticos) {

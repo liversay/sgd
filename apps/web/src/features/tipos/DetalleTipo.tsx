@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { editarTipo, type TipoDocumento } from '@/lib/tipos-api';
 import { SeccionCampos } from './SeccionCampos';
+import { SeccionFlujo } from './SeccionFlujo';
 import { SeccionReglas } from './SeccionReglas';
 import { SeccionSubtipos } from './SeccionSubtipos';
 
@@ -18,6 +20,7 @@ export function DetalleTipo({
   puedeEditar: boolean;
 }) {
   const cliente = useQueryClient();
+  const puede = usePermiso();
   const [error, setError] = useState('');
   const cambiar = useMutation({
     mutationFn: () => editarTipo(tipo.id, { confidencialPorDefecto: !tipo.confidencialPorDefecto }),
@@ -57,6 +60,13 @@ export function DetalleTipo({
         <SeccionSubtipos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
       )}
       <SeccionCampos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
+      {puede('ADMINISTRACION', 'VER', tipo.categoria) && (
+        <SeccionFlujo
+          tipoId={tipo.id}
+          categoria={tipo.categoria}
+          puedeConfigurar={puede('ADMINISTRACION', 'CONFIGURAR', tipo.categoria)}
+        />
+      )}
       <SeccionReglas
         tipoId={tipo.id}
         categoria={tipo.categoria}

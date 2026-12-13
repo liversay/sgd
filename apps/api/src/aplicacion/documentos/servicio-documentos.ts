@@ -617,7 +617,7 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
         const flujo = await documentos.flujoVigenteTx(tx, tipo.id);
         const etapa = flujo ? primeraEtapa(flujo, valor.monto ?? null) : undefined;
         if (!flujo || !etapa) {
-          throw new ErrorDeRegla('BR-30', 'El tipo de documento no tiene un flujo vigente.');
+          throw new ErrorDeTransicion('BR-30', 'El tipo no tiene un flujo vigente');
         }
         const ahora = reloj.ahora();
         let terceroId = valor.terceroId ?? null;
