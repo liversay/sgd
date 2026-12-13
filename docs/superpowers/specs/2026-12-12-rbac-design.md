@@ -73,6 +73,9 @@ Se actualizan docs/06 (§6.3 sin caché, versión, decisiones), docs/05 (`/sesio
 - SPA: `<Puede>`, `usePermiso` y la pantalla con sus estados de solo lectura.
 - E2E: el administrador del seed entra, crea un rol, le da un permiso, se lo asigna a otro usuario y ese usuario obtiene `403` antes y acceso después.
 
+## Decisión del product owner: administrador del seed
+El *seed* asigna `ADMIN` al crear al primer administrador (con su evento `usuario_rol.asignar`, en la misma transacción). Además, en cada arranque, si ningún usuario activo tiene `SEGURIDAD · CONFIGURAR` (*todos*, `TODAS`), asigna `ADMIN` al usuario de `ADMIN_EMAIL` si existe. Si queda otro administrador, no vuelve a darle el rol a quien se lo quitó. Se actualiza docs/06 §2.3.
+
 ## Decisiones del autor del diseño (a revisar)
 - **Salvaguarda del último administrador:** regla de «no empeorar». Se rechaza un cambio solo si antes existía al menos un usuario activo con `SEGURIDAD · CONFIGURAR` (*todos*, `TODAS`) y después no. Si ya no había ninguno, los cambios que lo arreglan sí se permiten. Cuenta cualquier usuario `activo = true` con ese permiso por cualquier vía, incluido el actor, y un bloqueo temporal por intentos fallidos no lo descuenta.
 - **Roles sembrados:** los 7 son editables y desactivables como los personalizados (docs/06 §5: «el administrador puede ajustarlos»). `codigo` es inmutable y cumple `^[A-Z][A-Z0-9_]{1,29}$`.
