@@ -432,22 +432,21 @@ describe('campos obligatorios y menú (BR-05, BR-10, BR-13, BR-18, BR-19)', () =
     });
   });
 
-  it.each([
-    ['alta', 201],
-    ['urgente', 422],
-  ])(
-    'CA-RADM-06: prioridad «%s» responde %i según sus opciones (BR-18, BR-19)',
-    async (valor, estado) => {
+  it('CA-RADM-06: la prioridad responde según sus opciones: «alta» se acepta y «urgente» se rechaza (BR-18, BR-19)', async () => {
+    for (const [valor, estado] of [
+      ['alta', 201],
+      ['urgente', 422],
+    ] as const) {
       const r = await registrar(regAna, memo({ datosExtra: { prioridad: valor } }));
-      expect(r.status).toBe(estado);
-    },
-  );
+      expect(r.status, valor).toBe(estado);
+    }
+  });
 
-  it('CA-RADM-06: un tipo sin flujo vigente no se registra (BR-30)', async () => {
+  it('TEC: un tipo sin flujo vigente no se registra y responde 409 (BR-30)', async () => {
     const antes = await ultimoCorrelativo(2026);
     const r = await registrar(regAna, memo({ tipoDocumentoId: ids.SINFLUJO, datosExtra: {} }));
-    expect(r.status).toBe(422);
-    expect((await r.json()).error).toMatchObject({ codigo: 'REGLA_NEGOCIO', regla: 'BR-30' });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatchObject({ codigo: 'TRANSICION_INVALIDA', regla: 'BR-30' });
     expect(await ultimoCorrelativo(2026)).toBe(antes);
   });
 });

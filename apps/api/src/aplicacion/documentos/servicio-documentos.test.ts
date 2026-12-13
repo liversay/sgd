@@ -184,7 +184,7 @@ describe('TEC: registrar (BR-01 a BR-05, BR-13, BR-30, BR-32, BR-45)', () => {
     );
   });
 
-  it('un tipo inactivo, 422 BR-23; sin flujo, 422 BR-30; sin oficina, 403', async () => {
+  it('un tipo inactivo, 422 BR-23; sin flujo, 409 BR-30; sin oficina, 403', async () => {
     tipos.tipos[0]!.activo = false;
     await expect(servicio.registrar(entrada(), actor())).rejects.toMatchObject({ regla: 'BR-23' });
     tipos.tipos[0]!.activo = true;
