@@ -58,6 +58,17 @@ const campo = (extra = {}) => ({
   ...extra,
 });
 
+const regla = (extra = {}) => ({
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0401',
+  tipoDocumentoId: MEMO.id,
+  campo: 'asunto',
+  metodo: 'ETIQUETA',
+  etiqueta: 'Asunto:',
+  patron: null,
+  activo: true,
+  ...extra,
+});
+
 function servir(permisos: PermisoEfectivo[], campos = [campo()]) {
   responderSesion(() => HttpResponse.json({ datos: { ...perfil, permisos } }));
   const enviados: { metodo: string; ruta: string; cuerpo: unknown }[] = [];
@@ -73,6 +84,17 @@ function servir(permisos: PermisoEfectivo[], campos = [campo()]) {
     http.get('*/api/v1/tipos-documento', () => HttpResponse.json({ datos: [MEMO, OC] })),
     http.get('*/api/v1/tipos-documento/:id/subtipos', () => HttpResponse.json({ datos: [SERV] })),
     http.get('*/api/v1/tipos-documento/:id/campos', () => HttpResponse.json({ datos: campos })),
+    http.get('*/api/v1/tipos-documento/:id/reglas-extraccion', () =>
+      HttpResponse.json({ datos: [regla()] }),
+    ),
+    http.post('*/api/v1/tipos-documento/:id/reglas-extraccion', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: regla() }, { status: 201 });
+    }),
+    http.patch('*/api/v1/tipos-documento/:id/reglas-extraccion/:reglaId', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: regla({ activo: false }) });
+    }),
     http.post('*/api/v1/tipos-documento', async ({ request }) => {
       await registrar(request);
       return HttpResponse.json({ datos: MEMO }, { status: 201 });
@@ -296,5 +318,92 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear campo' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Ya existe un campo');
+  });
+
+  it('CA-EXT-01: define una regla por etiqueta y otra por patrón, solo en campos sin regla', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaTipos />);
+    fireEvent.click(await screen.findByRole('button', { name: /Ver MEMO/ }));
+    expect(await screen.findByText('Asunto:', { selector: 'code' })).toBeTruthy();
+    // «asunto» ya tiene regla: no se ofrece de nuevo; el campo adicional «prioridad» sí.
+    const opciones = Array.from(
+      (screen.getByLabelText('Campo de la regla') as HTMLSelectElement).options,
+    ).map((o) => o.value);
+    expect(opciones).toEqual(['remitente', 'destinatario', 'descripcion', 'prioridad']);
+
+    fireEvent.change(screen.getByLabelText('Campo de la regla'), {
+      target: { value: 'remitente' },
+    });
+    fireEvent.change(screen.getByLabelText('Etiqueta que precede al valor'), {
+      target: { value: 'De:' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'POST',
+        ruta: `/api/v1/tipos-documento/${MEMO.id}/reglas-extraccion`,
+        cuerpo: { campo: 'remitente', metodo: 'ETIQUETA', etiqueta: 'De:' },
+      }),
+    );
+
+    fireEvent.change(screen.getByLabelText('Método de la regla'), { target: { value: 'PATRON' } });
+    fireEvent.change(screen.getByLabelText('Patrón con un grupo de captura'), {
+      target: { value: 'Descripción:\\s*(.+)' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'POST',
+        ruta: `/api/v1/tipos-documento/${MEMO.id}/reglas-extraccion`,
+        cuerpo: { campo: 'remitente', metodo: 'PATRON', patron: 'Descripción:\\s*(.+)' },
+      }),
+    );
+  });
+
+  it('CA-EXT-01: desactiva una regla sin borrarla y muestra el error de la API', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaTipos />);
+    fireEvent.click(await screen.findByRole('button', { name: /Ver MEMO/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Desactivar la regla de asunto/ }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'PATCH',
+        ruta: `/api/v1/tipos-documento/${MEMO.id}/reglas-extraccion/${regla().id}`,
+        cuerpo: { activo: false },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
+
+    servidor.use(
+      http.post('*/api/v1/tipos-documento/:id/reglas-extraccion', () =>
+        HttpResponse.json(
+          {
+            error: {
+              codigo: 'VALIDACION',
+              mensaje: 'Los datos enviados no son válidos.',
+              detalles: [
+                { campo: 'patron', codigo: 'formato', mensaje: 'El patrón no es válido.' },
+              ],
+              traceId: 't',
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText('Etiqueta que precede al valor'), {
+      target: { value: 'x' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('no son válidos');
+  });
+
+  it('CA-EXT-01: sin TIPOS_CAMPOS · CREAR ni EDITAR las reglas son de solo lectura', async () => {
+    servir([permiso('VER')]);
+    montar(<PantallaTipos />);
+    fireEvent.click(await screen.findByRole('button', { name: /Ver MEMO/ }));
+    expect(await screen.findByText('Asunto:', { selector: 'code' })).toBeTruthy();
+    expect(screen.queryByLabelText('Campo de la regla')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Desactivar la regla/ })).toBeNull();
   });
 });

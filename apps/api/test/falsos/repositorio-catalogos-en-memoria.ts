@@ -54,6 +54,10 @@ export class RepositorioCatalogosEnMemoria implements RepositorioCatalogos {
   async terceroTx(_tx: Transaccion, id: string) {
     return this.terceroPorId(id);
   }
+  async terceroActivoPorIdentificacion(identificacion: string) {
+    const t = this.terceros.find((x) => x.identificacion === identificacion && x.activo);
+    return t ? { ...t } : null;
+  }
   async existeIdentificacion(_tx: Transaccion, identificacion: string, exceptoId?: string) {
     return this.terceros.some((t) => t.identificacion === identificacion && t.id !== exceptoId);
   }

@@ -1,6 +1,6 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.8"
+version: "0.9"
 date: 2026-12-13
 ---
 
@@ -578,7 +578,7 @@ La API no revela detalles internos en los errores: responde un código y un mens
 
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`, `TRUST_PROXY`, `DATABASE_URL` (usuario de aplicación), `DATABASE_URL_MIGRACIONES` (usuario dueño), `PDF_FIRMA_SECRET` (firma del resultado de la extracción, API-10) y los datos del administrador inicial (`ADMIN_EMAIL`, `ADMIN_NOMBRE`, `ADMIN_PASSWORD`) se leen de variables de entorno. El proceso de la API no recibe `DATABASE_URL_MIGRACIONES` ni `ADMIN_*`, pero siguen en la configuración del contenedor: después de instalar conviene vaciar `ADMIN_*` y recrearlo.
 - En Docker Compose vienen de un archivo `.env` que **no se versiona**. El repositorio incluye solo un `.env.example` sin valores reales. En producción se recomiendan los *secrets* de Docker.
-- `BETTER_AUTH_SECRET` y `PDF_FIRMA_SECRET` tienen al menos 32 bytes aleatorios cada uno. Si se cambia `BETTER_AUTH_SECRET`, se invalidan todas las sesiones; si se cambia `PDF_FIRMA_SECRET`, solo se invalidan las extracciones aún no registradas.
+- `BETTER_AUTH_SECRET` y `PDF_FIRMA_SECRET` tienen al menos 32 bytes aleatorios cada uno. `PDF_FIRMA_SECRET` es opcional: si falta, la clave de firma se deriva (HMAC con un propósito distinto) de `BETTER_AUTH_SECRET`; conviene definirla para que rotar una no afecte a la otra. Si se cambia `BETTER_AUTH_SECRET`, se invalidan todas las sesiones; si se cambia `PDF_FIRMA_SECRET`, solo se invalidan las extracciones aún no registradas.
 - Los logs y la bitácora nunca guardan contraseñas, tokens de sesión ni cookies.
 
 ### 8.7 Menor privilegio en la base de datos
@@ -675,3 +675,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.6 | 2026-12-12 | RBAC (issue #16): §6.3 pasa a calcular los permisos en cada petición, sin caché ni invalidación; el *seed* asigna `ADMIN` al administrador y lo restablece si no queda ninguno (§2.3); `requierePermiso`, `soloSesion` y `publica` con prueba de cobertura de rutas; el alcance por tipo de documento se rechaza hasta #18 |
 | 0.7 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): §2.4 política de contraseñas completa, cambio por `POST /sesion/contrasena` con el contador de intentos del inicio de sesión, restablecimiento acotado a quien tiene menos poder que quien lo hace; dar roles al crear un usuario exige `CONFIGURAR`; nadie se cambia su propia oficina sin `CONFIGURAR`; desactivar o mover de oficina a otro usuario sigue la misma regla de «no actuar sobre quien tiene más permisos» |
 | 0.8 | 2026-12-13 | Tipos y campos (issue #18): el alcance por tipo de documento (`tipo_documento_id`) ya se puede otorgar a un rol; `TIPOS_CAMPOS · VER` filtra el listado a lo que el permiso alcanza |
+| 0.9 | 2026-12-13 | `PDF_FIRMA_SECRET` es opcional: sin ella la clave de firma se deriva de `BETTER_AUTH_SECRET` (issue #32) |

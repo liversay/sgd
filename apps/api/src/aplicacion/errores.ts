@@ -42,3 +42,14 @@ export class ErrorSinPermiso extends Error {
     this.name = 'ErrorSinPermiso';
   }
 }
+
+/** El archivo subido no se puede procesar: demasiado grande (413) o no es un PDF (415) (BR-06). */
+export class ErrorDeArchivo extends Error {
+  constructor(
+    readonly motivo: 'DEMASIADO_GRANDE' | 'NO_SOPORTADO',
+    mensaje: string,
+  ) {
+    super(mensaje);
+    this.name = 'ErrorDeArchivo';
+  }
+}

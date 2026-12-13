@@ -1,3 +1,4 @@
+import type { ServicioExtraccion } from '../aplicacion/extraccion/servicio-extraccion.js';
 import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
@@ -23,6 +24,8 @@ describe('cobertura de autorización (docs/06 §6.1)', () => {
       seguridad: {} as ServicioSeguridad,
       catalogos: {} as ServicioCatalogos,
       tipos: {} as ServicioTipos,
+      extraccion: {} as ServicioExtraccion,
+      repositorioTipos: { tipoPorId: async () => null },
       configuracion: {} as ServicioConfiguracion,
       usuarios: {} as ServicioUsuarios,
       origenesConfiables: [],

@@ -74,3 +74,26 @@ export const editarCampo = (
 ) => pedir<CampoDefinicion>('PATCH', `/tipos-documento/${tipoId}/campos/${id}`, cambios);
 export const reordenarCampos = (tipoId: string, orden: string[]) =>
   pedir<CampoDefinicion[]>('PUT', `/tipos-documento/${tipoId}/campos/orden`, { orden });
+
+export type ReglaExtraccion = {
+  id: string;
+  tipoDocumentoId: string;
+  campo: string;
+  metodo: 'ETIQUETA' | 'PATRON';
+  etiqueta: string | null;
+  patron: string | null;
+  activo: boolean;
+};
+export type NuevaRegla = {
+  campo: string;
+  metodo: 'ETIQUETA' | 'PATRON';
+  etiqueta?: string;
+  patron?: string;
+};
+
+export const listarReglas = (tipoId: string) =>
+  pedir<ReglaExtraccion[]>('GET', `/tipos-documento/${tipoId}/reglas-extraccion?activo=todos`);
+export const crearRegla = (tipoId: string, r: NuevaRegla) =>
+  pedir<ReglaExtraccion>('POST', `/tipos-documento/${tipoId}/reglas-extraccion`, r);
+export const editarRegla = (tipoId: string, id: string, cambios: { activo?: boolean }) =>
+  pedir<ReglaExtraccion>('PATCH', `/tipos-documento/${tipoId}/reglas-extraccion/${id}`, cambios);

@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.10"
+version: "0.11"
 date: 2026-12-13
 ---
 
@@ -742,7 +742,7 @@ Esquema del escenario: El sistema usa el valor vigente de cada parámetro
 
   Ejemplos:
     | clave                     | valor | situacion                                                                                       | resultado                                                  |
-    | pdf_max_mb                | 1     | "reg.ana" carga un PDF de 2 MB para extraer sus datos                                            | la API responde 422 "El PDF supera el tamaño máximo"         |
+    | pdf_max_mb                | 1     | "reg.ana" carga un PDF de 2 MB para extraer sus datos                                            | la API responde 413 "El PDF supera el tamaño máximo"         |
     | plazo_oficina_dias        | 10    | "reg.ana" registra un "MEMO" el lunes "2026-12-14 09:00"                                         | oficina_vence_en es el final del martes "2026-12-29"         |
     | semaforo_porcentaje_aviso | 50    | un documento que entró en su oficina después del cambio lleva 15 días hábiles completos en ella | el job pone el semáforo en "por vencer"                     |
     | login_max_intentos        | 3     | "reg.ana" falla el inicio de sesión 3 veces seguidas                                              | la cuenta queda bloqueada                                  |
@@ -1552,14 +1552,14 @@ Escenario: El PDF sin texto seleccionable se rechaza y el documento se registra 
 Esquema del escenario: Solo se procesan PDF dentro del tamaño máximo
   Dado el parámetro pdf_max_mb = 20
   Cuando "reg.ana" elige el tipo "MEMO" y carga "<archivo>"
-  Entonces la API responde 422 con el error "<error>"
+  Entonces la API responde <estado> con el error "<error>"
   Y no se crea ningún documento ni se consume un correlativo
 
   Ejemplos:
-    | archivo    | error                                   |
-    | foto.jpg   | El archivo debe ser un PDF              |
-    | falso.pdf  | El archivo debe ser un PDF              |
-    | grande.pdf | El PDF supera el tamaño máximo          |
+    | archivo    | estado | error                                   |
+    | foto.jpg   | 415    | El archivo debe ser un PDF              |
+    | falso.pdf  | 415    | El archivo debe ser un PDF              |
+    | grande.pdf | 413    | El PDF supera el tamaño máximo          |
 ```
 
 ### CA-EXT-06 · Permiso para extraer
@@ -3152,3 +3152,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.8 | 2026-12-13 | CA-CAT-04: la identificación repetida responde `409 RECURSO_DUPLICADO`, como en docs/05 (issue #17) |
 | 0.9 | 2026-12-13 | CA-TIP-06: la clave repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; los pasos de CA-TIP-01, 04, 10 y 11 que usan el formulario de registro o documentos se completan con #19 y #20 (issue #18) |
 | 0.10 | 2026-12-13 | CA-CFG-01: la fecha repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; CA-CFG-02, 03 (tramitación) y 06 (efecto en otros módulos) se completan con #19, #22 y #23 (issue #29) |
+| 0.11 | 2026-12-13 | CA-EXT-05: el archivo que no es PDF responde `415` y el que supera `pdf_max_mb`, `413`, como en docs/05 §2.1; CA-EXT-08 (advertencia de duplicado por hash) se completa con #19 (issue #32) |

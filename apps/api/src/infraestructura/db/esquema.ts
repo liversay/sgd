@@ -246,6 +246,7 @@ const auditoria = () => ({
   actualizadoPor: uuid('actualizado_por'),
 });
 
+export const metodoExtraccionEnum = pgEnum('metodo_extraccion', ['ETIQUETA', 'PATRON']);
 export const tipoMotivoEnum = pgEnum('tipo_motivo', TIPOS_MOTIVO);
 
 /** Motivos de rechazo, devolución y anulación (BR-34, BR-35, BR-51). Se desactivan, no se borran. */
@@ -341,6 +342,30 @@ export const campoDefinicion = pgTable(
     ...auditoria(),
   },
   (t) => [unique('campo_tipo_clave').on(t.tipoDocumentoId, t.clave)],
+);
+
+/** Cómo se halla el valor de un campo en el texto del PDF (BR-25). Se desactiva, no se borra. */
+export const reglaExtraccion = pgTable(
+  'regla_extraccion',
+  {
+    id: uuid('id').primaryKey(),
+    tipoDocumentoId: uuid('tipo_documento_id')
+      .notNull()
+      .references(() => tipoDocumento.id),
+    campo: varchar('campo', { length: 50 }).notNull(),
+    metodo: metodoExtraccionEnum('metodo').notNull(),
+    etiqueta: varchar('etiqueta', { length: 120 }),
+    patron: varchar('patron', { length: 500 }),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [
+    unique('regla_tipo_campo').on(t.tipoDocumentoId, t.campo),
+    check(
+      'regla_metodo_datos',
+      sql`(${t.metodo} = 'ETIQUETA' AND ${t.etiqueta} IS NOT NULL AND ${t.patron} IS NULL) OR (${t.metodo} = 'PATRON' AND ${t.patron} IS NOT NULL AND ${t.etiqueta} IS NULL)`,
+    ),
+  ],
 );
 
 /**

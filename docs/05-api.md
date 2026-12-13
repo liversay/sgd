@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.10"
+version: "0.11"
 date: 2026-12-13
 ---
 
@@ -286,6 +286,8 @@ El registro desde PDF se hace en **dos pasos**. El PDF solo sirve para **prellen
 
 1. **Extraer:** `POST /documentos/{cat}/extraer` (`multipart/form-data`) con las partes `tipoDocumentoId` (texto) y `archivo` (el PDF). El *Extractor PDF* lee el texto **en memoria**, aplica las reglas de extracción activas del tipo (§5.10) y descarta el archivo al terminar la petición. No inserta nada en la base de datos ni en la bitácora.
 2. **Registrar:** el usuario revisa y corrige los valores y la SPA envía `POST /documentos/{cat}` con `application/json`, incluyendo el `pdfOrigen` que devolvió el paso 1 (§6.1, §6.2). Ningún valor extraído se guarda sin esa confirmación (BR-25).
+
+> **Hoy (#32):** `advertencias` va siempre vacía: el aviso de duplicado (BR-07) llega con el registro de documentos (#19), cuando exista dónde buscar el hash. El límite de peticiones de `/extraer` (`429`) tampoco está todavía. Un PDF con la firma `%PDF-` pero ilegible responde `415`, igual que uno que no la tiene. El tamaño se mide sobre los bytes del archivo, no sobre la petición completa.
 
 Validaciones del paso 1: el tipo existe, está activo y es de la categoría de la ruta (BR-10, BR-23); tamaño máximo `pdf_max_mb` (`413`); firma `%PDF-` (`415`); si el PDF no tiene texto seleccionable (escaneado) → `422 REGLA_NEGOCIO` con `regla: "BR-06"`, y el documento se registra a mano.
 
@@ -1089,3 +1091,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.8 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): `POST /sesion/contrasena` reemplaza a `change-password`; `/sesion` entrega `area`, `esJefeDe[]` y `debeCambiarContrasena` y, con contraseña temporal, el resto responde `403 CAMBIO_CONTRASENA_REQUERIDO`; el alta devuelve la contraseña temporal una sola vez; `403 SIN_PERMISO` al dar roles sin `CONFIGURAR`, al restablecer a quien tiene más permisos y al cambiarse la propia oficina; el tercero con identificación repetida responde `409 RECURSO_DUPLICADO` |
 | 0.9 | 2026-12-13 | Tipos, subtipos y campos (issue #18): el alcance por tipo de `PUT /roles/:id/permisos` ya se admite (un tipo inexistente → `422 BR-60`); `GET /tipos-documento` solo entrega los tipos que el permiso alcanza; `categoria`, `codigo`, `clave` y `tipoDato` son inmutables (`422` con `no_permitido`); una clave de campo repetida responde `409 RECURSO_DUPLICADO` y una que coincide con un campo base, `422 REGLA_NEGOCIO` (`BR-20`); `PUT .../campos/orden` exige todos los campos del tipo |
 | 0.10 | 2026-12-13 | Feriados, motivos y parámetros (issue #29): `/sesion` entrega `configuracion`; `GET /motivos` sin `activo` entrega solo los activos y los inactivos exigen `ADMINISTRACION · VER`; `tipo` y `codigo` de un motivo son inmutables (`422 no_permitido`); un valor de parámetro fuera de rango, decimal o de otro tipo → `422 VALIDACION`; el recálculo por feriados y `If-Match` quedan pendientes |
+| 0.11 | 2026-12-13 | Reglas de extracción y `POST …/extraer` (issue #32): `campo` de una regla solo admite los campos base extraíbles de la categoría (`remitente`, `destinatario`, `asunto`, `descripcion` en administrativos; `monto`, `tercero_id`, `fecha_vencimiento`, `descripcion` en valor) o la clave de un campo adicional del tipo; en `valores`, `terceroId` se resuelve por la identificación del tercero activo; `camposNoEncontrados` nombra los campos base en camelCase y los adicionales como `datosExtra.<clave>`; `observaciones` lleva `{ campo, valorOriginal, mensaje }`; un tipo inactivo → `422 BR-23`; sin `advertencias` ni `429` hasta #19 |

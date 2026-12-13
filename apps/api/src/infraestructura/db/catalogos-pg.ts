@@ -120,6 +120,14 @@ export class RepositorioCatalogosPg implements RepositorioCatalogos {
     return f ?? null;
   }
 
+  async terceroActivoPorIdentificacion(identificacion: string): Promise<TerceroFila | null> {
+    const [f] = await this.db
+      .select(columnasTercero)
+      .from(tercero)
+      .where(and(eq(tercero.identificacion, identificacion), eq(tercero.activo, true)));
+    return f ?? null;
+  }
+
   async existeIdentificacion(
     tx: Transaccion,
     identificacion: string,
