@@ -36,6 +36,13 @@
       "when": 1797185188888,
       "tag": "0004_catalogos",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797187492166,
+      "tag": "0005_tipos_campos",
+      "breakpoints": true
     }
   ]
 }

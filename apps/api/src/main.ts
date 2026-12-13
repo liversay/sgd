@@ -5,7 +5,9 @@ import { leerConfig } from './infraestructura/config.js';
 import { crearServicioUsuarios } from './aplicacion/usuarios/servicio-usuarios.js';
 import { RepositorioAdministracionUsuariosPg } from './infraestructura/db/usuarios-admin-pg.js';
 import { credencialesBetterAuth } from './infraestructura/auth/credenciales.js';
+import { crearServicioTipos } from './aplicacion/tipos/servicio-tipos.js';
 import { crearServicioCatalogos } from './aplicacion/catalogos/servicio-catalogos.js';
+import { RepositorioTiposPg } from './infraestructura/db/tipos-pg.js';
 import { RepositorioCatalogosPg } from './infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from './aplicacion/seguridad/servicio-seguridad.js';
 import { RepositorioSeguridadPg } from './infraestructura/db/seguridad-pg.js';
@@ -51,6 +53,11 @@ try {
     catalogos: crearServicioCatalogos({
       ...auditoria,
       repositorio: new RepositorioCatalogosPg(conexion),
+      nuevoId: uuidV7,
+    }),
+    tipos: crearServicioTipos({
+      ...auditoria,
+      repositorio: new RepositorioTiposPg(conexion),
       nuevoId: uuidV7,
     }),
     usuarios: crearServicioUsuarios({

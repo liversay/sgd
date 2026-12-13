@@ -1,6 +1,6 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.7"
+version: "0.8"
 date: 2026-12-13
 ---
 
@@ -674,3 +674,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.5 | 2026-12-10 | Bitácora (issue #34): §2.6 eventos de bloqueo y log de intentos fallidos implementados; §8.7 el *trigger* cubre `TRUNCATE`; §8.8 `sesion.iniciar` y `sesion.cerrar`, eventos del sistema y qué acciones existen hoy |
 | 0.6 | 2026-12-12 | RBAC (issue #16): §6.3 pasa a calcular los permisos en cada petición, sin caché ni invalidación; el *seed* asigna `ADMIN` al administrador y lo restablece si no queda ninguno (§2.3); `requierePermiso`, `soloSesion` y `publica` con prueba de cobertura de rutas; el alcance por tipo de documento se rechaza hasta #18 |
 | 0.7 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): §2.4 política de contraseñas completa, cambio por `POST /sesion/contrasena` con el contador de intentos del inicio de sesión, restablecimiento acotado a quien tiene menos poder que quien lo hace; dar roles al crear un usuario exige `CONFIGURAR`; nadie se cambia su propia oficina sin `CONFIGURAR`; desactivar o mover de oficina a otro usuario sigue la misma regla de «no actuar sobre quien tiene más permisos» |
+| 0.8 | 2026-12-13 | Tipos y campos (issue #18): el alcance por tipo de documento (`tipo_documento_id`) ya se puede otorgar a un rol; `TIPOS_CAMPOS · VER` filtra el listado a lo que el permiso alcanza |

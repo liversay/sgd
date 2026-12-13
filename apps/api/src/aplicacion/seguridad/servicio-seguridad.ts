@@ -195,12 +195,6 @@ export function crearServicioSeguridad({
       for (const p of permisos) {
         const v = validarPermiso(p);
         if (!v.ok) throw new ErrorDeRegla('BR-60', v.mensaje);
-        if (p.tipoDocumentoId) {
-          throw new ErrorDeRegla(
-            'BR-60',
-            'Los permisos por tipo de documento estarán disponibles con el mantenimiento de tipos.',
-          );
-        }
       }
 
       await unidadDeTrabajo.ejecutar(async (tx) => {
@@ -208,6 +202,12 @@ export function crearServicioSeguridad({
         if (!(await repo.rolPorId(tx, rolId))) throw new ErrorNoEncontrado('El rol no existe.');
         const guardados = await repo.permisosGuardados(tx, rolId);
         const c = diferenciasDePermisos(guardados, permisos);
+        // BR-60: un permiso por tipo apunta a un tipo que existe; solo se exige a los que se otorgan.
+        for (const p of [...c.insertar, ...c.reactivar.map((r) => r.actual)]) {
+          if (p.tipoDocumentoId && !(await repo.tipoDocumentoExiste(tx, p.tipoDocumentoId))) {
+            throw new ErrorDeRegla('BR-60', 'El tipo de documento del permiso no existe.');
+          }
+        }
         const pendientes: (() => Promise<void>)[] = [];
 
         await conSalvaguarda(tx, async () => {
@@ -217,7 +217,7 @@ export function crearServicioSeguridad({
               tx,
               id,
               rolId,
-              { ...p, categoria: p.categoria ?? null, tipoDocumentoId: null },
+              { ...p, categoria: p.categoria ?? null, tipoDocumentoId: p.tipoDocumentoId ?? null },
               actor.usuarioId,
             );
             pendientes.push(() =>
@@ -226,7 +226,7 @@ export function crearServicioSeguridad({
                 modulo: p.modulo,
                 accion: p.accion,
                 categoria: p.categoria ?? null,
-                tipoDocumentoId: null,
+                tipoDocumentoId: p.tipoDocumentoId ?? null,
                 alcanceOficina: p.alcanceOficina,
                 activo: true,
               }),

@@ -47,6 +47,7 @@ export interface RepositorioSeguridad {
   ): Promise<void>;
 
   permisosGuardados(tx: Transaccion, rolId: string): Promise<PermisoGuardado[]>;
+  tipoDocumentoExiste(tx: Transaccion, id: string): Promise<boolean>;
   insertarPermiso(
     tx: Transaccion,
     id: string,

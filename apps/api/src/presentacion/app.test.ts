@@ -1,5 +1,6 @@
 import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
+import type { ServicioTipos } from '../aplicacion/tipos/servicio-tipos.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,6 +24,7 @@ const sinSesion = {
   permisos: new RepositorioPermisosEnMemoria(),
   seguridad: {} as ServicioSeguridad,
   catalogos: {} as ServicioCatalogos,
+  tipos: {} as ServicioTipos,
   usuarios: {} as ServicioUsuarios,
   perfiles: new RepositorioPerfilesEnMemoria({
     id: 'u1',

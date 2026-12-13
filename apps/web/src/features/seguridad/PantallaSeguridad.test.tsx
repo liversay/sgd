@@ -46,6 +46,17 @@ const PERMISO_GUARDADO = {
   activo: true,
 };
 
+const MEMO = {
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0101',
+  categoria: 'ADMINISTRATIVO',
+  codigo: 'MEMO',
+  claseValor: null,
+  nombre: 'Memorando',
+  descripcion: null,
+  confidencialPorDefecto: false,
+  activo: true,
+};
+
 const fila = (nombre: string) => screen.findByRole('rowheader', { name: nombre });
 
 function servir(permisos: PermisoEfectivo[]) {
@@ -65,6 +76,7 @@ function servir(permisos: PermisoEfectivo[]) {
       HttpResponse.json({ datos: { combinaciones: COMBINACIONES_VALIDAS } }),
     ),
     http.get('*/api/v1/usuarios', () => HttpResponse.json({ datos: [USUARIO] })),
+    http.get('*/api/v1/tipos-documento', () => HttpResponse.json({ datos: [MEMO] })),
     http.post('*/api/v1/roles', async ({ request }) => {
       await registrar(request);
       return HttpResponse.json({ datos: { ...ROL, id: 'nuevo' } }, { status: 201 });
@@ -139,6 +151,47 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
         ],
       },
     });
+  });
+
+  it('CA-RBAC-03: añade un permiso de un solo tipo y lo guarda con su tipo', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaSeguridad />);
+    await fila('REGISTRO · VER');
+
+    fireEvent.change(screen.getByLabelText('Alcance'), { target: { value: 'tipo' } });
+    fireEvent.change(await screen.findByLabelText('Tipo de documento'), {
+      target: { value: MEMO.id },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir' }));
+    expect(await screen.findByText('Tipo MEMO')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect((enviados[0]!.cuerpo as { permisos: unknown[] }).permisos.at(-1)).toMatchObject({
+      modulo: 'REGISTRO',
+      accion: 'VER',
+      categoria: null,
+      tipoDocumentoId: MEMO.id,
+    });
+  });
+
+  it('CA-RBAC-03: un permiso por tipo ya guardado no se pierde al guardar otro cambio', async () => {
+    const enviados = servir(TODOS);
+    servidor.use(
+      http.get('*/api/v1/roles/:id/permisos', () =>
+        HttpResponse.json({
+          datos: [PERMISO_GUARDADO, { ...PERMISO_GUARDADO, id: 'p2', tipoDocumentoId: MEMO.id }],
+        }),
+      ),
+    );
+    montar(<PantallaSeguridad />);
+    expect(await screen.findByText('Tipo MEMO')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /Quitar/ })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect((enviados[0]!.cuerpo as { permisos: unknown[] }).permisos).toEqual([
+      expect.objectContaining({ tipoDocumentoId: MEMO.id }),
+    ]);
   });
 
   it('BR-65: el alcance de oficina solo se ofrece donde se admite', async () => {

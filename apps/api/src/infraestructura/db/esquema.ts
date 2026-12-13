@@ -27,7 +27,14 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { ACCIONES, ALCANCES_OFICINA, CATEGORIAS, MODULOS } from '@sgd/shared';
+import {
+  ACCIONES,
+  ALCANCES_OFICINA,
+  CATEGORIAS,
+  CLASES_VALOR,
+  MODULOS,
+  TIPOS_DATO_CAMPO,
+} from '@sgd/shared';
 import { check } from 'drizzle-orm/pg-core';
 import type { Json } from '../../dominio/bitacora/evento.js';
 
@@ -224,8 +231,81 @@ export const usuarioRol = pgTable(
   (t) => [primaryKey({ columns: [t.usuarioId, t.rolId] })],
 );
 
+export const claseValorEnum = pgEnum('clase_valor', CLASES_VALOR);
+export const tipoDatoCampoEnum = pgEnum('tipo_dato_campo', TIPOS_DATO_CAMPO);
+
+const auditoria = () => ({
+  creadoEn: fecha('creado_en').defaultNow().notNull(),
+  creadoPor: uuid('creado_por'),
+  actualizadoEn: fecha('actualizado_en')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+  actualizadoPor: uuid('actualizado_por'),
+});
+
+/** Tipo de documento (BR-11). La categoría y el código no cambian; se desactiva, no se borra. */
+export const tipoDocumento = pgTable(
+  'tipo_documento',
+  {
+    id: uuid('id').primaryKey(),
+    categoria: categoriaDocumentoEnum('categoria').notNull(),
+    codigo: varchar('codigo', { length: 20 }).notNull().unique(),
+    claseValor: claseValorEnum('clase_valor'),
+    nombre: varchar('nombre', { length: 120 }).notNull(),
+    descripcion: text('descripcion'),
+    confidencialPorDefecto: boolean('confidencial_por_defecto').default(false).notNull(),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [
+    check(
+      'tipo_documento_clase_valor',
+      sql`(${t.categoria} = 'VALOR') = (${t.claseValor} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** Subtipo (BR-15): solo de tipos de categoría `VALOR`, lo valida el servicio. */
+export const subtipoDocumento = pgTable(
+  'subtipo_documento',
+  {
+    id: uuid('id').primaryKey(),
+    tipoDocumentoId: uuid('tipo_documento_id')
+      .notNull()
+      .references(() => tipoDocumento.id),
+    codigo: varchar('codigo', { length: 20 }).notNull(),
+    nombre: varchar('nombre', { length: 120 }).notNull(),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [unique('subtipo_tipo_codigo').on(t.tipoDocumentoId, t.codigo)],
+);
+
+/** Campo adicional de un tipo (BR-18 a BR-22). Nunca se elimina: se desactiva (BR-21). */
+export const campoDefinicion = pgTable(
+  'campo_definicion',
+  {
+    id: uuid('id').primaryKey(),
+    tipoDocumentoId: uuid('tipo_documento_id')
+      .notNull()
+      .references(() => tipoDocumento.id),
+    clave: varchar('clave', { length: 50 }).notNull(),
+    etiqueta: varchar('etiqueta', { length: 120 }).notNull(),
+    tipoDato: tipoDatoCampoEnum('tipo_dato').notNull(),
+    obligatorio: boolean('obligatorio').default(false).notNull(),
+    orden: smallint('orden').notNull(),
+    opciones: jsonb('opciones').$type<Json>(),
+    validacion: jsonb('validacion').$type<Json>(),
+    ayuda: varchar('ayuda', { length: 255 }),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [unique('campo_tipo_clave').on(t.tipoDocumentoId, t.clave)],
+);
+
 /**
- * Permisos de un rol (BR-60). `tipo_documento_id` queda sin clave foránea hasta #18. Revocar es
+ * Permisos de un rol (BR-60). `tipo_documento_id` apunta a `tipo_documento`. Revocar es
  * `activo = false` (BR-50).
  */
 export const permiso = pgTable(
@@ -238,7 +318,7 @@ export const permiso = pgTable(
     modulo: moduloEnum('modulo').notNull(),
     accion: accionPermisoEnum('accion').notNull(),
     categoria: categoriaDocumentoEnum('categoria'),
-    tipoDocumentoId: uuid('tipo_documento_id'),
+    tipoDocumentoId: uuid('tipo_documento_id').references(() => tipoDocumento.id),
     alcanceOficina: alcanceOficinaEnum('alcance_oficina').default('TODAS').notNull(),
     activo: boolean('activo').default(true).notNull(),
     creadoEn: fecha('creado_en').defaultNow().notNull(),

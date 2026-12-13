@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.8"
+version: "0.9"
 date: 2026-12-13
 ---
 
@@ -387,22 +387,24 @@ Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` 
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/tipos-documento` | `TIPOS_CAMPOS · VER` con cualquier alcance (filtra por tipo) | BR-10, BR-11 | Lista. Filtros: `categoria`, `claseValor`, `activo`, `q` |
-| POST | `/tipos-documento` | `TIPOS_CAMPOS · CREAR · <categoría>` | BR-10, BR-11, BR-24, BR-63, BR-70 | Crea: `{ categoria, codigo, nombre, descripcion?, confidencialPorDefecto, claseValor? }`. `claseValor` es obligatoria si la categoría es `VALOR` y no se acepta si es `ADMINISTRATIVO` (`422`, BR-24) |
+| GET | `/tipos-documento` | `TIPOS_CAMPOS · VER` con cualquier alcance (filtra por tipo) | BR-10, BR-11 | Lista. Filtros: `categoria`, `claseValor`, `activo` (`true` o `false`), `q` (código o nombre). Cada usuario recibe solo los tipos que su permiso alcanza |
+| POST | `/tipos-documento` | `TIPOS_CAMPOS · CREAR · <categoría>` (la de `categoria` del cuerpo) | BR-10, BR-11, BR-24, BR-63, BR-70 | Crea: `{ categoria, codigo, nombre, descripcion?, confidencialPorDefecto, claseValor? }`. `claseValor` es obligatoria si la categoría es `VALOR` y no se acepta si es `ADMINISTRATIVO` (`422`, BR-24) |
 | GET | `/tipos-documento/:id` | `TIPOS_CAMPOS · VER · <tipo>` | — | Detalle |
-| PATCH | `/tipos-documento/:id` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-08, BR-10, BR-23, BR-24, BR-63 | Edita `nombre`, `descripcion`, `confidencialPorDefecto` (solo afecta a los registros nuevos), `claseValor` (solo `VALOR`), `activo`. `categoria` y `codigo` son inmutables (`422`) |
+| PATCH | `/tipos-documento/:id` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-08, BR-10, BR-23, BR-24, BR-63 | Los campos que no se pueden cambiar (`categoria`, `codigo`) responden `422 VALIDACION` con `codigo: "no_permitido"`. Edita `nombre`, `descripcion`, `confidencialPorDefecto` (solo afecta a los registros nuevos), `claseValor` (solo `VALOR`), `activo`. `categoria` y `codigo` son inmutables (`422`) |
 | GET | `/tipos-documento/:id/subtipos` | `TIPOS_CAMPOS · VER · <tipo>` | BR-15 | Subtipos del tipo |
 | POST | `/tipos-documento/:id/subtipos` | `TIPOS_CAMPOS · CREAR · <tipo>` | BR-15, BR-63 | `{ codigo, nombre }`. Si el tipo no es `VALOR` → `422 REGLA_NEGOCIO` (`BR-15`) |
 | PATCH | `/tipos-documento/:id/subtipos/:subtipoId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-23, BR-63 | `nombre`, `activo` |
 | GET | `/tipos-documento/:id/campos` | `TIPOS_CAMPOS · VER · <tipo>` | BR-18 | Campos adicionales ordenados por `orden` (con `activo=todos` incluye los inactivos) |
 | POST | `/tipos-documento/:id/campos` | `TIPOS_CAMPOS · CREAR · <tipo>` | BR-18 a BR-20, BR-63 | Crea un campo (§6.6) |
 | PATCH | `/tipos-documento/:id/campos/:campoId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-18, BR-20 a BR-22, BR-63 | Edita `etiqueta`, `obligatorio`, `orden`, `opciones`, `validacion`, `ayuda`, `activo`. `clave` no se acepta (BR-20). Un campo **nunca se elimina**: se desactiva con `{ "activo": false }`, tenga o no datos (BR-21) |
-| PUT | `/tipos-documento/:id/campos/orden` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-18, BR-63 | Reordena: `{ "orden": [campoId, …] }` |
+| PUT | `/tipos-documento/:id/campos/orden` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-18, BR-63 | Reordena: `{ "orden": [campoId, …] }` con **todos** los campos del tipo, activos e inactivos, una sola vez cada uno; si falta alguno, sobra o se repite → `422 VALIDACION`. Asigna `orden` 1, 2, 3… y deja un evento `campo.reordenar` |
 | GET | `/tipos-documento/:id/reglas-extraccion` | `TIPOS_CAMPOS · VER · <tipo>` | BR-25 | Reglas de extracción del tipo: `id`, `campo`, `metodo`, `etiqueta`, `patron`, `activo` (con `activo=todos` incluye las inactivas) |
 | POST | `/tipos-documento/:id/reglas-extraccion` | `TIPOS_CAMPOS · CREAR · <tipo>` | BR-20, BR-25, BR-63, BR-70 | Crea una regla (§6.9). Ya existe una regla para ese `campo` en el tipo → `409 RECURSO_DUPLICADO` |
 | GET | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · VER · <tipo>` | BR-25 | Detalle. Devuelve `ETag` |
 | PATCH | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-25, BR-50, BR-63, BR-70 | Edita `metodo`, `etiqueta`, `patron` y `activo`. `campo` no se modifica. Las reglas no se borran: se desactivan |
 | GET | `/tipos-documento/:id/esquema-formulario` | `REGISTRO · CREAR · <tipo>` o `REGISTRO · EDITAR · <tipo>` | BR-08, BR-13 a BR-16, BR-18, BR-19, BR-21, BR-22 | Esquema del **formulario dinámico** del tipo (§6.7) |
+
+> **Hoy (#18):** están `tipos-documento`, `subtipos` y `campos`. Las reglas de extracción llegan con #32 y `esquema-formulario`, con #19 y #20.
 
 ### 5.11 Flujos, etapas y umbrales
 
@@ -477,7 +479,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | POST | `/roles` | `SEGURIDAD · CREAR · todos` | BR-63 | Rol personalizado `{ codigo, nombre }` |
 | PATCH | `/roles/:id` | `SEGURIDAD · EDITAR · todos` | BR-50, BR-63 | `nombre`, `activo` |
 | GET | `/roles/:id/permisos` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Permisos del rol con su `alcanceOficina`; con `activo=todos` incluye los revocados |
-| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-65, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId?, alcanceOficina } ] }` (`alcanceOficina` ∈ `TODAS`, `PROPIA`). Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo), uno quitado se **desactiva** (`activo = false`) y uno que solo cambia de `alcanceOficina` se actualiza; nunca se borra. La bitácora registra `permiso.otorgar`, `permiso.revocar` y `permiso.editar`. Enviar `categoria` y `tipoDocumentoId` a la vez, un `tipoDocumentoId` (**hoy** se rechaza con `422 REGLA_NEGOCIO`: el alcance por tipo llega con #18), o una combinación de módulo, acción y alcance no válida (por ejemplo `PROPIA` en un módulo de configuración, [06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
+| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-65, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId?, alcanceOficina } ] }` (`alcanceOficina` ∈ `TODAS`, `PROPIA`). Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo), uno quitado se **desactiva** (`activo = false`) y uno que solo cambia de `alcanceOficina` se actualiza; nunca se borra. La bitácora registra `permiso.otorgar`, `permiso.revocar` y `permiso.editar`. Enviar `categoria` y `tipoDocumentoId` a la vez, un `tipoDocumentoId` que no existe (`422 REGLA_NEGOCIO`, `BR-60`), o una combinación de módulo, acción y alcance no válida (por ejemplo `PROPIA` en un módulo de configuración, [06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
 | GET | `/permisos/catalogo` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Valores de `modulo`, `accion_permiso` y `alcance_oficina` y las combinaciones válidas con sus alcances admitidos, para la pantalla de permisos |
 
 ### 5.14 Bitácora (auditoría)
@@ -1083,3 +1085,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.6 | 2026-12-10 | Bitácora (issue #34): §1.1 aclara el alcance de `X-Request-Id`; §1.2 el inicio y el cierre de sesión quedan en la bitácora |
 | 0.7 | 2026-12-12 | RBAC (issue #16): `GET /sesion` entrega `roles` y `permisos` efectivos; `GET /usuarios` mínimo (`rolIds`); el alcance por tipo se rechaza hasta #18; `rolIds` repetidos o con roles inexistentes o inactivos → `422 VALIDACION`; usuario o rol inexistente → `404`; código de rol repetido → `409 RECURSO_DUPLICADO`; un `PUT` idéntico al estado actual responde `200` sin eventos; la salvaguarda del último administrador responde `422 REGLA_NEGOCIO` (`BR-63`) |
 | 0.8 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): `POST /sesion/contrasena` reemplaza a `change-password`; `/sesion` entrega `area`, `esJefeDe[]` y `debeCambiarContrasena` y, con contraseña temporal, el resto responde `403 CAMBIO_CONTRASENA_REQUERIDO`; el alta devuelve la contraseña temporal una sola vez; `403 SIN_PERMISO` al dar roles sin `CONFIGURAR`, al restablecer a quien tiene más permisos y al cambiarse la propia oficina; el tercero con identificación repetida responde `409 RECURSO_DUPLICADO` |
+| 0.9 | 2026-12-13 | Tipos, subtipos y campos (issue #18): el alcance por tipo de `PUT /roles/:id/permisos` ya se admite (un tipo inexistente → `422 BR-60`); `GET /tipos-documento` solo entrega los tipos que el permiso alcanza; `categoria`, `codigo`, `clave` y `tipoDato` son inmutables (`422` con `no_permitido`); una clave de campo repetida responde `409 RECURSO_DUPLICADO` y una que coincide con un campo base, `422 REGLA_NEGOCIO` (`BR-20`); `PUT .../campos/orden` exige todos los campos del tipo |

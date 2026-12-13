@@ -9,7 +9,7 @@ import type {
 } from '../../aplicacion/seguridad/puertos.js';
 import type { PermisoGuardado } from '../../dominio/seguridad/diferencias-permisos.js';
 import type { Conexion } from './conexion.js';
-import { permiso, rol, usuario, usuarioRol } from './esquema.js';
+import { permiso, rol, tipoDocumento, usuario, usuarioRol } from './esquema.js';
 import { ejecutorDe, type Ejecutor } from './unidad-de-trabajo.js';
 
 /** Clave del `pg_advisory_xact_lock` de las mutaciones de seguridad (la de la bitácora es …071). */
@@ -132,6 +132,14 @@ export class RepositorioSeguridadPg implements RepositorioSeguridad {
         creadoPor: actorId,
         actualizadoPor: actorId,
       });
+  }
+
+  async tipoDocumentoExiste(tx: Transaccion, id: string): Promise<boolean> {
+    const [f] = await ejecutorDe(tx)
+      .select({ id: tipoDocumento.id })
+      .from(tipoDocumento)
+      .where(eq(tipoDocumento.id, id));
+    return Boolean(f);
   }
 
   async cambiarPermiso(
