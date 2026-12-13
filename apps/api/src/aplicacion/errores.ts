@@ -53,3 +53,14 @@ export class ErrorDeArchivo extends Error {
     this.name = 'ErrorDeArchivo';
   }
 }
+
+/** La acción no es válida para el estado actual del documento (409, docs/05 §2.1). */
+export class ErrorDeTransicion extends Error {
+  constructor(
+    readonly regla: string,
+    mensaje: string,
+  ) {
+    super(mensaje);
+    this.name = 'ErrorDeTransicion';
+  }
+}

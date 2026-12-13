@@ -115,7 +115,9 @@ export function crearRutasExtraccion(
           },
           actorDe(c),
         );
-        return c.json({ datos });
+        // Las advertencias van junto a `datos`, como en todo recurso (docs/05 §1.1).
+        const { advertencias, ...resto } = datos;
+        return c.json({ datos: resto, advertencias });
       },
     );
   }

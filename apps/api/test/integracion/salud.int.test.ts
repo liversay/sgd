@@ -1,3 +1,4 @@
+import type { ServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
 import type { ServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
 import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
@@ -34,6 +35,7 @@ const deSesion = {
   catalogos: {} as ServicioCatalogos,
   tipos: {} as ServicioTipos,
   extraccion: {} as ServicioExtraccion,
+  documentos: {} as ServicioDocumentos,
   repositorioTipos: { tipoPorId: async () => null },
   configuracion: {} as ServicioConfiguracion,
   usuarios: {} as ServicioUsuarios,

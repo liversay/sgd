@@ -1,3 +1,5 @@
+import { crearServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
+import { RepositorioDocumentosPg } from '../../src/infraestructura/db/documentos-pg.js';
 import { crearServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
 import { RepositorioReglasPg } from '../../src/infraestructura/db/reglas-extraccion-pg.js';
 import { ExtractorPdfUnpdf } from '../../src/infraestructura/pdf/extractor-unpdf.js';
@@ -72,14 +74,29 @@ export function prepararApi({
     nuevoId: uuidV7,
   });
   const repositorioTipos = new RepositorioTiposPg(db);
+  const firmador = new FirmadorHmac(secretoDeFirma({}, secreto));
+  const documentos = crearServicioDocumentos({
+    ...auditoria,
+    documentos: new RepositorioDocumentosPg(db),
+    tipos: repositorioTipos,
+    firmador,
+    reglas: new RepositorioReglasPg(db),
+    reloj,
+    feriadosActivos: async () =>
+      new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha)),
+    plazoOficinaDias: async () =>
+      Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor),
+    nuevoId: uuidV7,
+  });
   const extraccion = crearServicioExtraccion({
     ...auditoria,
     reglas: new RepositorioReglasPg(db),
     tipos: repositorioTipos,
     terceros: new RepositorioCatalogosPg(db),
     extractor: new ExtractorPdfUnpdf(),
-    firmador: new FirmadorHmac(secretoDeFirma({}, secreto)),
+    firmador,
     reloj: reloj,
+    advertenciasDePdf: (sha256) => documentos.advertenciasDePdf(sha256),
     pdfMaxMb: async () => Number((await configuracion.parametroPorClave('pdf_max_mb')).valor),
     nuevoId: uuidV7,
   });
@@ -100,6 +117,7 @@ export function prepararApi({
       nuevoId: uuidV7,
     }),
     extraccion,
+    documentos,
     repositorioTipos,
     usuarios: crearServicioUsuarios({
       ...auditoria,

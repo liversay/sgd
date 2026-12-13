@@ -1,0 +1,640 @@
+import type { CategoriaDocumento } from '@sgd/shared';
+import {
+  anioEnPanama,
+  calcularVencimiento,
+  formatearNumero,
+} from '../../dominio/documentos/plazo.js';
+import { validarDatosExtra } from '../../dominio/documentos/datos-extra.js';
+import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
+import type { Reloj } from '../autenticacion/puertos.js';
+import type {
+  Bitacora,
+  JsonEstructurado,
+  Transaccion,
+  UnidadDeTrabajo,
+} from '../bitacora/puertos.js';
+import {
+  ErrorDeRegla,
+  ErrorDeTransicion,
+  ErrorDeValidacion,
+  ErrorNoEncontrado,
+  ErrorSinPermiso,
+  type DetalleError,
+} from '../errores.js';
+import type { FirmadorPdfOrigen, RepositorioReglas } from '../extraccion/puertos.js';
+import type { Actor } from '../seguridad/servicio-seguridad.js';
+import type { RepositorioTipos, TipoFila } from '../tipos/puertos.js';
+import type {
+  CambiosDocumento,
+  DocumentoDetalle,
+  DocumentoFila,
+  Duplicado,
+  EtapaFlujo,
+  FlujoVigente,
+  RepositorioDocumentos,
+} from './puertos.js';
+
+export type DependenciasDocumentos = {
+  unidadDeTrabajo: UnidadDeTrabajo;
+  bitacora: Bitacora;
+  documentos: RepositorioDocumentos;
+  tipos: RepositorioTipos;
+  firmador: FirmadorPdfOrigen;
+  /** Reglas de extracción del tipo: dicen si la SPA ofrece cargar un PDF (BR-25). */
+  reglas: Pick<RepositorioReglas, 'listar'>;
+  reloj: Reloj;
+  /** Feriados activos, `AAAA-MM-DD` (BR-46). */
+  feriadosActivos: () => Promise<Set<string>>;
+  /** Parámetro `plazo_oficina_dias` (BR-90). */
+  plazoOficinaDias: () => Promise<number>;
+  nuevoId: () => string;
+};
+
+/** Quién registra o edita: su oficina y sus roles deciden a quién le toca un documento. */
+export type ActorDocumento = Actor & { areaId: string | null; rolesIds: string[] };
+
+export type ResultadoRegistro = { documento: DocumentoDetalle; advertencias: string[] };
+
+const DIAS_DUPLICADO = 7;
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+const CAMPOS_REGISTRO = [
+  'tipoDocumentoId',
+  'remitente',
+  'destinatario',
+  'asunto',
+  'descripcion',
+  'datosExtra',
+  'confidencial',
+  'pdfOrigen',
+  'numero', // se ignora: lo asigna el sistema (BR-02)
+];
+const CAMPOS_EDITABLES = [
+  'remitente',
+  'destinatario',
+  'asunto',
+  'descripcion',
+  'datosExtra',
+  'confidencial',
+];
+/** Columnas base de texto del documento administrativo, con su tope (docs/04 §3.2). */
+const TEXTOS_BASE = [
+  { campo: 'remitente', etiqueta: 'El remitente (de)', max: 200 },
+  { campo: 'destinatario', etiqueta: 'El destinatario (para)', max: 200 },
+  { campo: 'asunto', etiqueta: 'El asunto', max: 300 },
+  { campo: 'descripcion', etiqueta: 'La descripción', max: 20_000 },
+] as const;
+
+const detalle = (campo: string, codigo: string, mensaje: string, regla?: string): DetalleError => ({
+  campo,
+  codigo,
+  mensaje,
+  ...(regla ? { regla } : {}),
+});
+
+const esObjeto = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export function crearServicioDocumentos(deps: DependenciasDocumentos) {
+  const { unidadDeTrabajo, documentos, tipos, firmador, reloj, nuevoId } = deps;
+
+  /** Primera etapa que aplica a un documento administrativo (BR-32, BR-38). */
+  function primeraEtapa(flujo: FlujoVigente): EtapaFlujo | undefined {
+    return [...flujo.etapas].sort((a, b) => a.orden - b.orden).find((e) => !e.esAdicional);
+  }
+
+  /** Valida los textos base y los devuelve ya recortados; acumula los errores en `errores`. */
+  function textosBase(
+    entrada: Record<string, unknown>,
+    errores: DetalleError[],
+    parcial: boolean,
+  ): Record<string, string> {
+    const salida: Record<string, string> = {};
+    for (const { campo, etiqueta, max } of TEXTOS_BASE) {
+      const valor = entrada[campo];
+      if (valor === undefined && parcial) continue;
+      if (typeof valor !== 'string' || !valor.trim()) {
+        errores.push(detalle(campo, 'requerido', `${etiqueta} es obligatorio.`, 'BR-13'));
+      } else if (valor.trim().length > max) {
+        errores.push(
+          detalle(campo, 'longitud', `${etiqueta} admite hasta ${max} caracteres.`, 'BR-13'),
+        );
+      } else {
+        salida[campo] = valor.trim();
+      }
+    }
+    return salida;
+  }
+
+  /** Verifica la firma del servidor sobre el PDF de origen (API-10, BR-06). */
+  function verificarPdfOrigen(
+    valor: unknown,
+    actor: Actor,
+    errores: DetalleError[],
+  ): { nombre: string; sha256: string } | null {
+    if (valor === undefined || valor === null) return null;
+    const p = esObjeto(valor) ? valor : null;
+    const nombre = p?.nombre;
+    const sha256 = p?.sha256;
+    const firma = p?.firma;
+    if (
+      typeof nombre !== 'string' ||
+      typeof sha256 !== 'string' ||
+      typeof firma !== 'string' ||
+      !firmador.verificar({ nombre, sha256, usuarioId: actor.usuarioId }, firma, reloj.ahora())
+    ) {
+      errores.push(
+        detalle('pdfOrigen', 'firma_invalida', 'El PDF de origen no es válido o venció.', 'BR-06'),
+      );
+      return null;
+    }
+    return { nombre, sha256 };
+  }
+
+  function advertenciasDe(duplicados: Duplicado[]): string[] {
+    return duplicados.map((d) =>
+      d.motivo === 'PDF'
+        ? `Posible duplicado: el PDF ya originó ${d.numero}`
+        : `Posible duplicado de ${d.numero}`,
+    );
+  }
+
+  async function duplicadosDe(criterio: {
+    tipoDocumentoId: string;
+    remitente?: string;
+    asunto?: string;
+    sha256?: string | null;
+  }) {
+    const desde = new Date(reloj.ahora().getTime() - DIAS_DUPLICADO * DIA_MS);
+    return advertenciasDe(await documentos.buscarDuplicados({ ...criterio, desde }));
+  }
+
+  async function tipoAdministrativo(
+    id: unknown,
+    errores: DetalleError[],
+  ): Promise<TipoFila | null> {
+    if (typeof id !== 'string' || !id) {
+      errores.push(
+        detalle('tipoDocumentoId', 'requerido', 'El tipo de documento es obligatorio.', 'BR-13'),
+      );
+      return null;
+    }
+    const tipo = await tipos.tipoPorId(id).catch(() => null);
+    if (!tipo || tipo.categoria !== 'ADMINISTRATIVO') {
+      errores.push(
+        detalle(
+          'tipoDocumentoId',
+          'no_permitido',
+          'El tipo no es de un documento administrativo.',
+          'BR-10',
+        ),
+      );
+      return null;
+    }
+    if (!tipo.activo) throw new ErrorDeRegla('BR-23', 'El tipo de documento está inactivo.');
+    return tipo;
+  }
+
+  /** ¿Le toca el documento devuelto al usuario? (BR-35, BR-41, docs/06 §4.3). */
+  function aCargo(doc: DocumentoDetalle, actor: ActorDocumento): boolean {
+    if (doc.responsableUsuarioId) return doc.responsableUsuarioId === actor.usuarioId;
+    if (!doc.etapaActual) return actor.areaId !== null && actor.areaId === doc.areaOrigenId;
+    return (
+      actor.areaId !== null &&
+      actor.areaId === doc.etapaActual.areaId &&
+      actor.rolesIds.includes(doc.etapaActual.rolId)
+    );
+  }
+
+  /** BR-62 y BR-65: el documento que el usuario no puede ver «no existe». */
+  async function visible(
+    doc: DocumentoDetalle,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ): Promise<boolean> {
+    const area = actor.areaId;
+    const esDeLaOficina =
+      doc.responsableUsuarioId === actor.usuarioId ||
+      (area !== null &&
+        (doc.areaOrigenId === area ||
+          doc.areaActualId === area ||
+          (await documentos.pasoPorOficina(doc.id, area))));
+    const alcance = {
+      clase: 'documento',
+      categoria: doc.categoria,
+      tipoDocumentoId: doc.tipoDocumentoId,
+      esDeLaOficina,
+    } as const;
+    if (!permisos.permite('SEGUIMIENTO', 'VER', alcance)) return false;
+    if (!doc.confidencial) return true;
+    return (
+      doc.creadoPor === actor.usuarioId ||
+      doc.responsableUsuarioId === actor.usuarioId ||
+      (doc.etapaActual !== null &&
+        area === doc.etapaActual.areaId &&
+        actor.rolesIds.includes(doc.etapaActual.rolId)) ||
+      permisos.permite('EXPEDIENTES', 'VER_CONFIDENCIAL', alcance) ||
+      (await documentos.actuoSobre(doc.id, actor.usuarioId))
+    );
+  }
+
+  async function visibleOFalla(
+    id: string,
+    categoria: CategoriaDocumento,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ): Promise<DocumentoDetalle> {
+    const doc = await documentos.detalle(id);
+    if (!doc || doc.categoria !== categoria || !(await visible(doc, actor, permisos))) {
+      throw new ErrorNoEncontrado('El documento no existe.');
+    }
+    return doc;
+  }
+
+  const BASE_ADMINISTRATIVO = [
+    { clave: 'remitente', etiqueta: 'De', tipoDato: 'texto', obligatorio: true, regla: 'BR-13' },
+    {
+      clave: 'destinatario',
+      etiqueta: 'Para',
+      tipoDato: 'texto',
+      obligatorio: true,
+      regla: 'BR-13',
+    },
+    { clave: 'asunto', etiqueta: 'Asunto', tipoDato: 'texto', obligatorio: true, regla: 'BR-13' },
+    {
+      clave: 'descripcion',
+      etiqueta: 'Descripción',
+      tipoDato: 'texto_largo',
+      obligatorio: true,
+      regla: 'BR-13',
+    },
+  ];
+  const BASE_VALOR = [
+    {
+      clave: 'subtipoDocumentoId',
+      etiqueta: 'Subtipo',
+      tipoDato: 'lista',
+      obligatorio: true,
+      regla: 'BR-14',
+    },
+    {
+      clave: 'monto',
+      etiqueta: 'Monto (B/.)',
+      tipoDato: 'decimal',
+      obligatorio: true,
+      validacion: { min: 0.01, decimales: 2 },
+      regla: 'BR-16',
+    },
+    {
+      clave: 'terceroId',
+      etiqueta: 'Proveedor / acreedor',
+      tipoDato: 'lista',
+      obligatorio: true,
+      regla: 'BR-17',
+    },
+    {
+      clave: 'fechaVencimiento',
+      etiqueta: 'Fecha de vencimiento',
+      tipoDato: 'fecha',
+      obligatorio: false,
+      regla: 'BR-14',
+    },
+    {
+      clave: 'descripcion',
+      etiqueta: 'Descripción',
+      tipoDato: 'texto_largo',
+      obligatorio: true,
+      regla: 'BR-14',
+    },
+  ];
+
+  return {
+    /**
+     * Esquema del formulario dinámico de un tipo (docs/05 §6.7): campos base de su categoría, los
+     * adicionales activos y si ofrece cargar un PDF. Un tipo inactivo no se ofrece (BR-23).
+     */
+    async esquemaFormulario(tipoId: string) {
+      const tipo = await tipos.tipoPorId(tipoId).catch(() => null);
+      if (!tipo) throw new ErrorNoEncontrado('El tipo de documento no existe.');
+      if (!tipo.activo) throw new ErrorDeRegla('BR-23', 'El tipo de documento está inactivo.');
+      const adicionales = (await tipos.listarCampos(tipo.id, false)).filter((c) => c.activo);
+      const subtipos =
+        tipo.categoria === 'VALOR'
+          ? (await tipos.listarSubtipos(tipo.id))
+              .filter((x) => x.activo)
+              .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }))
+          : [];
+      return {
+        tipo: {
+          id: tipo.id,
+          codigo: tipo.codigo,
+          nombre: tipo.nombre,
+          categoria: tipo.categoria,
+          claseValor: tipo.claseValor,
+          confidencialPorDefecto: tipo.confidencialPorDefecto,
+          tieneReglasExtraccion: (await deps.reglas.listar(tipo.id, false)).length > 0,
+        },
+        camposBase: tipo.categoria === 'VALOR' ? BASE_VALOR : BASE_ADMINISTRATIVO,
+        subtipos,
+        camposAdicionales: adicionales.map((c) => ({
+          id: c.id,
+          clave: c.clave,
+          etiqueta: c.etiqueta,
+          tipoDato: c.tipoDato,
+          obligatorio: c.obligatorio,
+          orden: c.orden,
+          opciones: c.opciones,
+          validacion: c.validacion,
+          ayuda: c.ayuda,
+          soloLectura: false,
+        })),
+        generadoEn: reloj.ahora().toISOString(),
+      };
+    },
+
+    /** Aviso por el hash del PDF, sin límite de días (BR-07, CA-EXT-08). */
+    async advertenciasDePdf(sha256: string): Promise<string[]> {
+      return advertenciasDe(
+        await documentos.buscarDuplicados({
+          sha256,
+          desde: new Date(reloj.ahora().getTime() + DIA_MS),
+        }),
+      );
+    },
+
+    /** Comprobación previa del aviso de duplicado (BR-07, docs/05 §5.2). No guarda nada. */
+    async verificarDuplicados(entrada: Record<string, unknown>): Promise<string[]> {
+      const errores: DetalleError[] = [];
+      const tipo = await tipoAdministrativo(entrada.tipoDocumentoId, errores);
+      if (!tipo) throw new ErrorDeValidacion(errores);
+      const pdf = esObjeto(entrada.pdfOrigen) ? entrada.pdfOrigen : null;
+      return duplicadosDe({
+        tipoDocumentoId: tipo.id,
+        remitente: typeof entrada.remitente === 'string' ? entrada.remitente.trim() : undefined,
+        asunto: typeof entrada.asunto === 'string' ? entrada.asunto.trim() : undefined,
+        sha256: typeof pdf?.sha256 === 'string' ? pdf.sha256 : null,
+      });
+    },
+
+    /** Registra un documento administrativo: nace `EN_TRAMITE` en su primera etapa (BR-32). */
+    async registrar(
+      entrada: Record<string, unknown>,
+      actor: ActorDocumento,
+    ): Promise<ResultadoRegistro> {
+      const errores: DetalleError[] = [];
+      for (const clave of Object.keys(entrada)) {
+        if (!CAMPOS_REGISTRO.includes(clave)) {
+          errores.push(
+            detalle(clave, 'no_permitido', 'El campo no se acepta en este registro.', 'BR-10'),
+          );
+        }
+      }
+      const tipo = await tipoAdministrativo(entrada.tipoDocumentoId, errores);
+      const base = textosBase(entrada, errores, false);
+      const campos = tipo ? await tipos.listarCampos(tipo.id, true) : [];
+      const extra = validarDatosExtra(campos, entrada.datosExtra ?? {});
+      if (tipo && !extra.ok) errores.push(...extra.detalles);
+      const pdf = verificarPdfOrigen(entrada.pdfOrigen, actor, errores);
+
+      let confidencial = false;
+      if (tipo) {
+        if (entrada.confidencial !== undefined && typeof entrada.confidencial !== 'boolean') {
+          errores.push(detalle('confidencial', 'tipo', 'confidencial es verdadero o falso.'));
+        } else if (tipo.confidencialPorDefecto && entrada.confidencial === false) {
+          throw new ErrorDeRegla('BR-08', 'El tipo exige que el documento sea confidencial');
+        } else {
+          confidencial =
+            (entrada.confidencial as boolean | undefined) ?? tipo.confidencialPorDefecto;
+        }
+      }
+      if (errores.length || !tipo || !extra.ok) throw new ErrorDeValidacion(errores);
+      if (!actor.areaId) throw new ErrorSinPermiso('Su usuario no tiene una oficina asignada.');
+      const areaOrigenId = actor.areaId;
+
+      const advertencias = await duplicadosDe({
+        tipoDocumentoId: tipo.id,
+        remitente: base.remitente,
+        asunto: base.asunto,
+        sha256: pdf?.sha256 ?? null,
+      });
+      const feriados = await deps.feriadosActivos();
+      const plazo = await deps.plazoOficinaDias();
+
+      const id = nuevoId();
+      await unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+        const flujo = await documentos.flujoVigenteTx(tx, tipo.id);
+        const etapa = flujo ? primeraEtapa(flujo) : undefined;
+        if (!flujo || !etapa) {
+          throw new ErrorDeRegla('BR-30', 'El tipo de documento no tiene un flujo vigente.');
+        }
+        const ahora = reloj.ahora();
+        const anio = anioEnPanama(ahora);
+        const correlativo = await documentos.siguienteCorrelativoTx(tx, anio);
+        const numero = formatearNumero(anio, correlativo);
+        const fila: DocumentoFila = {
+          id,
+          numero,
+          anio,
+          correlativo,
+          categoria: 'ADMINISTRATIVO',
+          tipoDocumentoId: tipo.id,
+          subtipoDocumentoId: null,
+          remitente: base.remitente!,
+          destinatario: base.destinatario!,
+          asunto: base.asunto!,
+          monto: null,
+          terceroId: null,
+          fechaVencimiento: null,
+          descripcion: base.descripcion!,
+          datosExtra: extra.datos,
+          confidencial,
+          pdfOrigenNombre: pdf?.nombre ?? null,
+          pdfOrigenSha256: pdf?.sha256 ?? null,
+          areaOrigenId,
+          areaActualId: etapa.areaId,
+          responsableUsuarioId: null,
+          estado: 'EN_TRAMITE',
+          flujoId: flujo.id,
+          etapaActualId: etapa.id,
+          oficinaIngresoEn: ahora,
+          oficinaVenceEn: calcularVencimiento(ahora, plazo, feriados),
+          semaforo: 'EN_TIEMPO',
+          creadoEn: ahora,
+          creadoPor: actor.usuarioId,
+          actualizadoEn: ahora,
+          actualizadoPor: actor.usuarioId,
+        };
+        await documentos.crearTx(tx, fila);
+        await documentos.insertarMovimientoTx(tx, {
+          id: nuevoId(),
+          documentoId: id,
+          etapaId: etapa.id,
+          areaId: etapa.areaId,
+          accion: 'REGISTRAR',
+          estadoAnterior: null,
+          estadoNuevo: 'EN_TRAMITE',
+          usuarioId: actor.usuarioId,
+          ocurridoEn: ahora,
+        });
+        await deps.bitacora.registrar(
+          tx,
+          {
+            usuarioId: actor.usuarioId,
+            accion: 'documento.registrar',
+            entidad: 'documento',
+            entidadId: id,
+            documentoId: id,
+            antes: null,
+            despues: {
+              numero,
+              categoria: fila.categoria,
+              tipoDocumentoId: tipo.id,
+              estado: fila.estado,
+              etapaId: etapa.id,
+              confidencial,
+              origenPdf: pdf !== null,
+              advertencias,
+            },
+          },
+          actor.contexto,
+        );
+      });
+      const documento = await documentos.detalle(id);
+      return { documento: documento!, advertencias };
+    },
+
+    /** Acciones que este usuario puede hacer hoy sobre el documento (docs/05 §4.1). */
+    accionesDisponibles(
+      doc: DocumentoDetalle,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+    ): string[] {
+      const alcance = {
+        clase: 'documento',
+        categoria: doc.categoria,
+        tipoDocumentoId: doc.tipoDocumentoId,
+        esDeLaOficina: actor.areaId !== null && actor.areaId === doc.areaOrigenId,
+      } as const;
+      return doc.estado === 'DEVUELTO' &&
+        aCargo(doc, actor) &&
+        permisos.permite('REGISTRO', 'EDITAR', alcance)
+        ? ['EDITAR']
+        : [];
+    },
+
+    /** Detalle de un documento: si no existe o no es visible para el usuario, `404` (BR-62). */
+    async detalle(
+      id: string,
+      categoria: CategoriaDocumento,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+    ): Promise<DocumentoDetalle> {
+      return visibleOFalla(id, categoria, actor, permisos);
+    },
+
+    /**
+     * Edición parcial, solo en `DEVUELTO` y por quien lo tiene a su cargo (BR-52). Los datos de
+     * antes y de después quedan en la bitácora (BR-70).
+     */
+    async editar(
+      id: string,
+      categoria: CategoriaDocumento,
+      entrada: Record<string, unknown>,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+    ): Promise<DocumentoDetalle> {
+      const inicial = await visibleOFalla(id, categoria, actor, permisos);
+      const esDeLaOficina = actor.areaId !== null && inicial.areaOrigenId === actor.areaId;
+      const alcance = {
+        clase: 'documento',
+        categoria,
+        tipoDocumentoId: inicial.tipoDocumentoId,
+        esDeLaOficina: esDeLaOficina || inicial.areaActualId === actor.areaId,
+      } as const;
+      if (!permisos.permite('REGISTRO', 'EDITAR', alcance)) {
+        throw new ErrorSinPermiso('No tiene permiso para editar este documento.');
+      }
+      if (inicial.estado !== 'DEVUELTO') {
+        throw new ErrorDeTransicion('BR-52', 'Solo se editan los datos de un documento devuelto.');
+      }
+      if (!aCargo(inicial, actor)) {
+        throw new ErrorSinPermiso('El documento devuelto no está a su cargo.');
+      }
+
+      const errores: DetalleError[] = [];
+      for (const clave of Object.keys(entrada)) {
+        if (!CAMPOS_EDITABLES.includes(clave)) {
+          errores.push(detalle(clave, 'no_permitido', 'El campo no se puede editar.', 'BR-12'));
+        }
+      }
+      const base = textosBase(entrada, errores, true);
+      const cambios: CambiosDocumento = { ...base };
+      const campos = await tipos.listarCampos(inicial.tipoDocumentoId, true);
+      if (entrada.datosExtra !== undefined) {
+        const r = validarDatosExtra(campos, entrada.datosExtra, inicial.datosExtra);
+        if (r.ok) cambios.datosExtra = r.datos;
+        else errores.push(...r.detalles);
+      }
+      if (entrada.confidencial !== undefined) {
+        if (typeof entrada.confidencial !== 'boolean') {
+          errores.push(detalle('confidencial', 'tipo', 'confidencial es verdadero o falso.'));
+        } else {
+          const tipo = await tipos.tipoPorId(inicial.tipoDocumentoId);
+          if (!entrada.confidencial && tipo?.confidencialPorDefecto) {
+            throw new ErrorDeRegla('BR-08', 'El tipo exige que el documento sea confidencial');
+          }
+          cambios.confidencial = entrada.confidencial;
+        }
+      }
+      if (errores.length) throw new ErrorDeValidacion(errores);
+
+      return unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+        const actual = await documentos.detalleTx(tx, id);
+        if (!actual) throw new ErrorNoEncontrado('El documento no existe.');
+        // Otra petición pudo cambiarlo mientras se validaba.
+        if (actual.estado !== 'DEVUELTO') {
+          throw new ErrorDeTransicion(
+            'BR-52',
+            'Solo se editan los datos de un documento devuelto.',
+          );
+        }
+        if (!aCargo(actual, actor)) {
+          throw new ErrorSinPermiso('El documento devuelto no está a su cargo.');
+        }
+        const antes: Record<string, unknown> = {};
+        const despues: Record<string, unknown> = {};
+        for (const [clave, valor] of Object.entries(cambios)) {
+          const previo = (actual as unknown as Record<string, unknown>)[clave];
+          if (JSON.stringify(previo) === JSON.stringify(valor)) continue;
+          antes[clave] = previo;
+          despues[clave] = valor;
+        }
+        if (!Object.keys(despues).length) return actual;
+        const ahora = reloj.ahora();
+        await documentos.actualizarTx(
+          tx,
+          id,
+          Object.fromEntries(Object.entries(despues)) as CambiosDocumento,
+          actor.usuarioId,
+          ahora,
+        );
+        await deps.bitacora.registrar(
+          tx,
+          {
+            usuarioId: actor.usuarioId,
+            accion: 'documento.editar',
+            entidad: 'documento',
+            entidadId: id,
+            documentoId: id,
+            antes: antes as JsonEstructurado,
+            despues: despues as JsonEstructurado,
+          },
+          actor.contexto,
+        );
+        return (await documentos.detalleTx(tx, id))!;
+      });
+    },
+  };
+}
+
+export type ServicioDocumentos = ReturnType<typeof crearServicioDocumentos>;

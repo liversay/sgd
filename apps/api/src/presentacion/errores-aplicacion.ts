@@ -5,6 +5,7 @@ import {
   ErrorDeValidacion,
   ErrorDuplicado,
   ErrorNoEncontrado,
+  ErrorDeTransicion,
   ErrorSinPermiso,
 } from '../aplicacion/errores.js';
 import { responderError } from './errores.js';
@@ -35,6 +36,19 @@ export function responderErrorDeAplicacion(c: Context, error: unknown): Response
         },
       },
       422,
+    );
+  }
+  if (error instanceof ErrorDeTransicion) {
+    return c.json(
+      {
+        error: {
+          codigo: 'TRANSICION_INVALIDA',
+          mensaje: error.message,
+          regla: error.regla,
+          traceId: c.get('requestId'),
+        },
+      },
+      409,
     );
   }
   if (error instanceof ErrorNoEncontrado) {
