@@ -177,6 +177,12 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
       metodo: 'POST',
       cuerpo: { codigo: 'PASANTE', nombre: 'Pasante' },
     });
+    // Al terminar bien, el formulario se limpia: solo entonces se vuelve a llenar.
+    await waitFor(() =>
+      expect((screen.getByLabelText('Código del rol') as HTMLInputElement).value).toBe(''),
+    );
+    fireEvent.change(screen.getByLabelText('Código del rol'), { target: { value: 'PASANTE' } });
+    fireEvent.change(screen.getByLabelText('Nombre del rol'), { target: { value: 'Pasante' } });
 
     servidor.use(
       http.post('*/api/v1/roles', () =>
