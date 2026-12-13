@@ -67,6 +67,14 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
     await page.getByRole('button', { name: /Desactivar el campo numero_externo/ }).click();
     await expect(page.getByText('inactivo')).toBeVisible();
     await expect(page.getByRole('button', { name: /Eliminar/ })).toHaveCount(0);
+
+    // CA-EXT-01: una regla de extracción por etiqueta; se desactiva y sigue en la lista.
+    await page.getByLabel('Campo de la regla').selectOption('descripcion');
+    await page.getByLabel('Etiqueta que precede al valor').fill('Descripción:');
+    await page.getByRole('button', { name: 'Crear regla' }).click();
+    await expect(page.locator('code', { hasText: 'Descripción:' })).toBeVisible();
+    await page.getByRole('button', { name: /Desactivar la regla de descripcion/ }).click();
+    await expect(page.getByText('inactiva')).toBeVisible();
   });
 
   await test.step('CA-CFG-01: el administrador registra un feriado y un motivo y consulta los parámetros', async () => {
