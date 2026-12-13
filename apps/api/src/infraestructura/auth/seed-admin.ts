@@ -2,11 +2,13 @@
 // que escribe `user`, `account` y `usuario` directamente, con el hash de contraseñas de Better Auth.
 // Corre con la credencial del dueño de la base (§8.7). El alta queda en la bitácora (BR-63).
 import { hashPassword } from 'better-auth/crypto';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { normalizarEmail } from '../../aplicacion/autenticacion/inicio-sesion.js';
-import type { Bitacora, UnidadDeTrabajo } from '../../aplicacion/bitacora/puertos.js';
-import { account, user, usuario } from '../db/esquema.js';
-import { ejecutorDe } from '../db/unidad-de-trabajo.js';
+import type { Bitacora, Transaccion, UnidadDeTrabajo } from '../../aplicacion/bitacora/puertos.js';
+import { account, rol, user, usuario, usuarioRol } from '../db/esquema.js';
+import { contarAdministradoresEn } from '../db/seguridad-pg.js';
+import { ejecutorDe, type Ejecutor } from '../db/unidad-de-trabajo.js';
 import { uuidV7 } from '../id/uuid-v7.js';
 
 export type DatosAdministrador = { email: string; nombre: string; password: string };
@@ -26,7 +28,7 @@ const esquema = z.object({
 export async function sembrarAdministrador(
   { unidadDeTrabajo, bitacora }: { unidadDeTrabajo: UnidadDeTrabajo; bitacora: Bitacora },
   datos: DatosAdministrador,
-): Promise<'creado' | 'ya-existe'> {
+): Promise<'creado' | 'ya-existe' | 'rol-restablecido'> {
   const validado = esquema.safeParse(datos);
   if (!validado.success) {
     throw new Error(validado.error.issues.map((problema) => problema.message).join('; '));
@@ -45,7 +47,7 @@ export async function sembrarAdministrador(
       .values({ id, name: nombre, email })
       .onConflictDoNothing({ target: user.email })
       .returning({ id: user.id });
-    if (!creados.length) return 'ya-existe';
+    if (!creados.length) return restablecerRolAdmin(tx, bitacora, transaccion, email);
 
     await tx.insert(account).values({
       id: uuidV7(),
@@ -72,6 +74,69 @@ export async function sembrarAdministrador(
       },
       { ip: null, userAgent: null, requestId: null },
     );
+    await asignarAdmin(tx, bitacora, transaccion, id, false);
     return 'creado';
   });
+}
+
+const SIN_CONTEXTO = { ip: null, userAgent: null, requestId: null };
+
+/** Asigna `ADMIN` al usuario (docs/06 §2.3) y lo registra como acción del sistema. */
+async function asignarAdmin(
+  tx: Ejecutor,
+  bitacora: Bitacora,
+  transaccion: Transaccion,
+  usuarioId: string,
+  existia: boolean,
+): Promise<void> {
+  const [admin] = await tx.select({ id: rol.id }).from(rol).where(eq(rol.codigo, 'ADMIN'));
+  if (!admin) throw new Error('No existe el rol ADMIN: falta aplicar las migraciones');
+  if (existia) {
+    await tx
+      .update(usuarioRol)
+      .set({ activo: true })
+      .where(and(eq(usuarioRol.usuarioId, usuarioId), eq(usuarioRol.rolId, admin.id)));
+  } else {
+    await tx.insert(usuarioRol).values({ usuarioId, rolId: admin.id });
+  }
+  await bitacora.registrar(
+    transaccion,
+    {
+      usuarioId: null,
+      accion: 'usuario_rol.asignar',
+      entidad: 'usuario_rol',
+      entidadId: usuarioId,
+      antes: existia ? { rolId: admin.id, codigo: 'ADMIN', activo: false } : null,
+      despues: { rolId: admin.id, codigo: 'ADMIN', activo: true },
+    },
+    SIN_CONTEXTO,
+  );
+}
+
+/**
+ * Autorreparación en cada arranque: si ningún usuario activo puede configurar la seguridad, el
+ * administrador del seed recupera `ADMIN`. Si queda otro, no se vuelve a dar a quien se lo quitó.
+ */
+async function restablecerRolAdmin(
+  tx: Ejecutor,
+  bitacora: Bitacora,
+  transaccion: Transaccion,
+  email: string,
+): Promise<'ya-existe' | 'rol-restablecido'> {
+  if ((await contarAdministradoresEn(tx)) > 0) return 'ya-existe';
+  const [fila] = await tx
+    .select({ id: usuario.id, activo: usuario.activo })
+    .from(user)
+    .innerJoin(usuario, eq(usuario.id, user.id))
+    .where(eq(user.email, email));
+  if (!fila?.activo) return 'ya-existe';
+  const [previa] = await tx
+    .select({ activo: usuarioRol.activo })
+    .from(usuarioRol)
+    .innerJoin(rol, eq(rol.id, usuarioRol.rolId))
+    .where(and(eq(usuarioRol.usuarioId, fila.id), eq(rol.codigo, 'ADMIN')));
+  // Con el rol ya activo el problema es el rol mismo: no hay nada que restablecer aquí.
+  if (previa?.activo) return 'ya-existe';
+  await asignarAdmin(tx, bitacora, transaccion, fila.id, Boolean(previa));
+  return 'rol-restablecido';
 }

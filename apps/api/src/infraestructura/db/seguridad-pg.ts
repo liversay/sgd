@@ -10,7 +10,7 @@ import type {
 import type { PermisoGuardado } from '../../dominio/seguridad/diferencias-permisos.js';
 import type { Conexion } from './conexion.js';
 import { permiso, rol, usuario, usuarioRol } from './esquema.js';
-import { ejecutorDe } from './unidad-de-trabajo.js';
+import { ejecutorDe, type Ejecutor } from './unidad-de-trabajo.js';
 
 /** Clave del `pg_advisory_xact_lock` de las mutaciones de seguridad (la de la bitácora es …071). */
 export const CANDADO_SEGURIDAD = 7_200_700_072;
@@ -186,25 +186,30 @@ export class RepositorioSeguridadPg implements RepositorioSeguridad {
       .where(and(eq(usuarioRol.usuarioId, usuarioId), eq(usuarioRol.rolId, rolId)));
   }
 
-  async contarAdministradores(tx: Transaccion): Promise<number> {
-    const [fila] = await ejecutorDe(tx)
-      .select({ n: countDistinct(usuario.id) })
-      .from(usuario)
-      .innerJoin(usuarioRol, and(eq(usuarioRol.usuarioId, usuario.id), eq(usuarioRol.activo, true)))
-      .innerJoin(rol, and(eq(rol.id, usuarioRol.rolId), eq(rol.activo, true)))
-      .innerJoin(
-        permiso,
-        and(
-          eq(permiso.rolId, rol.id),
-          eq(permiso.activo, true),
-          eq(permiso.modulo, 'SEGURIDAD'),
-          eq(permiso.accion, 'CONFIGURAR'),
-          sql`${permiso.categoria} IS NULL`,
-          sql`${permiso.tipoDocumentoId} IS NULL`,
-          eq(permiso.alcanceOficina, 'TODAS'),
-        ),
-      )
-      .where(eq(usuario.activo, true));
-    return Number(fila?.n ?? 0);
+  contarAdministradores(tx: Transaccion): Promise<number> {
+    return contarAdministradoresEn(ejecutorDe(tx));
   }
+}
+
+/** Usuarios activos con `SEGURIDAD · CONFIGURAR`, alcance *todos* y `TODAS` (docs/06 §8.8). */
+export async function contarAdministradoresEn(db: Ejecutor): Promise<number> {
+  const [fila] = await db
+    .select({ n: countDistinct(usuario.id) })
+    .from(usuario)
+    .innerJoin(usuarioRol, and(eq(usuarioRol.usuarioId, usuario.id), eq(usuarioRol.activo, true)))
+    .innerJoin(rol, and(eq(rol.id, usuarioRol.rolId), eq(rol.activo, true)))
+    .innerJoin(
+      permiso,
+      and(
+        eq(permiso.rolId, rol.id),
+        eq(permiso.activo, true),
+        eq(permiso.modulo, 'SEGURIDAD'),
+        eq(permiso.accion, 'CONFIGURAR'),
+        sql`${permiso.categoria} IS NULL`,
+        sql`${permiso.tipoDocumentoId} IS NULL`,
+        eq(permiso.alcanceOficina, 'TODAS'),
+      ),
+    )
+    .where(eq(usuario.activo, true));
+  return Number(fila?.n ?? 0);
 }
