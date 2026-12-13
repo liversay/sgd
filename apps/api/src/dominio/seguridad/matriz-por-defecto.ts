@@ -98,10 +98,9 @@ function permisoDe(modulo: Modulo, accion: AccionPermiso, celda: Celda): Permiso
 
 /** Los permisos por defecto de cada rol. */
 export function matrizPorDefecto(): Record<CodigoRol, PermisoEfectivo[]> {
-  const matriz = Object.fromEntries(ROLES_POR_DEFECTO.map(([codigo]) => [codigo, []])) as Record<
-    CodigoRol,
-    PermisoEfectivo[]
-  >;
+  const matriz = Object.fromEntries(
+    ROLES_POR_DEFECTO.map(([codigo]) => [codigo, []]),
+  ) as unknown as Record<CodigoRol, PermisoEfectivo[]>;
   for (const [modulo, accion, celdas] of FILAS) {
     for (const [rol, celda] of Object.entries(celdas) as [CodigoRol, Celda][]) {
       matriz[rol].push(permisoDe(modulo, accion, celda));

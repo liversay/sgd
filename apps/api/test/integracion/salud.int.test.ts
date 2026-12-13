@@ -5,6 +5,7 @@ import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador
 import { crearApp } from '../../src/presentacion/app.js';
 import { authSinBase } from '../falsos/auth-sin-base.js';
 import { BitacoraEnMemoria } from '../falsos/bitacora-en-memoria.js';
+import { RepositorioPermisosEnMemoria } from '../falsos/repositorio-permisos-en-memoria.js';
 import { RepositorioPerfilesEnMemoria } from '../falsos/repositorio-perfiles-en-memoria.js';
 import {
   consultar,
@@ -22,6 +23,7 @@ const deSesion = {
   auth: authSinBase(),
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
   perfiles: new RepositorioPerfilesEnMemoria(),
+  permisos: new RepositorioPermisosEnMemoria(),
   origenesConfiables: [],
 };
 const conexiones: ReturnType<typeof crearConexion>[] = [];

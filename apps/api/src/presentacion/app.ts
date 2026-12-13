@@ -7,11 +7,13 @@ import { requestId, type RequestIdVariables } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import type { DependenciasCierre } from '../aplicacion/autenticacion/cierre-sesion.js';
 import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js';
+import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { VerificadorBaseDatos } from '../aplicacion/salud/verificador-base-datos.js';
 import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { csrf } from './middleware/csrf.js';
 import { ipCliente } from './middleware/ip-cliente.js';
 import { limiteAuth } from './middleware/limite-auth.js';
+import { crearRbac } from './middleware/rbac.js';
 import { sesion } from './middleware/sesion.js';
 import { crearRutasAuth } from './rutas/auth.js';
 import { crearRutasSalud } from './rutas/salud.js';
@@ -26,6 +28,7 @@ export function crearApp({
   verificadorBd,
   auth,
   perfiles,
+  permisos,
   auditoria,
   origenesConfiables,
   confiarEnProxy = false,
@@ -35,6 +38,8 @@ export function crearApp({
   verificadorBd: VerificadorBaseDatos;
   auth: Auth;
   perfiles: RepositorioPerfiles;
+  /** Roles y permisos efectivos de quien hace la petición (docs/06 §6.1). */
+  permisos: RepositorioPermisos;
   /** Para registrar el cierre de sesión (BR-70). */
   auditoria: DependenciasCierre;
   /** TRUSTED_ORIGINS: de dónde puede venir una petición que cambia estado. */
@@ -45,6 +50,7 @@ export function crearApp({
   dirEstaticos?: string;
 }): Hono {
   const app = new Hono();
+  const rbac = crearRbac(permisos);
 
   // El identificador lo genera siempre el servidor (irá a la auditoría): con longitud máxima 0,
   // el middleware descarta cualquier X-Request-Id que envíe el cliente.
@@ -96,7 +102,7 @@ export function crearApp({
   // `salud` es pública: se registra antes de exigir sesión y responde sin llegar a ese middleware.
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
   app.use('/api/v1/*', sesion({ auth, perfiles }));
-  app.route('/api/v1/sesion', crearRutasSesion());
+  app.route('/api/v1/sesion', crearRutasSesion(rbac));
 
   if (dirEstaticos) {
     // Leído al crear la app: si la carpeta está mal, la API no arranca.

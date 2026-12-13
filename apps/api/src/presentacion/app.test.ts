@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { authSinBase } from '../../test/falsos/auth-sin-base.js';
 import { BitacoraEnMemoria } from '../../test/falsos/bitacora-en-memoria.js';
 import { RepositorioPerfilesEnMemoria } from '../../test/falsos/repositorio-perfiles-en-memoria.js';
+import { RepositorioPermisosEnMemoria } from '../../test/falsos/repositorio-permisos-en-memoria.js';
 import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
 import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { crearApp } from './app.js';
@@ -16,6 +17,7 @@ const bitacora = new BitacoraEnMemoria();
 const sinSesion = {
   auth,
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
+  permisos: new RepositorioPermisosEnMemoria(),
   perfiles: new RepositorioPerfilesEnMemoria({
     id: 'u1',
     nombreCompleto: 'Ana Pérez',

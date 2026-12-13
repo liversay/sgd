@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
+import { RepositorioPermisosPg } from './infraestructura/db/permisos-pg.js';
 import { crearBitacoraPg } from './infraestructura/db/bitacora-pg.js';
 import { crearConexion } from './infraestructura/db/conexion.js';
 import { crearUnidadDeTrabajo } from './infraestructura/db/unidad-de-trabajo.js';
@@ -37,6 +38,7 @@ try {
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
+    permisos: new RepositorioPermisosPg(conexion),
     auditoria,
     origenesConfiables: configAuth.origenesConfiables,
     confiarEnProxy,
