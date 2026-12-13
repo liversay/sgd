@@ -51,11 +51,18 @@ export type DocumentoFila = {
   actualizadoPor: string;
 };
 
-type Ref = { id: string; codigo: string; nombre: string };
+export type Ref = { id: string; codigo: string; nombre: string };
 
 /** El documento con los datos de las tablas que referencia, para el detalle (docs/05 §4.1). */
 export type DocumentoDetalle = DocumentoFila & {
-  tipo: Ref;
+  tipo: Ref & { claseValor: string | null };
+  subtipo: Ref | null;
+  tercero: {
+    id: string;
+    tipoIdentificacion: string;
+    identificacion: string;
+    razonSocial: string;
+  } | null;
   areaOrigen: Ref;
   areaActual: Ref | null;
   flujo: { id: string; version: number } | null;
@@ -93,7 +100,16 @@ export type Duplicado = {
 export type CambiosDocumento = Partial<
   Pick<
     DocumentoFila,
-    'remitente' | 'destinatario' | 'asunto' | 'descripcion' | 'datosExtra' | 'confidencial'
+    | 'remitente'
+    | 'destinatario'
+    | 'asunto'
+    | 'descripcion'
+    | 'datosExtra'
+    | 'confidencial'
+    | 'subtipoDocumentoId'
+    | 'monto'
+    | 'terceroId'
+    | 'fechaVencimiento'
   >
 >;
 
@@ -109,6 +125,8 @@ export interface RepositorioDocumentos {
     tipoDocumentoId?: string;
     remitente?: string;
     asunto?: string;
+    terceroId?: string;
+    monto?: string;
     sha256?: string | null;
     desde: Date;
   }): Promise<Duplicado[]>;
