@@ -39,6 +39,8 @@ export class RepositorioDocumentosEnMemoria implements RepositorioDocumentos {
     tipoDocumentoId?: string;
     remitente?: string;
     asunto?: string;
+    terceroId?: string;
+    monto?: string;
     sha256?: string | null;
     desde: Date;
   }): Promise<Duplicado[]> {
@@ -54,11 +56,13 @@ export class RepositorioDocumentosEnMemoria implements RepositorioDocumentos {
           },
         ];
       }
+      const mismosDatos =
+        f.categoria === 'VALOR'
+          ? c.terceroId !== undefined && f.terceroId === c.terceroId && f.monto === c.monto
+          : f.remitente?.toLowerCase() === c.remitente?.toLowerCase() &&
+            f.asunto?.toLowerCase() === c.asunto?.toLowerCase();
       const iguales =
-        f.tipoDocumentoId === c.tipoDocumentoId &&
-        f.remitente?.toLowerCase() === c.remitente?.toLowerCase() &&
-        f.asunto?.toLowerCase() === c.asunto?.toLowerCase() &&
-        f.creadoEn >= c.desde;
+        f.tipoDocumentoId === c.tipoDocumentoId && mismosDatos && f.creadoEn >= c.desde;
       return iguales
         ? [
             {
@@ -76,7 +80,16 @@ export class RepositorioDocumentosEnMemoria implements RepositorioDocumentos {
     const etapa = f.etapaActualId ? this.etapas.get(f.etapaActualId) : undefined;
     return {
       ...structuredClone(f),
-      tipo: ref(f.tipoDocumentoId),
+      tipo: { ...ref(f.tipoDocumentoId), claseValor: null },
+      subtipo: f.subtipoDocumentoId ? ref(f.subtipoDocumentoId) : null,
+      tercero: f.terceroId
+        ? {
+            id: f.terceroId,
+            tipoIdentificacion: 'RUC',
+            identificacion: f.terceroId,
+            razonSocial: f.terceroId,
+          }
+        : null,
       areaOrigen: ref(f.areaOrigenId),
       areaActual: f.areaActualId ? ref(f.areaActualId) : null,
       flujo: f.flujoId ? { id: f.flujoId, version: 1 } : null,

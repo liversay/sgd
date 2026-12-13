@@ -18,6 +18,8 @@ import {
   flujo,
   movimiento,
   rol,
+  subtipoDocumento,
+  tercero,
   tipoDocumento,
   umbralMonto,
   usuario,
@@ -96,10 +98,21 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
     tipoDocumentoId?: string;
     remitente?: string;
     asunto?: string;
+    terceroId?: string;
+    monto?: string;
     sha256?: string | null;
     desde: Date;
   }): Promise<Duplicado[]> {
-    const mismosDatos =
+    const mismosDatosDeValor =
+      c.tipoDocumentoId && c.terceroId && c.monto
+        ? and(
+            eq(documento.tipoDocumentoId, c.tipoDocumentoId),
+            eq(documento.terceroId, c.terceroId),
+            eq(documento.monto, c.monto),
+            gte(documento.creadoEn, c.desde),
+          )
+        : undefined;
+    const mismosDatosAdmin =
       c.tipoDocumentoId && c.remitente && c.asunto
         ? and(
             eq(documento.tipoDocumentoId, c.tipoDocumentoId),
@@ -108,6 +121,7 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
             gte(documento.creadoEn, c.desde),
           )
         : undefined;
+    const mismosDatos = or(mismosDatosAdmin, mismosDatosDeValor);
     const mismoPdf = c.sha256 ? eq(documento.pdfOrigenSha256, c.sha256) : undefined;
     if (!mismosDatos && !mismoPdf) return [];
     const filas = await this.db
@@ -149,7 +163,12 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
     if (!fila) return null;
     const d = aFila(fila);
     const [tipo] = await ex
-      .select({ id: tipoDocumento.id, codigo: tipoDocumento.codigo, nombre: tipoDocumento.nombre })
+      .select({
+        id: tipoDocumento.id,
+        codigo: tipoDocumento.codigo,
+        nombre: tipoDocumento.nombre,
+        claseValor: tipoDocumento.claseValor,
+      })
       .from(tipoDocumento)
       .where(eq(tipoDocumento.id, d.tipoDocumentoId));
     const areas = await ex
@@ -198,6 +217,27 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
         };
       }
     }
+    const [sub] = d.subtipoDocumentoId
+      ? await ex
+          .select({
+            id: subtipoDocumento.id,
+            codigo: subtipoDocumento.codigo,
+            nombre: subtipoDocumento.nombre,
+          })
+          .from(subtipoDocumento)
+          .where(eq(subtipoDocumento.id, d.subtipoDocumentoId))
+      : [null];
+    const [ter] = d.terceroId
+      ? await ex
+          .select({
+            id: tercero.id,
+            tipoIdentificacion: tercero.tipoIdentificacion,
+            identificacion: tercero.identificacion,
+            razonSocial: tercero.razonSocial,
+          })
+          .from(tercero)
+          .where(eq(tercero.id, d.terceroId))
+      : [null];
     const idsUsuarios = [d.responsableUsuarioId, d.creadoPor, d.actualizadoPor].filter(
       (x): x is string => !!x,
     );
@@ -211,6 +251,8 @@ export class RepositorioDocumentosPg implements RepositorioDocumentos {
       tipo: tipo!,
       areaOrigen: area_(d.areaOrigenId)!,
       areaActual: area_(d.areaActualId),
+      subtipo: sub ?? null,
+      tercero: ter ?? null,
       flujo: fl ?? null,
       etapaActual,
       responsable: d.responsableUsuarioId ? persona(d.responsableUsuarioId) : null,

@@ -250,7 +250,7 @@ export function crearServicioCatalogos({
 }
 export type ServicioCatalogos = ReturnType<typeof crearServicioCatalogos>;
 
-function validarTercero(t: TerceroFila) {
+export function validarTercero(t: TerceroFila) {
   const detalles: DetalleError[] = [];
   if (!t.tipoIdentificacion || t.tipoIdentificacion.length > 20) {
     detalles.push(

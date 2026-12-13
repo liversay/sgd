@@ -5,6 +5,7 @@ import {
   formatearNumero,
 } from '../../dominio/documentos/plazo.js';
 import { validarDatosExtra } from '../../dominio/documentos/datos-extra.js';
+import { montoAlcanza, validarMonto } from '../../dominio/documentos/monto.js';
 import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import type {
@@ -13,10 +14,13 @@ import type {
   Transaccion,
   UnidadDeTrabajo,
 } from '../bitacora/puertos.js';
+import { validarTercero } from '../catalogos/servicio-catalogos.js';
+import type { RepositorioCatalogos, TerceroFila } from '../catalogos/puertos.js';
 import {
   ErrorDeRegla,
   ErrorDeTransicion,
   ErrorDeValidacion,
+  ErrorDuplicado,
   ErrorNoEncontrado,
   ErrorSinPermiso,
   type DetalleError,
@@ -39,6 +43,8 @@ export type DependenciasDocumentos = {
   bitacora: Bitacora;
   documentos: RepositorioDocumentos;
   tipos: RepositorioTipos;
+  /** Terceros: el proveedor/acreedor de un documento de valor (BR-17). */
+  terceros: Pick<RepositorioCatalogos, 'terceroPorId' | 'existeIdentificacion' | 'crearTercero'>;
   firmador: FirmadorPdfOrigen;
   /** Reglas de extracción del tipo: dicen si la SPA ofrece cargar un PDF (BR-25). */
   reglas: Pick<RepositorioReglas, 'listar'>;
@@ -58,6 +64,28 @@ export type ResultadoRegistro = { documento: DocumentoDetalle; advertencias: str
 const DIAS_DUPLICADO = 7;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
+const CAMPOS_REGISTRO_VALOR = [
+  'tipoDocumentoId',
+  'subtipoDocumentoId',
+  'monto',
+  'terceroId',
+  'tercero',
+  'fechaVencimiento',
+  'descripcion',
+  'datosExtra',
+  'confidencial',
+  'pdfOrigen',
+  'numero', // se ignora: lo asigna el sistema (BR-02)
+];
+const CAMPOS_EDITABLES_VALOR = [
+  'subtipoDocumentoId',
+  'monto',
+  'terceroId',
+  'fechaVencimiento',
+  'descripcion',
+  'datosExtra',
+  'confidencial',
+];
 const CAMPOS_REGISTRO = [
   'tipoDocumentoId',
   'remitente',
@@ -98,9 +126,19 @@ const esObjeto = (v: unknown): v is Record<string, unknown> =>
 export function crearServicioDocumentos(deps: DependenciasDocumentos) {
   const { unidadDeTrabajo, documentos, tipos, firmador, reloj, nuevoId } = deps;
 
-  /** Primera etapa que aplica a un documento administrativo (BR-32, BR-38). */
-  function primeraEtapa(flujo: FlujoVigente): EtapaFlujo | undefined {
-    return [...flujo.etapas].sort((a, b) => a.orden - b.orden).find((e) => !e.esAdicional);
+  /**
+   * Primera etapa que aplica al documento (BR-32): una etapa adicional solo aplica si el monto
+   * alcanza su umbral, y un documento administrativo, que no tiene monto, no las recorre (BR-38).
+   */
+  function primeraEtapa(flujo: FlujoVigente, monto: string | null): EtapaFlujo | undefined {
+    return [...flujo.etapas]
+      .sort((a, b) => a.orden - b.orden)
+      .find(
+        (e) =>
+          !e.esAdicional ||
+          (monto !== null &&
+            flujo.umbrales.some((u) => u.etapaId === e.id && montoAlcanza(monto, u.montoDesde))),
+      );
   }
 
   /** Valida los textos base y los devuelve ya recortados; acumula los errores en `errores`. */
@@ -108,16 +146,20 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     entrada: Record<string, unknown>,
     errores: DetalleError[],
     parcial: boolean,
+    categoria: CategoriaDocumento = 'ADMINISTRATIVO',
   ): Record<string, string> {
     const salida: Record<string, string> = {};
-    for (const { campo, etiqueta, max } of TEXTOS_BASE) {
+    const textos =
+      categoria === 'VALOR' ? TEXTOS_BASE.filter((t) => t.campo === 'descripcion') : TEXTOS_BASE;
+    const regla = categoria === 'VALOR' ? 'BR-14' : 'BR-13';
+    for (const { campo, etiqueta, max } of textos) {
       const valor = entrada[campo];
       if (valor === undefined && parcial) continue;
       if (typeof valor !== 'string' || !valor.trim()) {
-        errores.push(detalle(campo, 'requerido', `${etiqueta} es obligatorio.`, 'BR-13'));
+        errores.push(detalle(campo, 'requerido', `${etiqueta} es obligatorio.`, regla));
       } else if (valor.trim().length > max) {
         errores.push(
-          detalle(campo, 'longitud', `${etiqueta} admite hasta ${max} caracteres.`, 'BR-13'),
+          detalle(campo, 'longitud', `${etiqueta} admite hasta ${max} caracteres.`, regla),
         );
       } else {
         salida[campo] = valor.trim();
@@ -171,6 +213,8 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       tipoDocumentoId: string;
       remitente?: string;
       asunto?: string;
+      terceroId?: string;
+      monto?: string;
       sha256?: string | null;
     },
   ) {
@@ -178,8 +222,9 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     return advertenciasDe(await documentos.buscarDuplicados({ ...criterio, desde }), usuarioId);
   }
 
-  async function tipoAdministrativo(
+  async function tipoDeCategoria(
     id: unknown,
+    categoria: CategoriaDocumento,
     errores: DetalleError[],
   ): Promise<TipoFila | null> {
     if (typeof id !== 'string' || !id) {
@@ -189,12 +234,14 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       return null;
     }
     const tipo = await tipos.tipoPorId(id).catch(() => null);
-    if (!tipo || tipo.categoria !== 'ADMINISTRATIVO') {
+    if (!tipo || tipo.categoria !== categoria) {
       errores.push(
         detalle(
           'tipoDocumentoId',
           'no_permitido',
-          'El tipo no es de un documento administrativo.',
+          categoria === 'VALOR'
+            ? 'El tipo no es de un documento de valor.'
+            : 'El tipo no es de un documento administrativo.',
           'BR-10',
         ),
       );
@@ -258,6 +305,114 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       throw new ErrorNoEncontrado('El documento no existe.');
     }
     return doc;
+  }
+
+  type DatosValor = {
+    subtipoDocumentoId?: string;
+    monto?: string;
+    terceroId?: string;
+    terceroNuevo?: TerceroFila;
+    fechaVencimiento?: string | null;
+  };
+
+  /**
+   * Valida los datos propios del documento de valor (BR-14 a BR-17). En una edición (`parcial`)
+   * solo se miran los campos que llegan.
+   */
+  async function datosValor(
+    entrada: Record<string, unknown>,
+    tipoId: string,
+    errores: DetalleError[],
+    permisos: PermisosEfectivos | undefined,
+    parcial: boolean,
+  ): Promise<DatosValor> {
+    const salida: DatosValor = {};
+    if (!parcial || entrada.subtipoDocumentoId !== undefined) {
+      const id = entrada.subtipoDocumentoId;
+      if (typeof id !== 'string' || !id) {
+        errores.push(
+          detalle('subtipoDocumentoId', 'requerido', 'El subtipo es obligatorio.', 'BR-14'),
+        );
+      } else {
+        const subtipo = (await tipos.listarSubtipos(tipoId)).find((x) => x.id === id);
+        if (!subtipo) {
+          errores.push(
+            detalle(
+              'subtipoDocumentoId',
+              'no_pertenece',
+              'El subtipo no pertenece al tipo',
+              'BR-15',
+            ),
+          );
+        } else if (!subtipo.activo) {
+          errores.push(
+            detalle('subtipoDocumentoId', 'inactivo', 'El subtipo no está activo', 'BR-23'),
+          );
+        } else {
+          salida.subtipoDocumentoId = id;
+        }
+      }
+    }
+    if (!parcial || entrada.monto !== undefined) {
+      if (entrada.monto === undefined || entrada.monto === null || entrada.monto === '') {
+        errores.push(detalle('monto', 'requerido', 'El monto es obligatorio.', 'BR-14'));
+      } else {
+        const m = validarMonto(entrada.monto);
+        if (m.ok) salida.monto = m.valor;
+        else errores.push(detalle('monto', 'invalido', m.mensaje, 'BR-16'));
+      }
+    }
+    const nuevo = entrada.tercero;
+    if (entrada.terceroId !== undefined && nuevo !== undefined) {
+      errores.push(detalle('tercero', 'ambos', 'Envíe terceroId o tercero, no ambos.', 'BR-17'));
+    } else if (nuevo !== undefined) {
+      const alcance = { clase: 'documento', categoria: 'VALOR', esDeLaOficina: true } as const;
+      if (!permisos?.permite('ADMINISTRACION', 'CREAR', alcance)) {
+        throw new ErrorSinPermiso('No tiene permiso para crear terceros de documentos de valor.');
+      }
+      const t = esObjeto(nuevo) ? nuevo : {};
+      const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const fila: TerceroFila = {
+        id: nuevoId(),
+        tipoIdentificacion: texto(t.tipoIdentificacion).toUpperCase(),
+        identificacion: texto(t.identificacion).toUpperCase(),
+        razonSocial: texto(t.razonSocial),
+        correo: texto(t.correo) || null,
+        telefono: texto(t.telefono) || null,
+        activo: true,
+      };
+      validarTercero(fila);
+      salida.terceroNuevo = fila;
+    } else if (entrada.terceroId !== undefined || !parcial) {
+      const id = entrada.terceroId;
+      if (typeof id !== 'string' || !id) {
+        errores.push(
+          detalle('terceroId', 'requerido', 'El proveedor/acreedor es obligatorio.', 'BR-14'),
+        );
+      } else {
+        const t = await deps.terceros.terceroPorId(id).catch(() => null);
+        if (!t) errores.push(detalle('terceroId', 'no_existe', 'El tercero no existe.', 'BR-17'));
+        else if (!t.activo) {
+          errores.push(detalle('terceroId', 'inactivo', 'El tercero no está activo.', 'BR-17'));
+        } else salida.terceroId = id;
+      }
+    }
+    if (entrada.fechaVencimiento !== undefined) {
+      const f = entrada.fechaVencimiento;
+      if (f === null) salida.fechaVencimiento = null;
+      else if (
+        typeof f === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(f) &&
+        new Date(`${f}T00:00:00Z`).toISOString().startsWith(f)
+      ) {
+        salida.fechaVencimiento = f;
+      } else {
+        errores.push(
+          detalle('fechaVencimiento', 'formato', 'La fecha de vencimiento es AAAA-MM-DD.', 'BR-14'),
+        );
+      }
+    }
+    return salida;
   }
 
   const BASE_ADMINISTRATIVO = [
@@ -376,9 +531,10 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     async verificarDuplicados(
       entrada: Record<string, unknown>,
       actor: ActorDocumento,
+      categoria: CategoriaDocumento = 'ADMINISTRATIVO',
     ): Promise<string[]> {
       const errores: DetalleError[] = [];
-      const tipo = await tipoAdministrativo(entrada.tipoDocumentoId, errores);
+      const tipo = await tipoDeCategoria(entrada.tipoDocumentoId, categoria, errores);
       if (!tipo) throw new ErrorDeValidacion(errores);
       // Solo vale el hash que el servidor firmó: si no, serviría para sondear la base.
       const pdf =
@@ -386,6 +542,15 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
           ? null
           : verificarPdfOrigen(entrada.pdfOrigen, actor, errores);
       if (errores.length) throw new ErrorDeValidacion(errores);
+      if (categoria === 'VALOR') {
+        const m = validarMonto(entrada.monto);
+        return duplicadosDe(actor.usuarioId, {
+          tipoDocumentoId: tipo.id,
+          terceroId: typeof entrada.terceroId === 'string' ? entrada.terceroId : undefined,
+          monto: m.ok ? m.valor : undefined,
+          sha256: pdf?.sha256 ?? null,
+        });
+      }
       return duplicadosDe(actor.usuarioId, {
         tipoDocumentoId: tipo.id,
         remitente: typeof entrada.remitente === 'string' ? entrada.remitente.trim() : undefined,
@@ -398,17 +563,24 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     async registrar(
       entrada: Record<string, unknown>,
       actor: ActorDocumento,
+      categoria: CategoriaDocumento = 'ADMINISTRATIVO',
+      permisos?: PermisosEfectivos,
     ): Promise<ResultadoRegistro> {
       const errores: DetalleError[] = [];
+      const permitidos = categoria === 'VALOR' ? CAMPOS_REGISTRO_VALOR : CAMPOS_REGISTRO;
       for (const clave of Object.keys(entrada)) {
-        if (!CAMPOS_REGISTRO.includes(clave)) {
+        if (!permitidos.includes(clave)) {
           errores.push(
             detalle(clave, 'no_permitido', 'El campo no se acepta en este registro.', 'BR-10'),
           );
         }
       }
-      const tipo = await tipoAdministrativo(entrada.tipoDocumentoId, errores);
-      const base = textosBase(entrada, errores, false);
+      const tipo = await tipoDeCategoria(entrada.tipoDocumentoId, categoria, errores);
+      const base = textosBase(entrada, errores, false, categoria);
+      const valor =
+        tipo && categoria === 'VALOR'
+          ? await datosValor(entrada, tipo.id, errores, permisos, false)
+          : {};
       const campos = tipo ? await tipos.listarCampos(tipo.id, true) : [];
       const extra = validarDatosExtra(campos, entrada.datosExtra ?? {});
       if (tipo && !extra.ok) errores.push(...extra.detalles);
@@ -433,6 +605,8 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
         tipoDocumentoId: tipo.id,
         remitente: base.remitente,
         asunto: base.asunto,
+        terceroId: valor.terceroId,
+        monto: valor.monto,
         sha256: pdf?.sha256 ?? null,
       });
       const feriados = await deps.feriadosActivos();
@@ -441,11 +615,32 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       const id = nuevoId();
       await unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
         const flujo = await documentos.flujoVigenteTx(tx, tipo.id);
-        const etapa = flujo ? primeraEtapa(flujo) : undefined;
+        const etapa = flujo ? primeraEtapa(flujo, valor.monto ?? null) : undefined;
         if (!flujo || !etapa) {
           throw new ErrorDeRegla('BR-30', 'El tipo de documento no tiene un flujo vigente.');
         }
         const ahora = reloj.ahora();
+        let terceroId = valor.terceroId ?? null;
+        if (valor.terceroNuevo) {
+          const t = valor.terceroNuevo;
+          if (await deps.terceros.existeIdentificacion(tx, t.identificacion)) {
+            throw new ErrorDuplicado('Ya existe un tercero con esa identificación.');
+          }
+          await deps.terceros.crearTercero(tx, t, actor.usuarioId);
+          await deps.bitacora.registrar(
+            tx,
+            {
+              usuarioId: actor.usuarioId,
+              accion: 'tercero.crear',
+              entidad: 'tercero',
+              entidadId: t.id,
+              antes: null,
+              despues: { ...t } as JsonEstructurado,
+            },
+            actor.contexto,
+          );
+          terceroId = t.id;
+        }
         const anio = anioEnPanama(ahora);
         const correlativo = await documentos.siguienteCorrelativoTx(tx, anio);
         const numero = formatearNumero(anio, correlativo);
@@ -454,15 +649,15 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
           numero,
           anio,
           correlativo,
-          categoria: 'ADMINISTRATIVO',
+          categoria,
           tipoDocumentoId: tipo.id,
-          subtipoDocumentoId: null,
-          remitente: base.remitente!,
-          destinatario: base.destinatario!,
-          asunto: base.asunto!,
-          monto: null,
-          terceroId: null,
-          fechaVencimiento: null,
+          subtipoDocumentoId: valor.subtipoDocumentoId ?? null,
+          remitente: base.remitente ?? null,
+          destinatario: base.destinatario ?? null,
+          asunto: base.asunto ?? null,
+          monto: valor.monto ?? null,
+          terceroId,
+          fechaVencimiento: valor.fechaVencimiento ?? null,
           descripcion: base.descripcion!,
           datosExtra: extra.datos,
           confidencial,
@@ -510,6 +705,7 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
               estado: fila.estado,
               etapaId: etapa.id,
               confidencial,
+              ...(valor.monto ? { monto: valor.monto, terceroId } : {}),
               origenPdf: pdf !== null,
               advertencias,
             },
@@ -580,13 +776,21 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       }
 
       const errores: DetalleError[] = [];
+      const editables = categoria === 'VALOR' ? CAMPOS_EDITABLES_VALOR : CAMPOS_EDITABLES;
       for (const clave of Object.keys(entrada)) {
-        if (!CAMPOS_EDITABLES.includes(clave)) {
+        if (!editables.includes(clave)) {
           errores.push(detalle(clave, 'no_permitido', 'El campo no se puede editar.', 'BR-12'));
         }
       }
-      const base = textosBase(entrada, errores, true);
+      const base = textosBase(entrada, errores, true, categoria);
       const cambios: CambiosDocumento = { ...base };
+      if (categoria === 'VALOR') {
+        const v = await datosValor(entrada, inicial.tipoDocumentoId, errores, permisos, true);
+        if (v.subtipoDocumentoId) cambios.subtipoDocumentoId = v.subtipoDocumentoId;
+        if (v.monto) cambios.monto = v.monto;
+        if (v.terceroId) cambios.terceroId = v.terceroId;
+        if (v.fechaVencimiento !== undefined) cambios.fechaVencimiento = v.fechaVencimiento;
+      }
       const campos = await tipos.listarCampos(inicial.tipoDocumentoId, true);
       if (entrada.datosExtra !== undefined) {
         const r = validarDatosExtra(campos, entrada.datosExtra, inicial.datosExtra);

@@ -63,6 +63,7 @@ try {
     ...auditoria,
     documentos: new RepositorioDocumentosPg(conexion),
     tipos: repositorioTipos,
+    terceros: new RepositorioCatalogosPg(conexion),
     firmador,
     reglas: new RepositorioReglasPg(conexion),
     reloj,

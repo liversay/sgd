@@ -17,16 +17,13 @@ const iso = (f: Date | null) => (f ? f.toISOString() : null);
 /** `ETag` débil con la última modificación (docs/05 §1). */
 const etag = (d: DocumentoDetalle) => `W/"${d.actualizadoEn.getTime()}"`;
 
-/** El documento administrativo como lo devuelve la API (docs/05 §4.1). */
-export function presentarAdministrativo(d: DocumentoDetalle, accionesDisponibles: string[]) {
+/** Los campos comunes del documento tal como los devuelve la API (docs/05 §4). */
+function presentarComun(d: DocumentoDetalle, accionesDisponibles: string[]) {
   return {
     id: d.id,
     numero: d.numero,
     categoria: d.categoria,
     tipo: d.tipo,
-    remitente: d.remitente,
-    destinatario: d.destinatario,
-    asunto: d.asunto,
     descripcion: d.descripcion,
     datosExtra: d.datosExtra,
     confidencial: d.confidencial,
@@ -55,34 +52,40 @@ export function presentarAdministrativo(d: DocumentoDetalle, accionesDisponibles
   };
 }
 
-/** docs/05 §5.2 y §5.4: registro, detalle y edición de documentos administrativos. */
+/** El documento administrativo como lo devuelve la API (docs/05 §4.1). */
+export function presentarAdministrativo(d: DocumentoDetalle, accionesDisponibles: string[]) {
+  return {
+    ...presentarComun(d, accionesDisponibles),
+    remitente: d.remitente,
+    destinatario: d.destinatario,
+    asunto: d.asunto,
+  };
+}
+
+/** El documento de valor como lo devuelve la API (docs/05 §4.2). */
+export function presentarValor(d: DocumentoDetalle, accionesDisponibles: string[]) {
+  return {
+    ...presentarComun(d, accionesDisponibles),
+    subtipo: d.subtipo,
+    monto: d.monto,
+    tercero: d.tercero,
+    fechaVencimiento: d.fechaVencimiento,
+  };
+}
+
+/** docs/05 §5.2 a §5.4: registro, detalle y edición de documentos administrativos y de valor. */
 export function crearRutasDocumentos(
   { requierePermiso, requiereAlguno }: Rbac,
   servicio: ServicioDocumentos,
   tipos: Pick<RepositorioTipos, 'tipoPorId'>,
 ): Hono {
   const rutas = new Hono();
-  const categoria: CategoriaDocumento = 'ADMINISTRATIVO';
-  const base = '/documentos/administrativos';
 
   const actorDocumento = (c: Context): ActorDocumento => ({
     ...actorDe(c),
     areaId: c.get('perfil').areaId,
     rolesIds: c.get('roles').map((r) => r.id),
   });
-
-  /** `REGISTRO · CREAR` sobre el tipo que llega en el cuerpo. */
-  const alcanceDelCuerpo: AlcanceResolver = async (c) => {
-    const entrada = (await c.req.json().catch(() => null)) as { tipoDocumentoId?: unknown } | null;
-    const id = z.uuid().safeParse(entrada?.tipoDocumentoId);
-    return {
-      clase: 'documento',
-      categoria,
-      tipoDocumentoId: id.success ? id.data : undefined,
-      esDeLaOficina: true,
-    };
-  };
-  const crear = requierePermiso('REGISTRO', 'CREAR', alcanceDelCuerpo);
 
   /** El tipo de la ruta; si no existe, el alcance más amplio y el servicio responde `404`. */
   const alcanceDeTipo: AlcanceResolver = async (c) => {
@@ -106,53 +109,89 @@ export function crearRutasDocumentos(
     async (c) => c.json({ datos: await servicio.esquemaFormulario(idDeRuta(c)) }),
   );
 
-  rutas.post(`${base}/verificar-duplicados`, crear, async (c) => {
-    const entrada = await cuerpoDe(c, cuerpo);
-    return c.json({
-      datos: { advertencias: await servicio.verificarDuplicados(entrada, actorDocumento(c)) },
-    });
-  });
+  const categorias: {
+    categoria: CategoriaDocumento;
+    base: string;
+    presentar: (d: DocumentoDetalle, acciones: string[]) => object;
+  }[] = [
+    {
+      categoria: 'ADMINISTRATIVO',
+      base: '/documentos/administrativos',
+      presentar: presentarAdministrativo,
+    },
+    { categoria: 'VALOR', base: '/documentos/valor', presentar: presentarValor },
+  ];
 
-  rutas.post(base, crear, async (c) => {
-    const entrada = await cuerpoDe(c, cuerpo);
-    const actor = actorDocumento(c);
-    const { documento, advertencias } = await servicio.registrar(entrada, actor);
-    c.header('Location', `/api/v1${base}/${documento.id}`);
-    c.header('ETag', etag(documento));
-    return c.json({ datos: presentarAdministrativo(documento, []), advertencias }, 201);
-  });
+  for (const { categoria, base, presentar } of categorias) {
+    /** `REGISTRO · CREAR` sobre el tipo que llega en el cuerpo. */
+    const alcanceDelCuerpo: AlcanceResolver = async (c) => {
+      const entrada = (await c.req.json().catch(() => null)) as {
+        tipoDocumentoId?: unknown;
+      } | null;
+      const id = z.uuid().safeParse(entrada?.tipoDocumentoId);
+      return {
+        clase: 'documento',
+        categoria,
+        tipoDocumentoId: id.success ? id.data : undefined,
+        esDeLaOficina: true,
+      };
+    };
+    const crear = requierePermiso('REGISTRO', 'CREAR', alcanceDelCuerpo);
 
-  // El alcance de un documento concreto lo resuelve el servicio: si no existe o no es visible
-  // para el usuario responde `404` antes de comprobar el permiso (docs/06 §6.1).
-  rutas.get(`${base}/:id`, requierePermiso('SEGUIMIENTO', 'VER', sinAlcance), async (c) => {
-    const documento = await servicio.detalle(
-      idDeRuta(c),
-      categoria,
-      actorDocumento(c),
-      c.get('permisos'),
-    );
-    c.header('ETag', etag(documento));
-    return c.json({
-      datos: presentarAdministrativo(
-        documento,
-        servicio.accionesDisponibles(documento, actorDocumento(c), c.get('permisos')),
-      ),
+    rutas.post(`${base}/verificar-duplicados`, crear, async (c) => {
+      const entrada = await cuerpoDe(c, cuerpo);
+      return c.json({
+        datos: {
+          advertencias: await servicio.verificarDuplicados(entrada, actorDocumento(c), categoria),
+        },
+      });
     });
-  });
 
-  rutas.patch(`${base}/:id`, requierePermiso('REGISTRO', 'EDITAR', sinAlcance), async (c) => {
-    const id = idDeRuta(c);
-    const entrada = await cuerpoDe(c, cuerpo);
-    const actor = actorDocumento(c);
-    const documento = await servicio.editar(id, categoria, entrada, actor, c.get('permisos'));
-    c.header('ETag', etag(documento));
-    return c.json({
-      datos: presentarAdministrativo(
-        documento,
-        servicio.accionesDisponibles(documento, actor, c.get('permisos')),
-      ),
+    rutas.post(base, crear, async (c) => {
+      const entrada = await cuerpoDe(c, cuerpo);
+      const { documento, advertencias } = await servicio.registrar(
+        entrada,
+        actorDocumento(c),
+        categoria,
+        c.get('permisos'),
+      );
+      c.header('Location', `/api/v1${base}/${documento.id}`);
+      c.header('ETag', etag(documento));
+      return c.json({ datos: presentar(documento, []), advertencias }, 201);
     });
-  });
+
+    // El alcance de un documento concreto lo resuelve el servicio: si no existe o no es visible
+    // para el usuario responde `404` antes de comprobar el permiso (docs/06 §6.1).
+    rutas.get(`${base}/:id`, requierePermiso('SEGUIMIENTO', 'VER', sinAlcance), async (c) => {
+      const documento = await servicio.detalle(
+        idDeRuta(c),
+        categoria,
+        actorDocumento(c),
+        c.get('permisos'),
+      );
+      c.header('ETag', etag(documento));
+      return c.json({
+        datos: presentar(
+          documento,
+          servicio.accionesDisponibles(documento, actorDocumento(c), c.get('permisos')),
+        ),
+      });
+    });
+
+    rutas.patch(`${base}/:id`, requierePermiso('REGISTRO', 'EDITAR', sinAlcance), async (c) => {
+      const id = idDeRuta(c);
+      const entrada = await cuerpoDe(c, cuerpo);
+      const actor = actorDocumento(c);
+      const documento = await servicio.editar(id, categoria, entrada, actor, c.get('permisos'));
+      c.header('ETag', etag(documento));
+      return c.json({
+        datos: presentar(
+          documento,
+          servicio.accionesDisponibles(documento, actor, c.get('permisos')),
+        ),
+      });
+    });
+  }
 
   return rutas;
 }

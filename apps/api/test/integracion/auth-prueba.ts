@@ -79,6 +79,7 @@ export function prepararApi({
     ...auditoria,
     documentos: new RepositorioDocumentosPg(db),
     tipos: repositorioTipos,
+    terceros: new RepositorioCatalogosPg(db),
     firmador,
     reglas: new RepositorioReglasPg(db),
     reloj,

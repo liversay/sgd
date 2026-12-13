@@ -5,13 +5,18 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Puede, SinAcceso } from '@/features/autorizacion/Puede';
+import { usePermiso } from '@/features/autorizacion/usePermiso';
+import type { CategoriaDocumento } from '@sgd/shared';
 import {
   esquemaFormulario,
   extraerDePdf,
+  listarTercerosActivos,
   listarTiposRegistro,
-  registrarAdministrativo,
+  registrarDocumento,
   type CampoAdicional,
+  type EntradaRegistro,
   type PdfOrigen,
+  type TerceroNuevo,
 } from '@/lib/documentos-api';
 
 const selector =
@@ -22,19 +27,24 @@ const area =
 type Valores = Record<string, string>;
 type Extra = Record<string, unknown>;
 
-/** Registro de un documento administrativo, a mano o prellenado desde un PDF (docs/05 §6.1). */
-export function PantallaRegistroAdministrativo() {
+const TITULO = {
+  ADMINISTRATIVO: 'Registrar documento administrativo',
+  VALOR: 'Registrar documento de valor',
+} as const;
+
+/** Registro de un documento, a mano o prellenado desde un PDF (docs/05 §6.1 y §6.2). */
+export function PantallaRegistro({ categoria }: { categoria: CategoriaDocumento }) {
   return (
-    <Puede modulo="REGISTRO" accion="CREAR" categoria="ADMINISTRATIVO" si={<SinAcceso />}>
-      <Formulario />
+    <Puede modulo="REGISTRO" accion="CREAR" categoria={categoria} si={<SinAcceso />}>
+      <Formulario categoria={categoria} />
     </Puede>
   );
 }
 
-function Formulario() {
+function Formulario({ categoria }: { categoria: CategoriaDocumento }) {
   const tipos = useQuery({
-    queryKey: ['registro', 'tipos', 'ADMINISTRATIVO'],
-    queryFn: () => listarTiposRegistro('ADMINISTRATIVO'),
+    queryKey: ['registro', 'tipos', categoria],
+    queryFn: () => listarTiposRegistro(categoria),
   });
   const [tipoId, setTipoId] = useState('');
   const [llave, setLlave] = useState(0);
@@ -49,7 +59,7 @@ function Formulario() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-xl font-semibold">Registrar documento administrativo</h2>
+      <h2 className="text-xl font-semibold">{TITULO[categoria]}</h2>
       <div className="flex flex-col gap-1">
         <Label htmlFor="tipo">Tipo</Label>
         <select
@@ -69,6 +79,7 @@ function Formulario() {
       {tipoId && (
         <DatosDelTipo
           key={`${tipoId}-${llave}`}
+          categoria={categoria}
           tipoId={tipoId}
           alRegistrar={() => {
             setTipoId('');
@@ -80,7 +91,22 @@ function Formulario() {
   );
 }
 
-function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: () => void }) {
+function DatosDelTipo({
+  categoria,
+  tipoId,
+  alRegistrar,
+}: {
+  categoria: CategoriaDocumento;
+  tipoId: string;
+  alRegistrar: () => void;
+}) {
+  const puedeCrearTercero = usePermiso()('ADMINISTRACION', 'CREAR', 'VALOR');
+  const terceros = useQuery({
+    queryKey: ['registro', 'terceros'],
+    queryFn: listarTercerosActivos,
+    enabled: categoria === 'VALOR',
+  });
+  const [terceroNuevo, setTerceroNuevo] = useState<TerceroNuevo | null>(null);
   const esquema = useQuery({
     queryKey: ['registro', 'esquema', tipoId],
     queryFn: () => esquemaFormulario(tipoId),
@@ -95,7 +121,7 @@ function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: ()
   const [registrado, setRegistrado] = useState<string | null>(null);
 
   const leer = useMutation({
-    mutationFn: (archivo: File) => extraerDePdf(tipoId, archivo),
+    mutationFn: (archivo: File) => extraerDePdf(categoria, tipoId, archivo),
     onSuccess: (r) => {
       setError('');
       const { datosExtra, ...propios } = r.valores;
@@ -111,7 +137,7 @@ function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: ()
     onError: (e) => setError(e.message),
   });
   const registrar = useMutation({
-    mutationFn: registrarAdministrativo,
+    mutationFn: (entrada: EntradaRegistro) => registrarDocumento(categoria, entrada),
     onSuccess: ({ documento, advertencias }) => {
       setError('');
       setAvisos(advertencias);
@@ -133,12 +159,24 @@ function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: ()
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    const propios =
+      categoria === 'VALOR'
+        ? {
+            subtipoDocumentoId: base.subtipoDocumentoId ?? '',
+            monto: base.monto ?? '',
+            ...(terceroNuevo ? { tercero: terceroNuevo } : { terceroId: base.terceroId ?? '' }),
+            ...(base.fechaVencimiento ? { fechaVencimiento: base.fechaVencimiento } : {}),
+            descripcion: base.descripcion ?? '',
+          }
+        : {
+            remitente: base.remitente ?? '',
+            destinatario: base.destinatario ?? '',
+            asunto: base.asunto ?? '',
+            descripcion: base.descripcion ?? '',
+          };
     registrar.mutate({
       tipoDocumentoId: tipoId,
-      remitente: base.remitente ?? '',
-      destinatario: base.destinatario ?? '',
-      asunto: base.asunto ?? '',
-      descripcion: base.descripcion ?? '',
+      ...propios,
       datosExtra: extra,
       confidencial: exigida || (confidencial ?? false),
       ...(pdf ? { pdfOrigen: pdf } : {}),
@@ -164,7 +202,11 @@ function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: ()
   }
 
   return (
-    <form onSubmit={enviar} className="flex flex-col gap-4" aria-label="Registro administrativo">
+    <form
+      onSubmit={enviar}
+      className="flex flex-col gap-4"
+      aria-label={`Registro ${categoria === 'VALOR' ? 'de valor' : 'administrativo'}`}
+    >
       {tipo.tieneReglasExtraccion && (
         <div className="flex flex-col gap-1">
           <Label htmlFor="pdf">Cargar un PDF para prellenar los datos (opcional)</Label>
@@ -193,27 +235,69 @@ function DatosDelTipo({ tipoId, alRegistrar }: { tipoId: string; alRegistrar: ()
         </p>
       ))}
 
-      {camposBase.map((c) => (
-        <div key={c.clave} className="flex flex-col gap-1">
-          <Label htmlFor={`base-${c.clave}`}>{c.etiqueta}</Label>
-          {c.tipoDato === 'texto_largo' ? (
+      {camposBase.map((c) => {
+        const id = `base-${c.clave}`;
+        const poner = (v: string) => setBase({ ...base, [c.clave]: v });
+        const valor = base[c.clave] ?? '';
+        let control;
+        if (c.clave === 'subtipoDocumentoId') {
+          control = (
+            <select
+              id={id}
+              className={selector}
+              required
+              value={valor}
+              onChange={(e) => poner(e.target.value)}
+            >
+              <option value="">Elija un subtipo…</option>
+              {esquema.data.subtipos.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.codigo} · {x.nombre}
+                </option>
+              ))}
+            </select>
+          );
+        } else if (c.clave === 'terceroId') {
+          control = (
+            <ProveedorAcreedor
+              id={id}
+              valor={valor}
+              opciones={terceros.data ?? []}
+              nuevo={terceroNuevo}
+              puedeCrear={puedeCrearTercero}
+              alElegir={poner}
+              alCrear={setTerceroNuevo}
+            />
+          );
+        } else if (c.tipoDato === 'texto_largo') {
+          control = (
             <textarea
-              id={`base-${c.clave}`}
+              id={id}
               className={area}
               required={c.obligatorio}
-              value={base[c.clave] ?? ''}
-              onChange={(e) => setBase({ ...base, [c.clave]: e.target.value })}
+              value={valor}
+              onChange={(e) => poner(e.target.value)}
             />
-          ) : (
+          );
+        } else {
+          control = (
             <Input
-              id={`base-${c.clave}`}
+              id={id}
+              type={c.tipoDato === 'fecha' ? 'date' : 'text'}
+              inputMode={c.tipoDato === 'decimal' ? 'decimal' : undefined}
               required={c.obligatorio}
-              value={base[c.clave] ?? ''}
-              onChange={(e) => setBase({ ...base, [c.clave]: e.target.value })}
+              value={valor}
+              onChange={(e) => poner(e.target.value)}
             />
-          )}
-        </div>
-      ))}
+          );
+        }
+        return (
+          <div key={c.clave} className="flex flex-col gap-1">
+            <Label htmlFor={id}>{c.etiqueta}</Label>
+            {control}
+          </div>
+        );
+      })}
 
       {camposAdicionales.map((c) => (
         <CampoExtra
@@ -363,6 +447,84 @@ function CampoExtra({
       <Label htmlFor={id}>{campo.etiqueta}</Label>
       {control}
       {campo.ayuda && <p className="text-muted-foreground text-xs">{campo.ayuda}</p>}
+    </div>
+  );
+}
+
+/** El proveedor/acreedor: uno existente o, con permiso, uno nuevo que se crea al registrar (BR-17). */
+function ProveedorAcreedor({
+  id,
+  valor,
+  opciones,
+  nuevo,
+  puedeCrear,
+  alElegir,
+  alCrear,
+}: {
+  id: string;
+  valor: string;
+  opciones: { id: string; identificacion: string; razonSocial: string }[];
+  nuevo: TerceroNuevo | null;
+  puedeCrear: boolean;
+  alElegir: (id: string) => void;
+  alCrear: (t: TerceroNuevo | null) => void;
+}) {
+  if (nuevo) {
+    const poner = (campo: keyof TerceroNuevo, v: string) => alCrear({ ...nuevo, [campo]: v });
+    return (
+      <div className="flex flex-col gap-2" role="group" aria-label="Tercero nuevo">
+        <Input
+          aria-label="Tipo de identificación"
+          required
+          value={nuevo.tipoIdentificacion}
+          onChange={(e) => poner('tipoIdentificacion', e.target.value)}
+        />
+        <Input
+          id={id}
+          aria-label="Identificación"
+          required
+          value={nuevo.identificacion}
+          onChange={(e) => poner('identificacion', e.target.value)}
+        />
+        <Input
+          aria-label="Razón social"
+          required
+          value={nuevo.razonSocial}
+          onChange={(e) => poner('razonSocial', e.target.value)}
+        />
+        <Button type="button" variant="outline" onClick={() => alCrear(null)}>
+          Elegir uno existente
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <select
+        id={id}
+        className={selector}
+        required
+        value={valor}
+        onChange={(e) => alElegir(e.target.value)}
+      >
+        <option value="">Elija un proveedor/acreedor…</option>
+        {opciones.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.identificacion} · {t.razonSocial}
+          </option>
+        ))}
+      </select>
+      {puedeCrear && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            alCrear({ tipoIdentificacion: 'RUC', identificacion: '', razonSocial: '' })
+          }
+        >
+          Crear tercero
+        </Button>
+      )}
     </div>
   );
 }
