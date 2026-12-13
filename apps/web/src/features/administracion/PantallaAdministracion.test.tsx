@@ -22,6 +22,7 @@ const TODOS = [
   permiso('ADMINISTRACION', 'CREAR'),
   permiso('ADMINISTRACION', 'CREAR', 'VALOR'),
   permiso('ADMINISTRACION', 'EDITAR'),
+  permiso('ADMINISTRACION', 'CONFIGURAR'),
   permiso('SEGURIDAD', 'VER'),
   permiso('SEGURIDAD', 'CREAR'),
   permiso('SEGURIDAD', 'EDITAR'),
@@ -63,6 +64,28 @@ const TERCERO = {
   activo: true,
 };
 
+const FERIADO = {
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0050',
+  fecha: '2026-12-08',
+  descripcion: 'Día de la Madre',
+  activo: true,
+};
+const MOTIVO = {
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0060',
+  tipo: 'RECHAZO',
+  codigo: 'NO_CORRESPONDE',
+  descripcion: 'No corresponde al área',
+  activo: true,
+};
+const PARAMETRO = {
+  clave: 'semaforo_porcentaje_aviso',
+  valor: 75,
+  descripcion: 'Porcentaje de aviso',
+  actualizadoEn: '2026-12-13T00:00:00.000Z',
+  actualizadoPor: null,
+};
+const ZONA = { ...PARAMETRO, clave: 'zona_horaria', valor: 'America/Panama', descripcion: 'Zona' };
+
 function servir(permisos: PermisoEfectivo[]) {
   responderSesion(() => HttpResponse.json({ datos: { ...perfil, permisos } }));
   const enviados: { metodo: string; ruta: string; cuerpo: unknown }[] = [];
@@ -79,6 +102,29 @@ function servir(permisos: PermisoEfectivo[]) {
     http.get('*/api/v1/usuarios', () => HttpResponse.json({ datos: [LUIS] })),
     http.get('*/api/v1/roles', () => HttpResponse.json({ datos: [ROL] })),
     http.get('*/api/v1/terceros', () => HttpResponse.json({ datos: [TERCERO] })),
+    http.get('*/api/v1/feriados', () => HttpResponse.json({ datos: [FERIADO] })),
+    http.get('*/api/v1/motivos', () => HttpResponse.json({ datos: [MOTIVO] })),
+    http.get('*/api/v1/parametros', () => HttpResponse.json({ datos: [ZONA, PARAMETRO] })),
+    http.post('*/api/v1/feriados', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: FERIADO }, { status: 201 });
+    }),
+    http.patch('*/api/v1/feriados/:id', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: FERIADO });
+    }),
+    http.post('*/api/v1/motivos', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: MOTIVO }, { status: 201 });
+    }),
+    http.patch('*/api/v1/motivos/:id', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: MOTIVO });
+    }),
+    http.patch('*/api/v1/parametros/:clave', async ({ request }) => {
+      await registrar(request);
+      return HttpResponse.json({ datos: PARAMETRO });
+    }),
     http.post('*/api/v1/areas', async ({ request }) => {
       await registrar(request);
       return HttpResponse.json({ datos: AREA }, { status: 201 });
@@ -231,5 +277,115 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     expect(screen.queryByRole('button', { name: /Restablecer/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Crear usuario' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Crear oficina' })).toBeNull();
+  });
+
+  it('CA-CFG-01: lista y crea feriados y los desactiva sin borrarlos', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaAdministracion />);
+    expect(await screen.findByText('2026-12-08', { selector: 'strong' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Fecha del feriado'), {
+      target: { value: '2026-12-24' },
+    });
+    fireEvent.change(screen.getByLabelText('Descripción del feriado'), {
+      target: { value: 'Nochebuena' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear feriado' }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'POST',
+        ruta: '/api/v1/feriados',
+        cuerpo: { fecha: '2026-12-24', descripcion: 'Nochebuena' },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Desactivar el feriado 2026-12-08/ }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'PATCH',
+        ruta: `/api/v1/feriados/${FERIADO.id}`,
+        cuerpo: { activo: false },
+      }),
+    );
+  });
+
+  it('CA-CFG-01: muestra el error cuando la fecha del feriado ya existe', async () => {
+    servir(TODOS);
+    servidor.use(
+      http.post('*/api/v1/feriados', () =>
+        HttpResponse.json(
+          {
+            error: {
+              codigo: 'RECURSO_DUPLICADO',
+              mensaje: 'Ya existe un feriado en esa fecha.',
+              traceId: 't',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    montar(<PantallaAdministracion />);
+    fireEvent.change(await screen.findByLabelText('Fecha del feriado'), {
+      target: { value: '2026-12-08' },
+    });
+    fireEvent.change(screen.getByLabelText('Descripción del feriado'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear feriado' }));
+    expect(
+      (await screen.findByText('Ya existe un feriado en esa fecha.')).textContent,
+    ).toBeTruthy();
+  });
+
+  it('CA-CFG-03: crea un motivo de un tipo y lo desactiva', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaAdministracion />);
+    expect(await screen.findByText('NO_CORRESPONDE', { selector: 'strong' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Tipo de motivo'), { target: { value: 'ANULACION' } });
+    fireEvent.change(screen.getByLabelText('Código del motivo'), {
+      target: { value: 'DUPLICADO' },
+    });
+    fireEvent.change(screen.getByLabelText('Descripción del motivo'), {
+      target: { value: 'Documento duplicado' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear motivo' }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'POST',
+        ruta: '/api/v1/motivos',
+        cuerpo: { tipo: 'ANULACION', codigo: 'DUPLICADO', descripcion: 'Documento duplicado' },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Desactivar el motivo NO_CORRESPONDE/ }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'PATCH',
+        ruta: `/api/v1/motivos/${MOTIVO.id}`,
+        cuerpo: { activo: false },
+      }),
+    );
+  });
+
+  it('CA-CFG-05: cambia un parámetro numérico; la zona horaria es fija', async () => {
+    const enviados = servir(TODOS);
+    montar(<PantallaAdministracion />);
+    const campo = await screen.findByLabelText('Valor de semaforo_porcentaje_aviso');
+    expect(screen.queryByLabelText('Valor de zona_horaria')).toBeNull();
+    expect(screen.getByText('America/Panama')).toBeTruthy();
+    fireEvent.change(campo, { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar semaforo_porcentaje_aviso/ }));
+    await waitFor(() =>
+      expect(enviados).toContainEqual({
+        metodo: 'PATCH',
+        ruta: '/api/v1/parametros/semaforo_porcentaje_aviso',
+        cuerpo: { valor: 60 },
+      }),
+    );
+  });
+
+  it('CA-CFG-05: sin ADMINISTRACION · CONFIGURAR los parámetros son de solo lectura', async () => {
+    servir(TODOS.filter((p) => p.accion !== 'CONFIGURAR'));
+    montar(<PantallaAdministracion />);
+    expect(await screen.findByText('semaforo_porcentaje_aviso', { selector: 'code' })).toBeTruthy();
+    expect(screen.queryByLabelText('Valor de semaforo_porcentaje_aviso')).toBeNull();
   });
 });

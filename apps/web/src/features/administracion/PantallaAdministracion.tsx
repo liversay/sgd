@@ -3,11 +3,14 @@ import { Puede, SinAcceso } from '@/features/autorizacion/Puede';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { listarRoles } from '@/lib/seguridad-api';
 import { listarUsuariosAdmin } from '@/lib/administracion-api';
+import { SeccionFeriados } from './SeccionFeriados';
+import { SeccionMotivos } from './SeccionMotivos';
+import { SeccionParametros } from './SeccionParametros';
 import { SeccionOficinas } from './SeccionOficinas';
 import { SeccionTerceros } from './SeccionTerceros';
 import { SeccionUsuarios } from './SeccionUsuarios';
 
-/** Administración: oficinas, usuarios y terceros (docs/05 §5.13 a §5.15). */
+/** Administración: oficinas, usuarios, terceros, feriados, motivos y parámetros (docs/05 §5.13 a §5.15). */
 export function PantallaAdministracion() {
   const puede = usePermiso();
   const veAlgo = puede('ADMINISTRACION', 'VER') || puede('SEGURIDAD', 'VER');
@@ -60,6 +63,17 @@ function Contenido() {
           puedeCrear={puede('ADMINISTRACION', 'CREAR', 'VALOR')}
           puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
         />
+      </Puede>
+      <Puede modulo="ADMINISTRACION" accion="VER">
+        <SeccionFeriados
+          puedeCrear={puede('ADMINISTRACION', 'CREAR')}
+          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
+        />
+        <SeccionMotivos
+          puedeCrear={puede('ADMINISTRACION', 'CREAR')}
+          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
+        />
+        <SeccionParametros puedeConfigurar={puede('ADMINISTRACION', 'CONFIGURAR')} />
       </Puede>
     </div>
   );
