@@ -78,6 +78,57 @@ async function conPerfilQueFalla(accion: () => Promise<unknown>) {
 }
 
 describe('seed del primer administrador', () => {
+  const rolesDe = (email: string) =>
+    consultar(
+      base.urlOwner,
+      `SELECT r.codigo, ur.activo FROM usuario_rol ur JOIN rol r ON r.id = ur.rol_id
+       JOIN "user" u ON u.id = ur.usuario_id WHERE u.email = '${email}'`,
+    );
+  const quitarTodosLosAdmins = () =>
+    consultar(base.urlOwner, `UPDATE usuario_rol SET activo = false`);
+
+  it('BR-63: al crear al administrador le asigna ADMIN y lo registra', async () => {
+    const admin = datos();
+    await sembrarAdministrador(deps, admin);
+
+    expect(await rolesDe(admin.email)).toEqual([{ codigo: 'ADMIN', activo: true }]);
+    const sesion = await api.app.request('/api/v1/roles', {
+      headers: { Cookie: cookieDe(await iniciarSesion(api.app, admin.email, CONTRASENA_ADMIN)) },
+    });
+    expect(sesion.status).toBe(200);
+    const [evento] = await consultar(
+      base.urlOwner,
+      `SELECT usuario_id, despues FROM bitacora WHERE accion = 'usuario_rol.asignar' ORDER BY id DESC LIMIT 1`,
+    );
+    expect(evento).toMatchObject({ usuario_id: null, despues: { codigo: 'ADMIN', activo: true } });
+  });
+
+  it('BR-63: si ningún usuario activo puede configurar la seguridad, el arranque devuelve ADMIN al administrador', async () => {
+    const admin = datos();
+    await sembrarAdministrador(deps, admin);
+    await quitarTodosLosAdmins();
+
+    await expect(sembrarAdministrador(deps, admin)).resolves.toBe('rol-restablecido');
+
+    expect(await rolesDe(admin.email)).toEqual([{ codigo: 'ADMIN', activo: true }]);
+    await expect(sembrarAdministrador(deps, admin)).resolves.toBe('ya-existe');
+  });
+
+  it('BR-63: si queda otro administrador no le vuelve a dar el rol a quien se lo quitó', async () => {
+    const primero = datos();
+    const segundo = datos();
+    await sembrarAdministrador(deps, primero);
+    await sembrarAdministrador(deps, segundo);
+    await consultar(
+      base.urlOwner,
+      `UPDATE usuario_rol SET activo = false WHERE usuario_id = (SELECT id FROM "user" WHERE email = '${primero.email}')`,
+    );
+
+    await expect(sembrarAdministrador(deps, primero)).resolves.toBe('ya-existe');
+
+    expect(await rolesDe(primero.email)).toEqual([{ codigo: 'ADMIN', activo: false }]);
+  });
+
   it('BR-64: crea user, account con la contraseña cifrada y usuario activo sin oficina', async () => {
     const admin = datos();
 
@@ -178,7 +229,7 @@ const eventosDe = (email: string) =>
   consultar(
     base.urlOwner,
     `SELECT b.* FROM bitacora b JOIN "user" u ON b.entidad_id = u.id::text
-     WHERE u.email = '${email}'`,
+     WHERE u.email = '${email}' AND b.entidad = 'usuario'`,
   );
 
 describe('BR-63: el alta del administrador queda en la bitácora', () => {

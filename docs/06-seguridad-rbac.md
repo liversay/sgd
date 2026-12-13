@@ -1,7 +1,7 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.5"
-date: 2026-12-10
+version: "0.6"
+date: 2026-12-12
 ---
 
 # Seguridad y RBAC
@@ -53,14 +53,14 @@ Solo un usuario con `SEGURIDAD · CREAR` da de alta usuarios (`POST /usuarios`).
 
 Un usuario **no se borra** (BR-50): se desactiva (`usuario.activo = false`). Al desactivarlo:
 
-- se **revocan todas sus sesiones** y se invalida su caché de permisos (§6.3);
+- se **revocan todas sus sesiones** (los permisos se calculan en cada petición, §6.3);
 - sus documentos **asignados** (`documento.responsable_usuario_id`) vuelven a la bandeja de la oficina: la columna queda en `null` (BR-41);
 - los documentos que le estaban **devueltos como registrador** pasan a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (BR-41);
 - si es el **jefe** de una oficina activa, no se puede desactivar hasta que se nombre otro jefe, porque toda oficina activa tiene jefe (BR-42).
 
 Quitarle un rol a un usuario desactiva la fila de `usuario_rol` (`activo = false`); no se borra (BR-50).
 
-El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de contraseña (`POST /usuarios/:id/restablecer-contrasena`) exigen `SEGURIDAD · EDITAR`. El primer administrador se crea con un script de *seed* que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD`. En Docker corre en cada arranque del contenedor, después de las migraciones, y en desarrollo con `pnpm seed:admin`. Es idempotente: si el correo ya existe no cambia nada, y si falta alguna variable se omite. Un valor no válido detiene el arranque. El administrador queda sin oficina ni roles hasta #17 y #16.
+El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de contraseña (`POST /usuarios/:id/restablecer-contrasena`) exigen `SEGURIDAD · EDITAR`. El primer administrador se crea con un script de *seed* que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD`. En Docker corre en cada arranque del contenedor, después de las migraciones, y en desarrollo con `pnpm seed:admin`. Es idempotente: si el correo ya existe no cambia nada, y si falta alguna variable se omite. Un valor no válido detiene el arranque. El administrador queda sin oficina; el *seed* le asigna el rol `ADMIN` al crearlo (con el evento `usuario_rol.asignar`, del sistema). Además, en cada arranque, si ningún usuario activo tiene `SEGURIDAD · CONFIGURAR` (*todos*, `TODAS`), devuelve `ADMIN` al usuario de `ADMIN_EMAIL`; si queda otro administrador, no se lo vuelve a dar a quien se lo quitó.
 
 ### 2.4 Política de contraseñas
 
@@ -480,26 +480,13 @@ export function filtroAlcance(p: PermisosEfectivos, modulo: Modulo, ctx: Context
 - El mismo filtro se aplica a la búsqueda de documentos, a las bandejas, al seguimiento, a los expedientes, a las notificaciones y a las exportaciones a CSV. Los indicadores del SIG se filtran con los permisos de `SIG · VER`: con `PROPIA` solo se agregan los datos de la oficina del usuario; cuentan los confidenciales en los agregados y aplican `filtroAlcance` al detalle.
 - El filtro se aplica en SQL, **antes** de paginar, para que los totales y las páginas sean correctos. Los índices `(area_actual_id, semaforo)`, `(area_origen_id)` y `(area_id, accion, ocurrido_en)` de `movimiento` lo soportan ([04-modelo-de-datos.md §3](04-modelo-de-datos.md)).
 
-### 6.3 Caché de permisos por sesión e invalidación
+### 6.3 Permisos en cada petición (sin caché)
 
-Calcular los permisos efectivos requiere unir `usuario_rol`, `rol` y `permiso`. Para no repetirlo en cada petición:
+Los permisos efectivos se calculan **en cada petición**: `requierePermiso` y `soloSesion` consultan `usuario_rol`, `rol` y `permiso` (roles, asignaciones y permisos activos) y dejan el resultado en el contexto de la petición. Un cambio de roles o de permisos vale en la petición siguiente, sin invalidación ni riesgo de permisos obsoletos. Con un solo contenedor `api` la consulta adicional es despreciable.
 
-- Se guarda en memoria del proceso `api` un `Map<sesionId, { usuarioId, version, permisos, expiraEn }>`. Incluye los roles, el `area_id` (oficina propia) y las oficinas de las que el usuario es jefe, que también usan las verificaciones de §4.
-- La entrada se crea en la primera petición de la sesión y dura **como máximo 5 minutos** (TTL de seguridad).
-- Hay un **número de versión de permisos** por usuario. Si la versión de la entrada es menor que la actual, se recalcula.
-
-| Evento | Qué se invalida |
-| --- | --- |
-| Otorgar, revocar (desactivar), reactivar o cambiar el alcance de oficina de un permiso de un rol | Todos los usuarios con ese rol |
-| Activar o desactivar un rol | Todos los usuarios con ese rol |
-| Asignar o quitar (desactivar) un rol a un usuario | Ese usuario |
-| Cambiar la oficina de un usuario | Ese usuario (cambia lo que cubre `PROPIA`) |
-| Cambiar el jefe de una oficina | El jefe anterior y el nuevo |
-| Desactivar o bloquear un usuario | Ese usuario. Además se revocan sus sesiones en `session` |
-| Cerrar sesión | La entrada de esa sesión |
-
-- La invalidación se hace **después del commit** de la transacción que cambió los permisos, para no dejar la caché con datos que luego se deshacen.
-- El MVP corre un solo contenedor `api`, así que la caché local basta. Si se escala a varias réplicas, la invalidación se propaga con `LISTEN/NOTIFY` de PostgreSQL. El TTL de 5 minutos acota el riesgo si una notificación se pierde.
+- Cualquier mutación de seguridad (roles, permisos, asignaciones) toma un `pg_advisory_xact_lock` propio antes de leer y comprobar, de modo que dos cambios simultáneos no burlan la salvaguarda del último administrador (§8.8). Es una sola clave para todas las mutaciones de seguridad.
+- Desactivar o bloquear a un usuario revoca sus sesiones en `session` (§2.6); cerrar sesión borra la fila de la sesión.
+- Si más adelante la consulta pesa, se puede añadir una caché con versión por usuario detrás del mismo puerto (`RepositorioPermisos`) sin cambiar el middleware. Queda como optimización futura, no como requisito.
 - La SPA se entera del cambio porque la siguiente respuesta `403` invalida la consulta `['sesion']` (§7).
 
 ## 7. Reflejo en la SPA
@@ -663,7 +650,7 @@ Cada cambio de seguridad se registra en la bitácora, en la misma transacción q
 | 12 | Archivo malicioso | Subir un ejecutable como `.pdf` o un PDF diseñado para colgar el extractor | Firma `%PDF-`, límite de tamaño, procesamiento en memoria con límites de tiempo y páginas, el archivo nunca se guarda ni se sirve (§8.3) |
 | 13 | Evidencia de origen falsificada | Registrar un documento con un hash de PDF inventado | El hash lo calcula el servidor en `/extraer` y el registro verifica su firma (§8.3, API-10) |
 | 14 | Inyección o ReDoS | SQL en el buscador, campos inesperados en el cuerpo o un patrón de extracción catastrófico | Consultas parametrizadas de Drizzle, Zod `.strict()` (§8.2), validación y tiempo máximo de los patrones (§8.3) |
-| 15 | Permisos obsoletos | Un usuario sigue aprobando después de que le quitaron el rol o lo cambiaron de oficina | Invalidación de la caché después del commit, TTL de 5 minutos, revocación de sesiones al desactivar (§6.3) |
+| 15 | Permisos obsoletos | Un usuario sigue aprobando después de que le quitaron el rol o lo cambiaron de oficina | Los permisos se calculan en cada petición, sin caché: un cambio vale en la siguiente; revocación de sesiones al desactivar (§6.3) |
 | 16 | Filtración de secretos | `BETTER_AUTH_SECRET` en el repositorio o en los logs | Variables de entorno, `.env` fuera de git, validación al arrancar, logs sin secretos (§8.6) |
 | 17 | Denegación de servicio | Subir muchos PDF grandes o pedir exportaciones masivas | `bodyLimit`, rate limiting de extracción y exportaciones, paginación obligatoria en los listados (§8.3, §8.4) |
 
@@ -685,3 +672,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: alcance de oficina `TODAS` / `PROPIA` en el permiso (BR-65), en la resolución, en el filtrado SQL, en la caché y en la SPA; matriz con `APROBADOR` (jefe) en `PROPIA`, `GERENCIA` en `TODAS` y SIG de oficina para el jefe; se elimina la acción `ENVIAR` y el estado `REGISTRADO` (BR-32); edición solo en `DEVUELTO` con `REGISTRO · EDITAR`; anulación en `EN_TRAMITE` o `DEVUELTO`; pasada definida por BR-37; confidenciales visibles para quienes actuaron (BR-62); reasignación por el jefe de la oficina actual y jefe obligatorio (BR-41, BR-42); `usuario_rol.activo` sin `DELETE`; reinicio del contador de BR-64; PDF procesado en memoria y sin almacenamiento, con hash firmado y protección contra ReDoS; módulos sin monedas ni tipos de cambio y con reglas de extracción y feriados; se cierran SEG-01 a SEG-06 de v0.2 y quedan los nuevos SEG-07 y SEG-08 |
 | 0.4 | 2026-12-09 | Autenticación (issue #15): rutas de Better Auth cerradas (§2.1) y esquema generado ajustado a 04 (§2.1); *seed* del administrador (§2.3, §8.6); sesiones sin caché de cookie, `rememberMe` ignorado, inactividad también al recargar y revocación al bloquear (§2.5); intento reservado antes de verificar (§2.6); CSRF con middleware propio (§8.1); tabla `rate_limit` en la matriz de privilegios (§8.7); se indica lo que aún no está implementado (§2.4, §2.5, §2.6, §8.4) |
 | 0.5 | 2026-12-10 | Bitácora (issue #34): §2.6 eventos de bloqueo y log de intentos fallidos implementados; §8.7 el *trigger* cubre `TRUNCATE`; §8.8 `sesion.iniciar` y `sesion.cerrar`, eventos del sistema y qué acciones existen hoy |
+| 0.6 | 2026-12-12 | RBAC (issue #16): §6.3 pasa a calcular los permisos en cada petición, sin caché ni invalidación; el *seed* asigna `ADMIN` al administrador y lo restablece si no queda ninguno (§2.3); `requierePermiso`, `soloSesion` y `publica` con prueba de cobertura de rutas; el alcance por tipo de documento se rechaza hasta #18 |

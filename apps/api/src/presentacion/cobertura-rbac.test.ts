@@ -1,0 +1,34 @@
+import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
+import { describe, expect, it } from 'vitest';
+import { authSinBase } from '../../test/falsos/auth-sin-base.js';
+import { BitacoraEnMemoria } from '../../test/falsos/bitacora-en-memoria.js';
+import { RepositorioPerfilesEnMemoria } from '../../test/falsos/repositorio-perfiles-en-memoria.js';
+import { RepositorioPermisosEnMemoria } from '../../test/falsos/repositorio-permisos-en-memoria.js';
+import { VerificadorBaseDatosFalso } from '../../test/falsos/verificador-base-datos-falso.js';
+import { crearApp } from './app.js';
+import { MARCA_RBAC } from './middleware/rbac.js';
+
+describe('cobertura de autorización (docs/06 §6.1)', () => {
+  it('BR-61: toda ruta de /api/v1 declara requierePermiso, soloSesion o publica', () => {
+    const bitacora = new BitacoraEnMemoria();
+    const app = crearApp({
+      auth: authSinBase(),
+      auditoria: { unidadDeTrabajo: bitacora, bitacora },
+      perfiles: new RepositorioPerfilesEnMemoria(),
+      permisos: new RepositorioPermisosEnMemoria(),
+      seguridad: {} as ServicioSeguridad,
+      origenesConfiables: [],
+      verificadorBd: VerificadorBaseDatosFalso.disponible(),
+    });
+    const rutas = app.routes.filter((r) => r.path.startsWith('/api/v1') && r.method !== 'ALL');
+    expect(rutas.length).toBeGreaterThan(0);
+
+    const sinDeclarar = rutas.filter((ruta) => {
+      const mismas = app.routes.filter(
+        (r) => r.path === ruta.path && (r.method === ruta.method || r.method === 'ALL'),
+      );
+      return !mismas.some((r) => (r.handler as unknown as Record<symbol, unknown>)[MARCA_RBAC]);
+    });
+    expect(sinDeclarar.map((r) => `${r.method} ${r.path}`)).toEqual([]);
+  });
+});

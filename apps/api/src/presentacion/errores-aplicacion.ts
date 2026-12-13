@@ -1,0 +1,45 @@
+import type { Context } from 'hono';
+import {
+  ErrorDeRegla,
+  ErrorDeValidacion,
+  ErrorDuplicado,
+  ErrorNoEncontrado,
+} from '../aplicacion/errores.js';
+import { responderError } from './errores.js';
+
+/** Traduce los errores de aplicación al formato de docs/05 §2; `null` si no es uno de ellos. */
+export function responderErrorDeAplicacion(c: Context, error: unknown): Response | null {
+  if (error instanceof ErrorDeValidacion) {
+    return c.json(
+      {
+        error: {
+          codigo: 'VALIDACION',
+          mensaje: error.message,
+          detalles: error.detalles,
+          traceId: c.get('requestId'),
+        },
+      },
+      422,
+    );
+  }
+  if (error instanceof ErrorDeRegla) {
+    return c.json(
+      {
+        error: {
+          codigo: 'REGLA_NEGOCIO',
+          mensaje: error.message,
+          regla: error.regla,
+          traceId: c.get('requestId'),
+        },
+      },
+      422,
+    );
+  }
+  if (error instanceof ErrorNoEncontrado) {
+    return responderError(c, 404, 'NO_ENCONTRADO', error.message);
+  }
+  if (error instanceof ErrorDuplicado) {
+    return responderError(c, 409, 'RECURSO_DUPLICADO', error.message);
+  }
+  return null;
+}

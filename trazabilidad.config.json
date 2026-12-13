@@ -7,6 +7,9 @@
     "CA-AUT-06",
     "CA-AUT-07",
     "CA-BIT-02",
-    "CA-BIT-03"
+    "CA-BIT-03",
+    "CA-RBAC-01",
+    "CA-RBAC-05",
+    "CA-RBAC-06"
   ]
 }

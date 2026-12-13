@@ -21,9 +21,12 @@ try {
         admin.datos,
       );
       console.log(
-        resultado === 'creado'
-          ? 'Administrador creado.'
-          : 'El administrador ya existe: no se cambia nada.',
+        {
+          creado: 'Administrador creado.',
+          'ya-existe': 'El administrador ya existe: no se cambia nada.',
+          'rol-restablecido':
+            'Ningún usuario activo podía configurar la seguridad: se devolvió el rol ADMIN al administrador.',
+        }[resultado],
       );
     } finally {
       await pool.end();

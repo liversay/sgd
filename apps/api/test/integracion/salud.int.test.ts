@@ -1,3 +1,4 @@
+import type { ServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
@@ -5,6 +6,7 @@ import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador
 import { crearApp } from '../../src/presentacion/app.js';
 import { authSinBase } from '../falsos/auth-sin-base.js';
 import { BitacoraEnMemoria } from '../falsos/bitacora-en-memoria.js';
+import { RepositorioPermisosEnMemoria } from '../falsos/repositorio-permisos-en-memoria.js';
 import { RepositorioPerfilesEnMemoria } from '../falsos/repositorio-perfiles-en-memoria.js';
 import {
   consultar,
@@ -22,6 +24,8 @@ const deSesion = {
   auth: authSinBase(),
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
   perfiles: new RepositorioPerfilesEnMemoria(),
+  permisos: new RepositorioPermisosEnMemoria(),
+  seguridad: {} as ServicioSeguridad,
   origenesConfiables: [],
 };
 const conexiones: ReturnType<typeof crearConexion>[] = [];

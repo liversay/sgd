@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
 import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
+import { crearServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
+import { RepositorioSeguridadPg } from '../../src/infraestructura/db/seguridad-pg.js';
+import { uuidV7 } from '../../src/infraestructura/id/uuid-v7.js';
+import { RepositorioPermisosPg } from '../../src/infraestructura/db/permisos-pg.js';
 import { RepositorioUsuariosDrizzle } from '../../src/infraestructura/auth/repositorio-usuarios.js';
 import { crearBitacoraPg } from '../../src/infraestructura/db/bitacora-pg.js';
 import { crearConexion } from '../../src/infraestructura/db/conexion.js';
@@ -52,6 +56,12 @@ export function prepararApi({
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),
+    permisos: new RepositorioPermisosPg(db),
+    seguridad: crearServicioSeguridad({
+      ...auditoria,
+      repositorio: new RepositorioSeguridadPg(db),
+      nuevoId: uuidV7,
+    }),
     auditoria,
     origenesConfiables: [ORIGEN],
     confiarEnProxy,

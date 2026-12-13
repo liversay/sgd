@@ -7,15 +7,20 @@ import { requestId, type RequestIdVariables } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import type { DependenciasCierre } from '../aplicacion/autenticacion/cierre-sesion.js';
 import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js';
+import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
+import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import type { VerificadorBaseDatos } from '../aplicacion/salud/verificador-base-datos.js';
 import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { csrf } from './middleware/csrf.js';
 import { ipCliente } from './middleware/ip-cliente.js';
 import { limiteAuth } from './middleware/limite-auth.js';
+import { crearRbac } from './middleware/rbac.js';
 import { sesion } from './middleware/sesion.js';
 import { crearRutasAuth } from './rutas/auth.js';
 import { crearRutasSalud } from './rutas/salud.js';
+import { crearRutasSeguridad } from './rutas/seguridad.js';
 import { crearRutasSesion } from './rutas/sesion.js';
+import { responderErrorDeAplicacion } from './errores-aplicacion.js';
 
 declare module 'hono' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -26,6 +31,8 @@ export function crearApp({
   verificadorBd,
   auth,
   perfiles,
+  permisos,
+  seguridad,
   auditoria,
   origenesConfiables,
   confiarEnProxy = false,
@@ -35,6 +42,10 @@ export function crearApp({
   verificadorBd: VerificadorBaseDatos;
   auth: Auth;
   perfiles: RepositorioPerfiles;
+  /** Roles y permisos efectivos de quien hace la petición (docs/06 §6.1). */
+  permisos: RepositorioPermisos;
+  /** Casos de uso de roles, permisos y asignaciones (docs/05 §5.13). */
+  seguridad: ServicioSeguridad;
   /** Para registrar el cierre de sesión (BR-70). */
   auditoria: DependenciasCierre;
   /** TRUSTED_ORIGINS: de dónde puede venir una petición que cambia estado. */
@@ -45,6 +56,7 @@ export function crearApp({
   dirEstaticos?: string;
 }): Hono {
   const app = new Hono();
+  const rbac = crearRbac(permisos);
 
   // El identificador lo genera siempre el servidor (irá a la auditoría): con longitud máxima 0,
   // el middleware descarta cualquier X-Request-Id que envíe el cliente.
@@ -90,13 +102,15 @@ export function crearApp({
   app.use('/api/v1/*', csrf(origenesConfiables));
 
   app.use('/api/auth/*', ipCliente({ confiarEnProxy }));
+  app.use('/api/v1/*', ipCliente({ confiarEnProxy }));
   app.use('/api/auth/*', limiteAuth());
   app.route('/api/auth', crearRutasAuth(auth, auditoria));
 
   // `salud` es pública: se registra antes de exigir sesión y responde sin llegar a ese middleware.
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
   app.use('/api/v1/*', sesion({ auth, perfiles }));
-  app.route('/api/v1/sesion', crearRutasSesion());
+  app.route('/api/v1/sesion', crearRutasSesion(rbac));
+  app.route('/api/v1', crearRutasSeguridad(rbac, seguridad));
 
   if (dirEstaticos) {
     // Leído al crear la app: si la carpeta está mal, la API no arranca.
@@ -121,6 +135,8 @@ export function crearApp({
   });
 
   app.onError((error, c) => {
+    const conocido = responderErrorDeAplicacion(c, error);
+    if (conocido) return conocido;
     const traceId = c.get('requestId');
     console.error(`[${traceId}] Error no controlado`, error);
     const cuerpo: RespuestaError = {
