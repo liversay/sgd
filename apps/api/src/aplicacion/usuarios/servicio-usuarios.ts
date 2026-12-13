@@ -224,6 +224,23 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
         ) {
           throw new ErrorSinPermiso('No puede cambiar su propia oficina.');
         }
+        // Desactivar o mover de oficina a otro es actuar sobre su cuenta: no sobre quien tiene más
+        // permisos que quien lo hace (salvo que configure la seguridad).
+        const tocaActivoOArea =
+          (cambios.activo !== undefined && cambios.activo !== actual.activo) ||
+          (cambios.areaId !== undefined && cambios.areaId !== actual.areaId);
+        if (
+          tocaActivoOArea &&
+          id !== actor.usuarioId &&
+          !(await puedeConfigurar(actor.usuarioId))
+        ) {
+          const delObjetivo = (await deps.permisos.efectivosDe(id)).permisos;
+          if (!(await permisosVigentes(actor.usuarioId)).cubre(delObjetivo)) {
+            throw new ErrorSinPermiso(
+              'No puede modificar a un usuario con más permisos que usted.',
+            );
+          }
+        }
         const nuevo: UsuarioFila = {
           ...actual,
           nombreCompleto: nombre ?? actual.nombreCompleto,

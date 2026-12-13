@@ -369,6 +369,31 @@ describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
   });
 });
 
+describe('editar a quien tiene más permisos (BR-61)', () => {
+  it('BR-61: sin configurar la seguridad no se desactiva ni se mueve a un administrador; sí se edita su cargo', async () => {
+    await conAdministrador();
+    const { usuario: admin } = await servicio.crear(
+      nuevo({ correo: 'otro@sgd.test', rolIds: ['rol-admin'] }),
+      actor,
+    );
+    porUsuario![admin.id] = {
+      roles: [],
+      permisos: permisosDe(['VER', 'CREAR', 'EDITAR', 'CONFIGURAR']).todos(),
+    };
+    existe('rrhh');
+
+    await expect(servicio.editar(admin.id, { activo: false }, soloCrear)).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
+    await expect(servicio.editar(admin.id, { areaId: null }, soloCrear)).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
+    await servicio.editar(admin.id, { cargo: 'Jefe de TI' }, soloCrear);
+    await servicio.editar(admin.id, { activo: false }, actor);
+    expect((await servicio.detalle(admin.id)).activo).toBe(false);
+  });
+});
+
 describe('permisos de la oficina propia (BR-65)', () => {
   const propia = {
     modulo: 'REGISTRO' as const,
