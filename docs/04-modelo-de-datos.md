@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.7"
+version: "0.8"
 date: 2026-12-13
 ---
 
@@ -148,6 +148,8 @@ erDiagram
 
 **Índices:** `(categoria, estado)`, `(tipo_documento_id)`, `(area_actual_id, semaforo)`, `(area_origen_id)`, `(pdf_origen_sha256)`, `(tercero_id)`, `(creado_en)`, GIN sobre `datos_extra` y un índice de texto (`to_tsvector('spanish', asunto || descripcion)`) para la búsqueda.
 
+> **Hoy (#19):** `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` nacen en la migración `0008`, porque el registro necesita un flujo vigente y una primera etapa. La **configuración** de flujos (alta de versiones, umbrales y advertencias de BR-43) sigue siendo de #21. `sgd_app` puede `SELECT`, `INSERT` y `UPDATE` esas tablas, salvo `movimiento`, que solo admite `SELECT` e `INSERT` (BR-39). Los índices de §3.2 están, salvo el de texto (`to_tsvector`), que llega con la consulta. No hay `notificacion` todavía: el aviso `ASIGNADO` (BR-48) llega con ella.
+
 **`secuencia_documento`** (BR-02): `anio smallint PK`, `ultimo integer`. Se incrementa dentro de la transacción del registro con `INSERT INTO secuencia_documento (anio, ultimo) VALUES ($1, 1) ON CONFLICT (anio) DO UPDATE SET ultimo = secuencia_documento.ultimo + 1 RETURNING ultimo`. Así el año nuevo se crea sin carreras, y como un rollback deshace el incremento, no quedan huecos. El año se calcula con la hora de Panamá (BR-90).
 
 **`expediente`**: `id`, `codigo` único, asignado por el sistema (`EXP-AAAA-NNNNNN`, con la secuencia anual `secuencia_expediente`, igual que `secuencia_documento`, BR-95), `titulo`, `descripcion`, `activo`, auditoría.
@@ -282,3 +284,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.5 | 2026-12-13 | `area`, `tercero` y la clave foránea `usuario.area_id` (issue #17); `usuario.debe_cambiar_contrasena` marca la contraseña temporal |
 | 0.6 | 2026-12-13 | `tipo_documento`, `subtipo_documento` y `campo_definicion` (issue #18); `permiso.tipo_documento_id` pasa a ser clave foránea; `CHECK` que exige clase de valor solo en los tipos `VALOR`; sin `DELETE` para el rol de la aplicación (BR-21) |
 | 0.7 | 2026-12-13 | `motivo`, `feriado` y `parametro` (issue #29), con la semilla de los parámetros por defecto; `motivo` único por `(tipo, codigo)`; sin `DELETE` para el rol de la aplicación |
+| 0.8 | 2026-12-13 | `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` (issue #19), con las restricciones `CHECK` por categoría, el índice GIN de `datos_extra` y `movimiento` solo con `SELECT` e `INSERT` para `sgd_app` |

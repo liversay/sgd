@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.11"
+version: "0.12"
 date: 2026-12-13
 ---
 
@@ -242,6 +242,8 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 | GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.1). Devuelve `ETag` |
 | PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
+> **Hoy (#19):** solo la categoría `ADMINISTRATIVO`: `POST` (registro), `POST …/verificar-duplicados`, `GET …/:id` y `PATCH …/:id`. La consulta, la exportación y los documentos de valor llegan con #23 y #20. El registro acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`, pero `If-Match` y `412` aún no se exigen. `accionesDisponibles` solo calcula `EDITAR`; el aviso `ASIGNADO` (BR-48) llega con las notificaciones. El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula #23.
+
 ### 5.3 Documentos de valor — `/documentos/valor`
 
 | Método | Ruta | Permiso | Reglas | Descripción |
@@ -287,7 +289,7 @@ El registro desde PDF se hace en **dos pasos**. El PDF solo sirve para **prellen
 1. **Extraer:** `POST /documentos/{cat}/extraer` (`multipart/form-data`) con las partes `tipoDocumentoId` (texto) y `archivo` (el PDF). El *Extractor PDF* lee el texto **en memoria**, aplica las reglas de extracción activas del tipo (§5.10) y descarta el archivo al terminar la petición. No inserta nada en la base de datos ni en la bitácora.
 2. **Registrar:** el usuario revisa y corrige los valores y la SPA envía `POST /documentos/{cat}` con `application/json`, incluyendo el `pdfOrigen` que devolvió el paso 1 (§6.1, §6.2). Ningún valor extraído se guarda sin esa confirmación (BR-25).
 
-> **Hoy (#32):** `advertencias` va siempre vacía: el aviso de duplicado (BR-07) llega con el registro de documentos (#19), cuando exista dónde buscar el hash. El límite de peticiones de `/extraer` (`429`) tampoco está todavía. Un PDF con la firma `%PDF-` pero ilegible responde `415`, igual que uno que no la tiene. El tamaño se mide sobre los bytes del archivo, no sobre la petición completa.
+> **Hoy (#32, #19):** `advertencias` va al lado de `datos` (no dentro) y avisa del PDF que ya originó un registro (BR-07, sin límite de días). El límite de peticiones de `/extraer` (`429`) tampoco está todavía. Un PDF con la firma `%PDF-` pero ilegible responde `415`, igual que uno que no la tiene. El tamaño se mide sobre los bytes del archivo, no sobre la petición completa.
 
 Validaciones del paso 1: el tipo existe, está activo y es de la categoría de la ruta (BR-10, BR-23); tamaño máximo `pdf_max_mb` (`413`); firma `%PDF-` (`415`); si el PDF no tiene texto seleccionable (escaneado) → `422 REGLA_NEGOCIO` con `regla: "BR-06"`, y el documento se registra a mano.
 
@@ -406,7 +408,7 @@ Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` 
 | PATCH | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-25, BR-50, BR-63, BR-70 | Edita `metodo`, `etiqueta`, `patron` y `activo`. `campo` no se modifica. Las reglas no se borran: se desactivan |
 | GET | `/tipos-documento/:id/esquema-formulario` | `REGISTRO · CREAR · <tipo>` o `REGISTRO · EDITAR · <tipo>` | BR-08, BR-13 a BR-16, BR-18, BR-19, BR-21, BR-22 | Esquema del **formulario dinámico** del tipo (§6.7) |
 
-> **Hoy (#18):** están `tipos-documento`, `subtipos` y `campos`. Las reglas de extracción llegan con #32 y `esquema-formulario`, con #19 y #20.
+> **Hoy (#19):** están `tipos-documento`, `subtipos`, `campos`, `reglas-extraccion` y `esquema-formulario`. `GET /tipos-documento` también lo puede leer quien tiene `REGISTRO · CREAR`: recibe los tipos **activos** que ese permiso alcanza, para elegir el tipo al registrar. `esquema-formulario` no admite `documentoId` todavía (la edición de un devuelto con campos inactivos de solo lectura llega con #22) y solo ofrece los tipos activos (`422 BR-23`).
 
 ### 5.11 Flujos, etapas y umbrales
 
@@ -1092,3 +1094,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.9 | 2026-12-13 | Tipos, subtipos y campos (issue #18): el alcance por tipo de `PUT /roles/:id/permisos` ya se admite (un tipo inexistente → `422 BR-60`); `GET /tipos-documento` solo entrega los tipos que el permiso alcanza; `categoria`, `codigo`, `clave` y `tipoDato` son inmutables (`422` con `no_permitido`); una clave de campo repetida responde `409 RECURSO_DUPLICADO` y una que coincide con un campo base, `422 REGLA_NEGOCIO` (`BR-20`); `PUT .../campos/orden` exige todos los campos del tipo |
 | 0.10 | 2026-12-13 | Feriados, motivos y parámetros (issue #29): `/sesion` entrega `configuracion`; `GET /motivos` sin `activo` entrega solo los activos y los inactivos exigen `ADMINISTRACION · VER`; `tipo` y `codigo` de un motivo son inmutables (`422 no_permitido`); un valor de parámetro fuera de rango, decimal o de otro tipo → `422 VALIDACION`; el recálculo por feriados y `If-Match` quedan pendientes |
 | 0.11 | 2026-12-13 | Reglas de extracción y `POST …/extraer` (issue #32): `campo` de una regla solo admite los campos base extraíbles de la categoría (`remitente`, `destinatario`, `asunto`, `descripcion` en administrativos; `monto`, `tercero_id`, `fecha_vencimiento`, `descripcion` en valor) o la clave de un campo adicional del tipo; en `valores`, `terceroId` se resuelve por la identificación del tercero activo; `camposNoEncontrados` nombra los campos base en camelCase y los adicionales como `datosExtra.<clave>`; `observaciones` lleva `{ campo, valorOriginal, mensaje }`; un tipo inactivo → `422 BR-23`; sin `advertencias` ni `429` hasta #19 |
+| 0.12 | 2026-12-13 | Registro, detalle y edición de documentos administrativos (issue #19): `advertencias` de `/extraer` junto a `datos` y por el hash del PDF; `esquema-formulario`; `GET /tipos-documento` también para `REGISTRO · CREAR`; `ETag` sin `If-Match` todavía; sin consulta ni valor hasta #23 y #20 |
