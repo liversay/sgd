@@ -4,10 +4,11 @@ import { GuardiaSesion } from '@/features/autenticacion/GuardiaSesion';
 import { EstadoSistema } from '@/features/salud/EstadoSistema';
 import { PantallaAdministracion } from '@/features/administracion/PantallaAdministracion';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
+import { PantallaTipos } from '@/features/tipos/PantallaTipos';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
-type Vista = 'inicio' | 'administracion' | 'seguridad';
+type Vista = 'inicio' | 'administracion' | 'tipos' | 'seguridad';
 
 export function App() {
   return (
@@ -23,7 +24,8 @@ export function App() {
 function Vistas() {
   const [vista, setVista] = useState<Vista>('inicio');
   const puede = usePermiso();
-  const hayNavegacion = puede('SEGURIDAD', 'VER') || puede('ADMINISTRACION', 'VER');
+  const hayNavegacion =
+    puede('SEGURIDAD', 'VER') || puede('ADMINISTRACION', 'VER') || puede('TIPOS_CAMPOS', 'VER');
   return (
     <>
       {hayNavegacion && (
@@ -40,6 +42,14 @@ function Vistas() {
           >
             Administración
           </Button>
+          <Puede modulo="TIPOS_CAMPOS" accion="VER">
+            <Button
+              variant={vista === 'tipos' ? 'default' : 'outline'}
+              onClick={() => setVista('tipos')}
+            >
+              Tipos y campos
+            </Button>
+          </Puede>
           <Puede modulo="SEGURIDAD" accion="VER">
             <Button
               variant={vista === 'seguridad' ? 'default' : 'outline'}
@@ -52,6 +62,8 @@ function Vistas() {
       )}
       {vista === 'seguridad' ? (
         <PantallaSeguridad />
+      ) : vista === 'tipos' ? (
+        <PantallaTipos />
       ) : vista === 'administracion' ? (
         <PantallaAdministracion />
       ) : (

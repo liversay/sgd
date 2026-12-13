@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { listarTipos } from '@/lib/tipos-api';
 import {
   catalogoDePermisos,
   guardarPermisos,
@@ -11,19 +12,22 @@ import {
   type PermisoDeRol,
 } from '@/lib/seguridad-api';
 
-type Alcance = 'todos' | 'ADMINISTRATIVO' | 'VALOR';
+type Alcance = 'todos' | 'ADMINISTRATIVO' | 'VALOR' | 'tipo';
 const ETIQUETA: Record<Alcance, string> = {
   todos: 'Todos',
   ADMINISTRATIVO: 'Administrativos',
   VALOR: 'De valor',
+  tipo: 'Un tipo',
 };
 const selector =
   'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
 
-const alcanceDe = (p: Pick<PermisoEntrada, 'categoria'>): Alcance => p.categoria ?? 'todos';
-const clave = (p: PermisoEntrada) => `${p.modulo}|${p.accion}|${p.categoria ?? ''}`;
+const alcanceDe = (p: Pick<PermisoEntrada, 'categoria' | 'tipoDocumentoId'>): Alcance =>
+  p.tipoDocumentoId ? 'tipo' : (p.categoria ?? 'todos');
+const clave = (p: PermisoEntrada) =>
+  `${p.modulo}|${p.accion}|${p.categoria ?? ''}|${p.tipoDocumentoId ?? ''}`;
 
-/** Alcances que admite `módulo · acción` (el alcance por tipo llega con #18). */
+/** Alcances que admite `módulo · acción`. */
 function alcancesAdmitidos(catalogo: Catalogo, modulo: string, accion: string): Alcance[] {
   const c = catalogo.combinaciones.find(
     (x) => x.modulo === modulo && x.acciones.includes(accion as never),
@@ -35,6 +39,7 @@ function alcancesAdmitidos(catalogo: Catalogo, modulo: string, accion: string): 
   if (clases.includes('categoria')) {
     resultado.push(...((c.categorias ?? ['ADMINISTRATIVO', 'VALOR']) as Alcance[]));
   }
+  if (clases.includes('tipo')) resultado.push('tipo');
   return resultado;
 }
 
@@ -63,6 +68,13 @@ export function EditorPermisos({
     alcanceOficina: 'TODAS',
   });
   const [alcanceNuevo, setAlcanceNuevo] = useState<Alcance>('todos');
+  const [tipoNuevo, setTipoNuevo] = useState('');
+  // Sin `TIPOS_CAMPOS · VER` la lista no carga: los permisos por tipo se muestran con su id.
+  const tipos = useQuery({ queryKey: ['tipos'], queryFn: listarTipos, retry: false });
+  const nombreDeTipo = (id: string) => {
+    const t = tipos.data?.find((x) => x.id === id);
+    return t ? t.codigo : id;
+  };
 
   useEffect(() => {
     if (guardados.data) setLista(guardados.data.map(aEntrada));
@@ -105,6 +117,7 @@ export function EditorPermisos({
     const accion = cat.combinaciones.find((c) => c.modulo === modulo)!.acciones[0]!;
     setNuevo({ modulo, accion, alcanceOficina: 'TODAS' });
     setAlcanceNuevo('todos');
+    setTipoNuevo('');
   };
   const cambiarAccion = (accion: PermisoEntrada['accion']) => {
     setNuevo({ ...nuevo, accion, alcanceOficina: 'TODAS' });
@@ -113,16 +126,24 @@ export function EditorPermisos({
     );
   };
   const anadir = () => {
+    if (alcanceNuevo === 'tipo' && !tipoNuevo) return;
     const permiso: PermisoEntrada = {
       ...nuevo,
-      categoria: alcanceNuevo === 'todos' ? null : alcanceNuevo,
+      categoria: alcanceNuevo === 'todos' || alcanceNuevo === 'tipo' ? null : alcanceNuevo,
+      tipoDocumentoId: alcanceNuevo === 'tipo' ? tipoNuevo : null,
     };
     if (lista.some((p) => clave(p) === clave(permiso))) return;
     setLista([...lista, permiso]);
   };
   const redundante = (p: PermisoEntrada) =>
-    p.categoria != null &&
-    lista.some((q) => q.modulo === p.modulo && q.accion === p.accion && q.categoria == null);
+    (p.categoria != null || p.tipoDocumentoId != null) &&
+    lista.some(
+      (q) =>
+        q.modulo === p.modulo &&
+        q.accion === p.accion &&
+        q.categoria == null &&
+        q.tipoDocumentoId == null,
+    );
 
   return (
     <div className="flex flex-col gap-3">
@@ -150,7 +171,9 @@ export function EditorPermisos({
                   {nombre}
                 </th>
                 <td>
-                  {ETIQUETA[alcanceDe(p)]}
+                  {p.tipoDocumentoId
+                    ? `Tipo ${nombreDeTipo(p.tipoDocumentoId)}`
+                    : ETIQUETA[alcanceDe(p)]}
                   {redundante(p) && <span className="text-muted-foreground"> (redundante)</span>}
                 </td>
                 <td>
@@ -239,6 +262,24 @@ export function EditorPermisos({
                 ))}
               </select>
             </div>
+            {alcanceNuevo === 'tipo' && (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="nuevo-tipo">Tipo de documento</Label>
+                <select
+                  id="nuevo-tipo"
+                  className={selector}
+                  value={tipoNuevo}
+                  onChange={(e) => setTipoNuevo(e.target.value)}
+                >
+                  <option value="">Elija un tipo…</option>
+                  {(tipos.data ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.codigo} · {t.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <Label htmlFor="nuevo-oficina">Oficina</Label>
               <select
@@ -282,6 +323,7 @@ function aEntrada(p: PermisoDeRol): PermisoEntrada {
     modulo: p.modulo,
     accion: p.accion,
     categoria: p.categoria,
+    tipoDocumentoId: p.tipoDocumentoId,
     alcanceOficina: p.alcanceOficina,
   };
 }
