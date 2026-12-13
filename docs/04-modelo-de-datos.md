@@ -1,7 +1,7 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.3"
-date: 2026-12-08
+version: "0.4"
+date: 2026-12-10
 ---
 
 # Modelo de datos
@@ -215,7 +215,7 @@ Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHE
 
 ### 3.5 Bitácora
 
-**`bitacora`** (BR-70 a BR-74): solo inserción, con permisos de BD que impiden `UPDATE` y `DELETE`.
+**`bitacora`** (BR-70 a BR-74): solo inserción. `sgd_app` solo tiene `SELECT` e `INSERT` por columnas, sin la columna `id` (y `USAGE` en su secuencia), y un *trigger* rechaza `UPDATE`, `DELETE` y `TRUNCATE` aunque los intente el dueño. `usuario_id` y `documento_id` no tienen clave foránea: el evento sobrevive a lo que describe.
 | Columna | Tipo | Notas |
 | --- | --- | --- |
 | id | bigserial PK | orden estricto de la cadena |
@@ -229,10 +229,29 @@ Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHE
 | despues | jsonb null | |
 | ip | inet null | |
 | user_agent | varchar(255) null | |
-| hash_anterior | char(64) | `'0'*64` en el primer evento |
-| hash | char(64) | `SHA-256(hash_anterior ‖ JSON canónico del evento)` |
+| hash_anterior | char(64) | `'0'*64` en el primer evento; **`UNIQUE`**, para que la cadena no se pueda bifurcar |
+| hash | char(64) | `SHA-256(hash_anterior ‖ JSON canónico del evento)`, en hexadecimal |
 
-Para que la cadena sea consistente cuando hay escrituras concurrentes, la inserción toma un `pg_advisory_xact_lock` antes de leer el último hash.
+Para que la cadena sea consistente cuando hay escrituras concurrentes, la inserción toma un `pg_advisory_xact_lock` antes de leer el último hash. La transacción es `READ COMMITTED` y el candado dura hasta el `COMMIT`, así que el evento se registra al final. La cadena se recorre por `id` ascendente; los `id` pueden tener huecos (una transacción deshecha consume el número).
+
+#### Contenido canónico
+
+La verificación de integridad (#25) debe **reutilizar** `contenidoCanonico` y `calcularHash` (`apps/api/src/dominio/bitacora/cadena.ts`) y no escribir otra serialización.
+
+- `hash` = SHA-256, en hexadecimal, de los bytes UTF-8 de `hash_anterior` seguido del texto canónico.
+- El texto es JSON sin espacios, escapado como `JSON.stringify`, con las claves **ordenadas en todos los niveles por unidades de código UTF-16** (`Array.prototype.sort()` sin comparador, nunca según el idioma).
+- Campos del primer nivel, en este orden: `accion`, `antes`, `despues`, `documento_id`, `entidad`, `entidad_id`, `ip`, `ocurrido_en`, `user_agent`, `usuario_id`. No incluye `id`, `hash_anterior` ni `hash`. Un valor ausente es `null`.
+
+Los valores se normalizan **antes** de sellar y se guardan tal como se sellaron:
+
+| Campo | Normalización |
+| --- | --- |
+| `ocurrido_en` | Del reloj de la aplicación (nunca `DEFAULT now()`), en ISO 8601 UTC con milisegundos: `2026-12-10T15:04:05.000Z` |
+| `usuario_id`, `documento_id` | UUID en minúsculas |
+| `accion`, `entidad`, `entidad_id` | Sin el carácter NUL; cada sustituto UTF-16 suelto se cambia por `U+FFFD` |
+| `ip` | Forma canónica, sin puerto, corchetes ni zona; si no es una IP válida, `null`. Al verificar se lee la columna `inet` directamente, no con `ip::text`, que agrega la máscara (`/32`) |
+| `user_agent` | Misma limpieza que los textos y recortado a 255 caracteres (puntos de código) |
+| `antes`, `despues` | Solo un objeto, un arreglo o `null` (un texto, número o booleano suelto se rechaza). Se pasan por `JSON.stringify` y `JSON.parse`, y las claves y textos de todos los niveles se limpian como los demás textos |
 
 **`sello_bitacora`** (BR-75): `id`, `generado_en`, `ultimo_bitacora_id`, `ultimo_hash`, `notificados` (jsonb con los usuarios avisados). Es el registro de los sellos diarios de las 23:59, hora de Panamá, que los auditores descargan y guardan fuera del sistema.
 
@@ -259,3 +278,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.1 | 2026-12-06 | Versión inicial |
 | 0.2 | 2026-12-06 | Motivos, parámetros, sello de bitácora, reasignación, clase de valor |
 | 0.3 | 2026-12-08 | Sin `adjunto`, `moneda` ni `tipo_cambio`; montos en B/.; hash del PDF de origen y `regla_extraccion`; el documento nace `EN_TRAMITE`; plazo por oficina (parámetro) en lugar de por etapa; `area_actual_id`; `permiso.alcance_oficina`; `usuario_rol.activo`; jefe obligatorio por oficina |
+| 0.4 | 2026-12-10 | Bitácora (§3.5, issue #34): privilegios y *trigger* de solo inserción, sin claves foráneas, `UNIQUE (hash_anterior)` y definición del contenido canónico que se sella |

@@ -1,3 +1,5 @@
+import type { Transaccion } from '../bitacora/puertos.js';
+
 /** Puerto de salida: parámetros configurables de la autenticación (BR-90). */
 export interface Parametros {
   loginMaxIntentos(): Promise<number>;
@@ -21,12 +23,18 @@ export type CuentaDeAcceso = {
 export interface RepositorioUsuarios {
   /** Busca por el correo ya normalizado. */
   buscarPorEmail(email: string): Promise<CuentaDeAcceso | null>;
-  leerEstado(usuarioId: string): Promise<EstadoCuenta | null>;
+  /** Lee el estado dentro de `tx` (READ COMMITTED: cada lectura ve lo último confirmado). */
+  leerEstado(tx: Transaccion, usuarioId: string): Promise<EstadoCuenta | null>;
   /**
-   * Guarda `nuevo` solo si el estado guardado sigue siendo `anterior`, en una sola operación
-   * atómica. Devuelve `false` si otro cambio llegó antes: hay que volver a leer.
+   * Guarda `nuevo` dentro de `tx` solo si el estado guardado sigue siendo `anterior`, en una sola
+   * operación atómica. Devuelve `false` si otro cambio llegó antes: hay que volver a leer.
    */
-  guardarEstado(usuarioId: string, anterior: EstadoCuenta, nuevo: EstadoCuenta): Promise<boolean>;
+  guardarEstado(
+    tx: Transaccion,
+    usuarioId: string,
+    anterior: EstadoCuenta,
+    nuevo: EstadoCuenta,
+  ): Promise<boolean>;
 }
 
 export type PerfilUsuario = {

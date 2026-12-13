@@ -224,9 +224,9 @@ describe('bloqueo por intentos fallidos (BR-64)', () => {
     });
     const guardar = RepositorioUsuariosDrizzle.prototype.guardarEstado;
     vi.spyOn(RepositorioUsuariosDrizzle.prototype, 'guardarEstado').mockImplementation(
-      async function (this: RepositorioUsuariosDrizzle, usuarioId, anterior, nuevo) {
+      async function (this: RepositorioUsuariosDrizzle, tx, usuarioId, anterior, nuevo) {
         if (nuevo.intentosFallidos === 0) await reinicio.cruzar();
-        return guardar.call(this, usuarioId, anterior, nuevo);
+        return guardar.call(this, tx, usuarioId, anterior, nuevo);
       },
     );
 

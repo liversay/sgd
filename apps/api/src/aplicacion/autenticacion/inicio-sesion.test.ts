@@ -1,24 +1,52 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { BitacoraEnMemoria } from '../../../test/falsos/bitacora-en-memoria.js';
 import { ParametrosEnMemoria } from '../../../test/falsos/parametros-en-memoria.js';
 import { RelojFalso } from '../../../test/falsos/reloj-falso.js';
 import { RepositorioUsuariosEnMemoria } from '../../../test/falsos/repositorio-usuarios-en-memoria.js';
-import { normalizarEmail, registrarInicioCorrecto, reservarIntento } from './inicio-sesion.js';
+import type { ContextoAuditoria } from '../bitacora/puertos.js';
+import {
+  normalizarEmail,
+  registrarInicioCorrecto as registrarInicioCorrectoCon,
+  reservarIntento as reservarIntentoCon,
+} from './inicio-sesion.js';
 
 const hora = (hhmm: string) => new Date(`2026-12-14T${hhmm}:00Z`);
 const ANA = 'ana@sgd.test';
 
+const CONTEXTO: ContextoAuditoria = { ip: '203.0.113.7', userAgent: 'prueba', requestId: 'r-1' };
+const SESION = { id: 'sesion-1', usuarioId: 'ana' };
+
 let usuarios: RepositorioUsuariosEnMemoria;
 let reloj: RelojFalso;
+let bitacora: BitacoraEnMemoria;
 let deps: {
   usuarios: RepositorioUsuariosEnMemoria;
   parametros: ParametrosEnMemoria;
   reloj: RelojFalso;
+  unidadDeTrabajo: BitacoraEnMemoria;
+  bitacora: BitacoraEnMemoria;
 };
+
+const reservarIntento = (
+  d: typeof deps,
+  email: string,
+  alBloquear?: (usuarioId: string) => Promise<void> | void,
+) => reservarIntentoCon(d, email, CONTEXTO, alBloquear);
+const registrarInicioCorrecto = (d: typeof deps, sesion = SESION) =>
+  registrarInicioCorrectoCon(d, CONTEXTO, sesion);
+const acciones = () => bitacora.registros.map((r) => r.evento.accion);
 
 beforeEach(() => {
   usuarios = new RepositorioUsuariosEnMemoria();
   reloj = new RelojFalso(hora('10:00'));
-  deps = { usuarios, parametros: new ParametrosEnMemoria(), reloj };
+  bitacora = new BitacoraEnMemoria();
+  deps = {
+    usuarios,
+    parametros: new ParametrosEnMemoria(),
+    reloj,
+    unidadDeTrabajo: bitacora,
+    bitacora,
+  };
   usuarios.agregar({
     usuarioId: 'ana',
     email: ANA,
@@ -140,18 +168,164 @@ describe('registrarInicioCorrecto', () => {
     await reservarIntento(deps, ANA);
     await reservarIntento(deps, ANA);
 
-    await registrarInicioCorrecto(deps, ANA);
+    await registrarInicioCorrecto(deps);
 
     expect(usuarios.estado('ana')).toEqual({ intentosFallidos: 0, bloqueadoHasta: null });
   });
 
-  it('BR-64: tolera una carrera y un correo inexistente', async () => {
+  it('BR-64: tolera una carrera y un usuario sin perfil', async () => {
     await reservarIntento(deps, ANA);
     usuarios.cambiosConcurrentes.push((e) => ({ ...e, intentosFallidos: 3 }));
 
-    await registrarInicioCorrecto(deps, ANA);
-    await registrarInicioCorrecto(deps, 'nadie@sgd.test');
+    await registrarInicioCorrecto(deps);
+    await registrarInicioCorrecto(deps, { id: 'sesion-2', usuarioId: 'nadie' });
 
     expect(usuarios.estado('ana')).toEqual({ intentosFallidos: 0, bloqueadoHasta: null });
+  });
+
+  it('BR-70: registra sesion.iniciar con el usuario como actor, el id de la sesión y el contexto', async () => {
+    await registrarInicioCorrecto(deps);
+
+    expect(bitacora.registros).toEqual([
+      {
+        evento: {
+          usuarioId: 'ana',
+          accion: 'sesion.iniciar',
+          entidad: 'session',
+          entidadId: 'sesion-1',
+        },
+        contexto: CONTEXTO,
+      },
+    ]);
+  });
+
+  it('BR-63: si levanta un bloqueo vigente registra usuario.desbloquear antes de sesion.iniciar', async () => {
+    for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
+    bitacora.registros.length = 0;
+
+    await registrarInicioCorrecto(deps);
+
+    expect(bitacora.registros).toEqual([
+      {
+        evento: {
+          usuarioId: null,
+          accion: 'usuario.desbloquear',
+          entidad: 'usuario',
+          entidadId: 'ana',
+          antes: { intentos_fallidos: 5, bloqueado_hasta: '2026-12-14T10:15:00.000Z' },
+          despues: { intentos_fallidos: 0, bloqueado_hasta: null },
+        },
+        contexto: CONTEXTO,
+      },
+      expect.objectContaining({ evento: expect.objectContaining({ accion: 'sesion.iniciar' }) }),
+    ]);
+  });
+
+  it('BR-70: si el registro falla, el error sale y no queda ningún evento', async () => {
+    bitacora.fallo = new Error('bitácora caída');
+
+    await expect(registrarInicioCorrecto(deps)).rejects.toThrow('bitácora caída');
+    expect(bitacora.registros).toEqual([]);
+  });
+});
+
+describe('eventos del bloqueo (BR-63)', () => {
+  it('BR-63: el intento que bloquea registra usuario.bloquear como evento del sistema', async () => {
+    for (let i = 0; i < 4; i++) await reservarIntento(deps, ANA);
+    expect(bitacora.registros).toEqual([]);
+
+    await reservarIntento(deps, ANA);
+
+    expect(bitacora.registros).toEqual([
+      {
+        evento: {
+          usuarioId: null,
+          accion: 'usuario.bloquear',
+          entidad: 'usuario',
+          entidadId: 'ana',
+          antes: { intentos_fallidos: 4, bloqueado_hasta: null },
+          despues: { intentos_fallidos: 5, bloqueado_hasta: '2026-12-14T10:15:00.000Z' },
+        },
+        contexto: CONTEXTO,
+      },
+    ]);
+  });
+
+  it('BR-63: un intento con el bloqueo vigente no registra nada', async () => {
+    for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
+    reloj.fijar(hora('10:10'));
+
+    await reservarIntento(deps, ANA);
+
+    expect(acciones()).toEqual(['usuario.bloquear']);
+  });
+
+  it('BR-63: el primer intento tras vencer el bloqueo registra usuario.desbloquear', async () => {
+    for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
+    reloj.fijar(hora('10:16'));
+
+    await reservarIntento(deps, ANA);
+    await reservarIntento(deps, ANA);
+
+    expect(bitacora.registros.at(-1)).toEqual({
+      evento: {
+        usuarioId: null,
+        accion: 'usuario.desbloquear',
+        entidad: 'usuario',
+        entidadId: 'ana',
+        antes: { intentos_fallidos: 5, bloqueado_hasta: '2026-12-14T10:15:00.000Z' },
+        despues: { intentos_fallidos: 1, bloqueado_hasta: null },
+      },
+      contexto: CONTEXTO,
+    });
+    expect(acciones()).toEqual(['usuario.bloquear', 'usuario.desbloquear']);
+  });
+
+  it('BR-63: con un máximo de 1, el intento tras vencer desbloquea y vuelve a bloquear', async () => {
+    deps.parametros = new ParametrosEnMemoria({ loginMaxIntentos: 1, loginBloqueoMinutos: 15 });
+    await reservarIntento(deps, ANA);
+    reloj.fijar(hora('10:16'));
+
+    await reservarIntento(deps, ANA);
+
+    expect(acciones()).toEqual(['usuario.bloquear', 'usuario.desbloquear', 'usuario.bloquear']);
+  });
+
+  it('BR-63: si otro intento ganó la carrera y bloqueó, este no registra otro bloqueo', async () => {
+    for (let i = 0; i < 4; i++) await reservarIntento(deps, ANA);
+    usuarios.cambiosConcurrentes.push(() => ({
+      intentosFallidos: 5,
+      bloqueadoHasta: hora('10:15'),
+    }));
+
+    await expect(reservarIntento(deps, ANA)).resolves.toBe(false);
+
+    expect(bitacora.registros).toEqual([]);
+  });
+
+  it('BR-70: si el evento no se puede registrar, el error sale y no se avisa del bloqueo', async () => {
+    for (let i = 0; i < 4; i++) await reservarIntento(deps, ANA);
+    bitacora.fallo = new Error('bitácora caída');
+    const avisos: string[] = [];
+
+    await expect(reservarIntento(deps, ANA, (id) => void avisos.push(id))).rejects.toThrow(
+      'bitácora caída',
+    );
+
+    expect(avisos).toEqual([]);
+  });
+
+  it('BR-70: el estado se guarda dentro de la transacción del evento', async () => {
+    const fuera: string[] = [];
+    const guardar = usuarios.guardarEstado.bind(usuarios);
+    usuarios.guardarEstado = (tx, ...resto) => {
+      if (!bitacora.estaAbierta(tx)) fuera.push('guardarEstado');
+      return guardar(tx, ...resto);
+    };
+
+    for (let i = 0; i < 5; i++) await reservarIntento(deps, ANA);
+    await registrarInicioCorrecto(deps);
+
+    expect(fuera).toEqual([]);
   });
 });

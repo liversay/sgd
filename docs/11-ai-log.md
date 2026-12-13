@@ -1,7 +1,7 @@
 ---
 title: "SGD — AI log (detalle por sesión)"
-version: "0.3"
-date: 2026-12-09
+version: "0.4"
+date: 2026-12-10
 ---
 
 # AI log
@@ -175,3 +175,59 @@ Bitácora de bloqueos y log de intentos fallidos con IP (#34); roles y permisos 
 ### Lecciones
 - Un límite de intentos probado solo en secuencia puede no cumplirse: hay que probarlo en paralelo.
 - Conviene listar las rutas que expone una librería de autenticación y abrir solo las que se usan, no confiar en sus opciones por defecto.
+
+---
+
+## Sesión 5 — 2026-12-10 — Núcleo de la bitácora (issue #34)
+
+**Herramienta:** Claude Code como coordinador, con un subagente implementador por tarea y subagentes revisores (flujo de Superpowers: diseño, plan y desarrollo por subagentes con TDD). Rama `feat/34-nucleo-bitacora`.
+
+### Decisiones del product owner
+
+| Decisión | Efecto |
+| --- | --- |
+| Enfoque **A**: la aplicación registra los eventos (frente a meter las escrituras de Better Auth en la transacción o usar *triggers*) | Los cambios propios van en la misma transacción; el inicio de sesión se registra a continuación y, si falla, la sesión se anula |
+| Aprobó el diseño (`docs/superpowers/specs/2026-12-10-nucleo-bitacora-design.md`) | El diseño lista aparte las decisiones que tomó la IA y que puede corregir; no consta ninguna corrección |
+
+### Ejecución multiagente
+
+Diseño (ajustado tras una revisión), plan y 5 tareas: T1 contenido canónico y hash, T2 tabla, repositorio y unidad de trabajo, T3 bloqueo e inicio de sesión, T4 cierre de sesión, *seed* e intentos fallidos, T5 trazabilidad y documentación. T1 a T4 tuvieron revisión propia; la de T5 no se hizo por separado, sino dentro de la revisión final de la rama, por el límite de uso. Los informes de T1 a T4 incluyen la salida en rojo anterior a la implementación; en T2 y T3 se rompió además el código a propósito para comprobar que las pruebas lo detectan.
+
+### Hallazgos de las revisiones
+
+| Tarea | Hallazgo | Resultado |
+| --- | --- | --- |
+| T1 | Menores: NUL y sustitutos sueltos en `antes`/`despues`, y ninguna prueba distinguía el orden por unidades de código del orden por idioma | Corregidos en T2 |
+| T2 | La revisión pidió arreglos: el ejecutor seguía sirviendo después de la transacción, permitía abrir otra anidada (que confirmaba la exterior) y un texto suelto en `antes`/`despues` no se podía recalcular al leerlo con Drizzle | Corregidos en una ronda, junto con la limpieza de `accion` y `entidad` y un error de registro sin consulta ni parámetros |
+| T2 | El coordinador añadió `UNIQUE (hash_anterior)`, que `docs/04` no tenía, como defensa contra bifurcar la cadena | Documentado en `docs/04` §3.5 |
+| T3 | Revisión sin bloqueos. Menores aplazados: sesión huérfana si fallan a la vez el registro y su borrado, contexto de auditoría sin prueba de aislamiento en paralelo, *pool* sin máximo explícito | Pendientes |
+| T4 | Revisión sin bloqueos. Menores aplazados: dos cierres simultáneos pueden dejar dos `sesion.cerrar`, un `415` no deja línea de log, las respuestas correctas de `/api/auth` no traen `X-Request-Id` (anterior a #34) y un administrador ya sembrado no recibe `usuario.crear` retroactivo | Pendientes; los visibles desde fuera quedan escritos en `docs/05` y `docs/06` |
+| T2 | Menores aplazados: `sgd_app` podía insertar un `id` explícito, y un `COMMIT` que agota el tiempo es ambiguo | El primero se corrigió tras la revisión final; el segundo sigue aplazado |
+
+En T5, al exigir `CA-BIT-02` se agregó la prueba que faltaba de su primer escenario (la API no tiene rutas para editar ni borrar) y la trazabilidad mostró que el título `it.each` de `BR-71` no se reconocía.
+
+### Revisión final de la rama
+
+Resultado: *con arreglos*, sin hallazgos críticos ni importantes. Se corrigieron tres menores en una sola ronda:
+
+- El `INSERT` de `sgd_app` en `bitacora` pasó a ser por columnas, sin `id`: un `id` elegido a mano chocaba después con la secuencia y rompía las escrituras auditadas. Como Drizzle menciona en la consulta todas las columnas de la tabla (con `DEFAULT`), el repositorio inserta con una definición sin `id`.
+- `docs/09`: la cabecera de `CA-BIT-01` dice que su núcleo está en #34 y que se completa con #19 y #21; `CA-INF-02` tiene una prueba propia para sus filas de `bitacora`.
+- Esta bitácora de IA.
+
+El resto queda aplazado: el `COMMIT` ambiguo al agotar el tiempo; el filtro de SQLSTATE, que acepta códigos de Node como `EPIPE`; `$client` y un `COMMIT` ejecutado a mano, que solo frena la convención; y los menores de T3 y T4 de la tabla anterior.
+
+### Decisiones de la IA
+
+El diseño (`docs/superpowers/specs/2026-12-10-nucleo-bitacora-design.md`) lista seis en «Decisiones mías que puedes corregir»: el desbloqueo con el quinto intento correcto, el cierre de sesión frente a su registro, el alta por *seed*, `X-Request-Id`, el log sin correo y lo que no genera evento. El product owner aprobó el diseño que las listaba.
+
+### Resultado verificable
+
+Pruebas unitarias y de integración contra PostgreSQL real (privilegios, *trigger*, cadena recalculada desde las filas, 50 escrituras en paralelo y fallos simulados al registrar), E2E sobre Compose y `pnpm trazabilidad` en 0 errores con ocho criterios exigidos.
+
+### Pendiente
+
+Verificación de integridad, sello diario, consulta y exportación (#25); desbloqueo manual (#17); `CA-BIT-01` cuando existan los documentos (#19, #21).
+
+### Lecciones
+- Una cadena de hash solo sirve si se puede recalcular leyendo la base: hay que sellar los valores ya normalizados y probar el recálculo desde las filas, con entradas raras.
+- Una transacción que se entrega como objeto sigue siendo usable después si nada lo impide: conviene probar el uso tardío y el anidado.

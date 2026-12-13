@@ -3,6 +3,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Parametros, Reloj } from '../../aplicacion/autenticacion/puertos.js';
+import type { Bitacora, UnidadDeTrabajo } from '../../aplicacion/bitacora/puertos.js';
 import type { ConfigAuth } from '../config.js';
 import type { Conexion } from '../db/conexion.js';
 import { account, rateLimit, session, user, verification } from '../db/esquema.js';
@@ -51,11 +52,16 @@ export function crearAuth({
   db,
   parametros,
   reloj,
+  unidadDeTrabajo,
+  bitacora,
   config,
 }: {
   db: Conexion;
   parametros: Parametros;
   reloj: Reloj;
+  /** Sobre el mismo pool que `db`: el bloqueo y el inicio de sesión se registran con el cambio. */
+  unidadDeTrabajo: UnidadDeTrabajo;
+  bitacora: Bitacora;
   /** `limiteActivo` (por defecto `true`) solo se apaga en pruebas que no son del límite. */
   config: ConfigAuth & { limiteActivo?: boolean };
 }) {
@@ -92,7 +98,13 @@ export function crearAuth({
       // Reemplaza la regla por defecto de /sign-in (3 cada 10 s): 5 por minuto por IP (§8.4).
       customRules: { '/sign-in/email': { window: 60, max: 5 } },
     },
-    hooks: crearHooksBloqueo({ usuarios: new RepositorioUsuariosDrizzle(db), parametros, reloj }),
+    hooks: crearHooksBloqueo({
+      usuarios: new RepositorioUsuariosDrizzle(db),
+      parametros,
+      reloj,
+      unidadDeTrabajo,
+      bitacora,
+    }),
     advanced: {
       // Con NODE_ENV=test vendría en `true` y las pruebas no verían la comprobación de origen.
       disableOriginCheck: false,

@@ -3,6 +3,7 @@ import type {
   EstadoCuenta,
   RepositorioUsuarios,
 } from '../../src/aplicacion/autenticacion/puertos.js';
+import type { Transaccion } from '../../src/aplicacion/bitacora/puertos.js';
 
 type Fila = { usuarioId: string; email: string; perfil: CuentaDeAcceso['perfil'] };
 
@@ -25,12 +26,17 @@ export class RepositorioUsuariosEnMemoria implements RepositorioUsuarios {
     return Promise.resolve(structuredClone(cuenta));
   }
 
-  leerEstado(usuarioId: string): Promise<EstadoCuenta | null> {
+  leerEstado(_tx: Transaccion, usuarioId: string): Promise<EstadoCuenta | null> {
     const estado = this.filas.get(usuarioId)?.perfil?.estado;
     return Promise.resolve(estado ? structuredClone(estado) : null);
   }
 
-  guardarEstado(usuarioId: string, anterior: EstadoCuenta, nuevo: EstadoCuenta): Promise<boolean> {
+  guardarEstado(
+    _tx: Transaccion,
+    usuarioId: string,
+    anterior: EstadoCuenta,
+    nuevo: EstadoCuenta,
+  ): Promise<boolean> {
     const perfil = this.filas.get(usuarioId)?.perfil;
     if (!perfil) return Promise.resolve(false);
     const cambio = this.cambiosConcurrentes.shift();

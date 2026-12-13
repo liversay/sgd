@@ -4,6 +4,7 @@ import { crearConexion } from '../../src/infraestructura/db/conexion.js';
 import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador-base-datos-pg.js';
 import { crearApp } from '../../src/presentacion/app.js';
 import { authSinBase } from '../falsos/auth-sin-base.js';
+import { BitacoraEnMemoria } from '../falsos/bitacora-en-memoria.js';
 import { RepositorioPerfilesEnMemoria } from '../falsos/repositorio-perfiles-en-memoria.js';
 import {
   consultar,
@@ -15,9 +16,11 @@ import {
 } from './entorno.js';
 
 let base: Awaited<ReturnType<typeof crearBaseDeWorker>>;
+const bitacora = new BitacoraEnMemoria();
 // La salud es pública: no importan la sesión, los perfiles ni los orígenes.
 const deSesion = {
   auth: authSinBase(),
+  auditoria: { unidadDeTrabajo: bitacora, bitacora },
   perfiles: new RepositorioPerfilesEnMemoria(),
   origenesConfiables: [],
 };

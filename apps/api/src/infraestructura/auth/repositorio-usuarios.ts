@@ -6,8 +6,10 @@ import type {
   RepositorioPerfiles,
   RepositorioUsuarios,
 } from '../../aplicacion/autenticacion/puertos.js';
+import type { Transaccion } from '../../aplicacion/bitacora/puertos.js';
 import type { Conexion } from '../db/conexion.js';
 import { user, usuario } from '../db/esquema.js';
+import { ejecutorDe } from '../db/unidad-de-trabajo.js';
 
 export class RepositorioUsuariosDrizzle implements RepositorioUsuarios, RepositorioPerfiles {
   constructor(private readonly db: Conexion) {}
@@ -46,8 +48,8 @@ export class RepositorioUsuariosDrizzle implements RepositorioUsuarios, Reposito
     return fila ?? null;
   }
 
-  async leerEstado(usuarioId: string): Promise<EstadoCuenta | null> {
-    const [fila] = await this.db
+  async leerEstado(tx: Transaccion, usuarioId: string): Promise<EstadoCuenta | null> {
+    const [fila] = await ejecutorDe(tx)
       .select({
         intentosFallidos: usuario.intentosFallidos,
         bloqueadoHasta: usuario.bloqueadoHasta,
@@ -60,14 +62,16 @@ export class RepositorioUsuariosDrizzle implements RepositorioUsuarios, Reposito
   /**
    * Una sola sentencia `UPDATE … WHERE <estado anterior> RETURNING`: si otro fallo cambió la fila
    * entre la lectura y la escritura, no actualiza nada y el caso de uso vuelve a leer. Así ningún
-   * fallo concurrente se pierde ni el contador pasa del máximo, sin transacciones abiertas.
+   * fallo concurrente se pierde ni el contador pasa del máximo. Dentro de `tx`, la fila queda tomada
+   * hasta el COMMIT: un cambio concurrente espera y, al reevaluar la condición, no actualiza nada.
    */
   async guardarEstado(
+    tx: Transaccion,
     usuarioId: string,
     anterior: EstadoCuenta,
     nuevo: EstadoCuenta,
   ): Promise<boolean> {
-    const filas = await this.db
+    const filas = await ejecutorDe(tx)
       .update(usuario)
       .set({ intentosFallidos: nuevo.intentosFallidos, bloqueadoHasta: nuevo.bloqueadoHasta })
       .where(

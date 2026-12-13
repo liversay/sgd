@@ -1,11 +1,12 @@
 // Seed del primer administrador (docs/06-seguridad-rbac.md §2.3). El alta pública está cerrada, así
 // que escribe `user`, `account` y `usuario` directamente, con el hash de contraseñas de Better Auth.
-// Corre con la credencial del dueño de la base (§8.7).
+// Corre con la credencial del dueño de la base (§8.7). El alta queda en la bitácora (BR-63).
 import { hashPassword } from 'better-auth/crypto';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { normalizarEmail } from '../../aplicacion/autenticacion/inicio-sesion.js';
+import type { Bitacora, UnidadDeTrabajo } from '../../aplicacion/bitacora/puertos.js';
 import { account, user, usuario } from '../db/esquema.js';
+import { ejecutorDe } from '../db/unidad-de-trabajo.js';
 import { uuidV7 } from '../id/uuid-v7.js';
 
 export type DatosAdministrador = { email: string; nombre: string; password: string };
@@ -23,7 +24,7 @@ const esquema = z.object({
 
 /** Crea el administrador, activo y sin oficina; si ya hay un usuario con ese correo, no hace nada. */
 export async function sembrarAdministrador(
-  { db }: { db: NodePgDatabase },
+  { unidadDeTrabajo, bitacora }: { unidadDeTrabajo: UnidadDeTrabajo; bitacora: Bitacora },
   datos: DatosAdministrador,
 ): Promise<'creado' | 'ya-existe'> {
   const validado = esquema.safeParse(datos);
@@ -34,8 +35,10 @@ export async function sembrarAdministrador(
   const hash = await hashPassword(password);
   const id = uuidV7();
 
-  // Una sola transacción: no puede quedar un `user` sin su credencial o sin su perfil.
-  return db.transaction(async (tx) => {
+  // Una sola transacción: no puede quedar un `user` sin su credencial o sin su perfil, ni un alta
+  // sin su evento.
+  return unidadDeTrabajo.ejecutar(async (transaccion) => {
+    const tx = ejecutorDe(transaccion);
     // El correo es único: también decide cuál de dos ejecuciones simultáneas lo crea.
     const creados = await tx
       .insert(user)
@@ -51,7 +54,24 @@ export async function sembrarAdministrador(
       accountId: id,
       password: hash,
     });
-    await tx.insert(usuario).values({ id, nombreCompleto: nombre });
+    const [perfil] = await tx.insert(usuario).values({ id, nombreCompleto: nombre }).returning({
+      nombre_completo: usuario.nombreCompleto,
+      cargo: usuario.cargo,
+      area_id: usuario.areaId,
+      activo: usuario.activo,
+    });
+    // Al final: el candado de la bitácora dura hasta el COMMIT. Actor sistema y sin petición.
+    await bitacora.registrar(
+      transaccion,
+      {
+        usuarioId: null,
+        accion: 'usuario.crear',
+        entidad: 'usuario',
+        entidadId: id,
+        despues: perfil!,
+      },
+      { ip: null, userAgent: null, requestId: null },
+    );
     return 'creado';
   });
 }

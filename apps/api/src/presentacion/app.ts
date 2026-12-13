@@ -5,6 +5,7 @@ import type { RespuestaError } from '@sgd/shared';
 import { Hono } from 'hono';
 import { requestId, type RequestIdVariables } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
+import type { DependenciasCierre } from '../aplicacion/autenticacion/cierre-sesion.js';
 import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js';
 import type { VerificadorBaseDatos } from '../aplicacion/salud/verificador-base-datos.js';
 import type { Auth } from '../infraestructura/auth/crear-auth.js';
@@ -25,6 +26,7 @@ export function crearApp({
   verificadorBd,
   auth,
   perfiles,
+  auditoria,
   origenesConfiables,
   confiarEnProxy = false,
   tiempoMaximoSaludMs = 2000,
@@ -33,6 +35,8 @@ export function crearApp({
   verificadorBd: VerificadorBaseDatos;
   auth: Auth;
   perfiles: RepositorioPerfiles;
+  /** Para registrar el cierre de sesión (BR-70). */
+  auditoria: DependenciasCierre;
   /** TRUSTED_ORIGINS: de dónde puede venir una petición que cambia estado. */
   origenesConfiables: string[];
   /** TRUST_PROXY: la IP del cliente sale de X-Forwarded-For y no del socket. */
@@ -87,7 +91,7 @@ export function crearApp({
 
   app.use('/api/auth/*', ipCliente({ confiarEnProxy }));
   app.use('/api/auth/*', limiteAuth());
-  app.route('/api/auth', crearRutasAuth(auth));
+  app.route('/api/auth', crearRutasAuth(auth, auditoria));
 
   // `salud` es pública: se registra antes de exigir sesión y responde sin llegar a ese middleware.
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));

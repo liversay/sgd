@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.5"
-date: 2026-12-09
+version: "0.6"
+date: 2026-12-10
 ---
 
 # Contrato de la API REST
@@ -30,7 +30,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
 | Activar / desactivar | Catálogos, campos, reglas de extracción, feriados, permisos y vínculos con expedientes se desactivan con `PATCH { "activo": false }` y se reactivan con `{ "activo": true }`. La bitácora registra la acción como `<entidad>.desactivar` o `<entidad>.activar` (BR-63, BR-70). |
 | Borrado | La API **no tiene rutas `DELETE`**. Nada se borra físicamente: documentos, movimientos, catálogos, campos, feriados, permisos, asignaciones de roles ni vínculos con expedientes (BR-21, BR-46, BR-50), y tampoco los eventos de la bitácora (BR-71). |
 | Concurrencia | `GET` de un recurso editable devuelve `ETag` (derivado de `actualizadoEn`). Los `PATCH` y `PUT` exigen `If-Match`; si el recurso cambió, la API responde `412` (§2). |
-| Trazabilidad | Cada respuesta incluye `X-Request-Id`. El mismo valor aparece como `traceId` en los errores y se guarda en el contexto de auditoría. |
+| Trazabilidad | El servidor genera un `X-Request-Id` por petición (ignora el que envíe el cliente) y lo devuelve en la respuesta. El mismo valor aparece como `traceId` en los errores y en las líneas de log de la petición. **No se guarda en la tabla `bitacora`** ([04 §3.5](04-modelo-de-datos.md) no tiene columna). Hoy las respuestas correctas de Better Auth (`/api/auth/*`) no traen la cabecera. |
 | Exportaciones | Toda exportación (bitácora, SIG, listados de documentos y de expedientes) se transmite como CSV UTF-8 con BOM y deja un evento `<recurso>.exportar` en la bitácora con los filtros usados (BR-74). |
 
 ### 1.2 Autenticación (Better Auth)
@@ -44,6 +44,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
   | POST | `/api/auth/change-password` | Cambio de contraseña del propio usuario. **Todavía cerrada** (`404`): se abre cuando se implemente el cambio de contraseña (#17) |
   | GET | `/api/auth/get-session` | Sesión actual de Better Auth. La SPA no la usa para saber si hay sesión: usa `GET /api/v1/sesion` |
 
+- El inicio y el cierre de sesión quedan en la bitácora (`sesion.iniciar`, `sesion.cerrar`; BR-70). Si `sesion.iniciar` no se puede registrar, la sesión se borra, no se entrega la cookie y la respuesta es `500 ERROR_INTERNO`. Si falla el registro del cierre, la sesión queda cerrada igual, la respuesta no cambia y el fallo va al log.
 - La sesión viaja en una **cookie** emitida por Better Auth con `HttpOnly`, `SameSite=Lax` y, si `BETTER_AUTH_URL` es `https`, `Secure`. La API no acepta tokens en cabeceras `Authorization`, y las respuestas de `/api/auth/*` no incluyen el token de sesión en el cuerpo.
 - El middleware de `/api/v1` resuelve la sesión, carga el `usuario` de negocio (oficina, roles activos, `activo`) y responde `401 NO_AUTENTICADO` si no hay sesión válida, si el `user` no tiene perfil `usuario` o si el usuario está inactivo. Hoy (#15) carga el perfil y `activo`; la oficina y los roles activos llegan con #16 y #17.
 - El perfil, los permisos efectivos y los parámetros que necesita la SPA se obtienen con `GET /api/v1/sesion` (§5.1).
@@ -1078,3 +1079,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: el documento nace `EN_TRAMITE` y se elimina la acción `ENVIAR`; plazo único por oficina (`oficinaIngresoEn`, `oficinaVenceEn`, `areaActual`) sin plazo por etapa; se eliminan las rutas de adjuntos y versiones, monedas y tipos de cambio; montos solo en B/. sin campo de moneda; registro desde PDF en 2 pasos con `POST …/extraer` y `pdfOrigenNombre` / `pdfOrigenSha256`; CRUD de reglas de extracción y de feriados con recálculo de vencimientos; alcance de oficina (`TODAS` / `PROPIA`) en permisos, listados, bandejas, expedientes y SIG; edición solo en `DEVUELTO`; anulación sin `motivoAnulacion`; jefe obligatorio por oficina; advertencias de BR-43 al configurar flujos; descarga de sellos y verificación con un sello opcional; rangos de parámetros de BR-90; citas renumeradas (BR-45 a BR-49); se cierran API-01 a API-08 de v0.2 y quedan los nuevos API-09 a API-12 |
 | 0.4 | 2026-12-09 | Agrega `GET /api/v1/salud` (§5.1 y §7), público, con `200` y `503` `SERVICIO_NO_DISPONIBLE` en el formato de error de §2 (issue #14) |
 | 0.5 | 2026-12-09 | Autenticación (issue #15): §1.2 solo quedan abiertas `sign-in/email`, `sign-out` y `get-session` (el resto responde `404`; `change-password` se abrirá con #17) y el token no viaja en el cuerpo; §1.3 CSRF con un middleware propio en `/api/v1` y `/api/auth` en lugar de `csrf()` de Hono; §2.1 respuestas del inicio de sesión (`401` genérico para cualquier rechazo, `429` con `Retry-After`); §5.1 campos que `/sesion` entrega hoy |
+| 0.6 | 2026-12-10 | Bitácora (issue #34): §1.1 aclara el alcance de `X-Request-Id`; §1.2 el inicio y el cierre de sesión quedan en la bitácora |

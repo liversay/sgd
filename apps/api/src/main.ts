@@ -2,7 +2,9 @@ import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
+import { crearBitacoraPg } from './infraestructura/db/bitacora-pg.js';
 import { crearConexion } from './infraestructura/db/conexion.js';
+import { crearUnidadDeTrabajo } from './infraestructura/db/unidad-de-trabajo.js';
 import { VerificadorBaseDatosPg } from './infraestructura/db/verificador-base-datos-pg.js';
 import { ParametrosPorDefecto } from './infraestructura/parametros-por-defecto.js';
 import { RelojSistema } from './infraestructura/reloj-sistema.js';
@@ -18,17 +20,24 @@ try {
   } = leerConfig(process.env);
   const conexion = crearConexion(databaseUrl);
   const verificadorBd = new VerificadorBaseDatosPg(conexion);
+  const reloj = new RelojSistema();
+  const auditoria = {
+    unidadDeTrabajo: crearUnidadDeTrabajo(conexion.$client),
+    bitacora: crearBitacoraPg(reloj),
+  };
   // Hasta #29 los parámetros de BR-90 son los valores por defecto.
   const auth = crearAuth({
     db: conexion,
     parametros: new ParametrosPorDefecto(),
-    reloj: new RelojSistema(),
+    reloj,
+    ...auditoria,
     config: configAuth,
   });
   const app = crearApp({
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
+    auditoria,
     origenesConfiables: configAuth.origenesConfiables,
     confiarEnProxy,
     dirEstaticos,

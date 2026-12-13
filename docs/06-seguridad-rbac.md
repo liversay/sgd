@@ -1,7 +1,7 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.4"
-date: 2026-12-09
+version: "0.5"
+date: 2026-12-10
 ---
 
 # Seguridad y RBAC
@@ -94,8 +94,10 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 - **Reinicio del contador** (BR-64): `intentos_fallidos` vuelve a 0 con un inicio de sesión correcto o cuando vence el bloqueo (en el primer intento posterior a `bloqueado_hasta`, que vuelve a contar desde cero). El administrador puede desbloquear antes de tiempo con `POST /usuarios/:id/desbloquear` (§2.3), que también lo pone en 0.
 - La respuesta de error es **la misma** para email inexistente, contraseña incorrecta y cuenta bloqueada («Credenciales inválidas o cuenta bloqueada»), para no revelar qué cuentas existen. Un email inexistente no tiene contador que incrementar.
 - Al bloquearse la cuenta se **revocan sus sesiones abiertas** (§2.5). Consecuencia: quien conozca un correo puede cerrar la sesión de esa persona y bloquearla fallando 5 veces.
-- El bloqueo y el desbloqueo se registran en la bitácora (BR-63): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear` con el actor, o como evento del sistema si vence el plazo y la cuenta vuelve a usarse. Los intentos fallidos individuales se registran en el log de la aplicación con la IP, sin la contraseña. **Pendiente:** los eventos de bitácora (#34) y el log con la IP todavía no existen; tampoco el desbloqueo manual (#17) ni la tabla `parametro` (#29): hasta entonces rigen los valores por defecto de BR-90.
-- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido. Las sesiones se revocan en el hook *before*, en cuanto la reserva fija el bloqueo y antes de verificar: así vale aunque la petición falle después, y si ese intento era correcto se cierran las sesiones anteriores y la nueva se conserva. Complementa la limitación por IP de §8.4.
+- El bloqueo y el desbloqueo se registran en la bitácora (BR-63), en la misma transacción que el contador (BR-70): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear`, también del sistema, en el primer intento posterior al vencimiento o cuando un inicio correcto levanta el bloqueo (incluido el que fija el propio intento al ser el último permitido). Un bloqueo que vence sin que la cuenta se vuelva a usar no deja evento.
+- Cada inicio de sesión rechazado por credenciales (contraseña incorrecta, correo inexistente, cuenta bloqueada o inactiva, cuerpo inválido) deja una línea en el log de la aplicación: `[X-Request-Id] Inicio de sesión rechazado: ip=… usuario=…`, con `desconocida` o `desconocido` si falta el dato, y sin correo ni contraseña. El `429` del límite (§8.4) y el `403` de CSRF no cuentan como intentos, y un `415` por tipo de contenido tampoco deja línea. La respuesta al cliente no cambia.
+- **Pendiente:** el desbloqueo manual (#17), que registrará `usuario.desbloquear` con su actor, y la tabla `parametro` (#29): hasta entonces rigen los valores por defecto de BR-90.
+- Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido, y registra en esa misma transacción el desbloqueo (si lo hubo) y `sesion.iniciar` (§8.8). Las sesiones se revocan en el hook *before*, en cuanto la reserva fija el bloqueo y antes de verificar: así vale aunque la petición falle después, y si ese intento era correcto se cierran las sesiones anteriores y la nueva se conserva. Complementa la limitación por IP de §8.4.
 
 ## 3. Modelo RBAC
 
@@ -611,12 +613,12 @@ Se usan dos usuarios de PostgreSQL:
 
 - Sin `UPDATE` ni `DELETE` en `bitacora`, `movimiento` y `sello_bitacora` (BR-39, BR-71, BR-75), y sin `DELETE` en documentos, catálogos, permisos, asignaciones de roles ni vínculos con expedientes (BR-50): se desactivan con `activo = false`. Tampoco se otorga `TRUNCATE`.
 - `usuario_rol` tiene columna `activo`, así que quitar un rol es un `UPDATE` y la bitácora guarda el antes y el después (`usuario_rol.quitar`).
-- Como defensa adicional, un *trigger* en `bitacora` rechaza cualquier `UPDATE` o `DELETE`, aunque lo intente el dueño ([04-modelo-de-datos.md §5](04-modelo-de-datos.md)). El sello diario que los auditores guardan fuera del sistema (BR-75) detecta además un truncado o un recálculo completo de la cadena hecho por el dueño.
+- En `bitacora`, el `INSERT` de `sgd_app` es por columnas y no incluye `id`: lo asigna siempre la secuencia, en la que tiene además `USAGE` (un `id` elegido a mano chocaría después con ella e impediría seguir registrando). Como defensa adicional, un *trigger* rechaza cualquier `UPDATE`, `DELETE` o `TRUNCATE`, aunque lo intente el dueño ([04-modelo-de-datos.md §5](04-modelo-de-datos.md)). El sello diario que los auditores guardan fuera del sistema (BR-75) detecta además un truncado o un recálculo completo de la cadena hecho por el dueño.
 - El puerto de PostgreSQL no se publica fuera de la red interna de Docker Compose.
 
 ### 8.8 Auditoría de los cambios de seguridad (BR-63)
 
-Cada cambio de seguridad se registra en la bitácora, en la misma transacción que el cambio (BR-70), con los valores antes y después:
+Cada cambio de seguridad se registra en la bitácora, en la misma transacción que el cambio (BR-70), con los valores antes y después. La excepción son las sesiones (ver debajo de la tabla).
 
 | Acción en bitácora | Entidad | Cuándo |
 | --- | --- | --- |
@@ -629,6 +631,15 @@ Cada cambio de seguridad se registra en la bitácora, en la misma transacción q
 | `area.editar` | `area` | Cambio del jefe de una oficina (BR-42), que cambia quién reasigna |
 | `parametro.editar` | `parametro` (`entidad_id` = clave) | Cambio de un parámetro (BR-90) |
 | `sesion.revocar` | `session` | Revocación manual por el administrador |
+| `sesion.iniciar`, `sesion.cerrar` | `session` (`entidad_id` = id de la fila, nunca el token) | Inicio y cierre de sesión; el actor es el usuario |
+
+**Qué existe hoy (#34):** `usuario.bloquear` y `usuario.desbloquear` (del sistema, `usuario_id` nulo, con `intentos_fallidos` y `bloqueado_hasta` antes y después), `usuario.crear` del *seed* del administrador (del sistema, sin IP, con `nombre_completo`, `cargo`, `area_id` y `activo` y sin datos de la credencial), `sesion.iniciar` y `sesion.cerrar`. Las demás acciones llegan con sus issues.
+
+**Sesiones.** Las escribe Better Auth, fuera de la transacción de la aplicación, y sus eventos no llevan `antes` ni `despues`:
+
+- `sesion.iniciar` se registra después de crear la sesión, en la misma transacción que el reinicio del contador. Si falla, la sesión se borra, no se entrega la cookie y la respuesta es `500`.
+- `sesion.cerrar` se registra solo si la fila de la sesión desapareció. Si falla el registro, la sesión queda cerrada igual y el fallo va al log. El cierre por inactividad usa el cierre normal; dos cierres simultáneos de la misma sesión pueden dejar dos eventos.
+- No dejan evento una sesión que vence sola ni las revocadas al bloquear la cuenta (las cubre `usuario.bloquear`).
 
 - El administrador **no puede quitarse a sí mismo** el último permiso `SEGURIDAD · CONFIGURAR`, y el sistema impide desactivar o quitar los roles al **último** usuario activo que tenga `SEGURIDAD · CONFIGURAR` con alcance *todos* (se comprueba por permiso, no por el nombre `ADMIN`).
 - No se puede desactivar al jefe de una oficina activa ni dejar una oficina activa sin jefe (BR-42).
@@ -673,3 +684,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.2 | 2026-12-06 | Alineado con 03 y 04 v0.2: acciones `VER_CONFIDENCIAL`, `ENVIAR`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR` y `VERIFICAR` en lugar de la correspondencia provisional; anulación en `TRAMITACION`; confidencialidad y anulación sin depender del nombre de los roles; definición de «a cargo» y de participación en el flujo; combinaciones válidas de módulo, acción y alcance; bloqueo de cuenta con `intentos_fallidos` y `bloqueado_hasta`; permisos revocados con `activo`; matriz de roles ampliada; `/sesion` en lugar de `/me` |
 | 0.3 | 2026-12-08 | Alineado con 01, 02, 03 y 04 v0.3: alcance de oficina `TODAS` / `PROPIA` en el permiso (BR-65), en la resolución, en el filtrado SQL, en la caché y en la SPA; matriz con `APROBADOR` (jefe) en `PROPIA`, `GERENCIA` en `TODAS` y SIG de oficina para el jefe; se elimina la acción `ENVIAR` y el estado `REGISTRADO` (BR-32); edición solo en `DEVUELTO` con `REGISTRO · EDITAR`; anulación en `EN_TRAMITE` o `DEVUELTO`; pasada definida por BR-37; confidenciales visibles para quienes actuaron (BR-62); reasignación por el jefe de la oficina actual y jefe obligatorio (BR-41, BR-42); `usuario_rol.activo` sin `DELETE`; reinicio del contador de BR-64; PDF procesado en memoria y sin almacenamiento, con hash firmado y protección contra ReDoS; módulos sin monedas ni tipos de cambio y con reglas de extracción y feriados; se cierran SEG-01 a SEG-06 de v0.2 y quedan los nuevos SEG-07 y SEG-08 |
 | 0.4 | 2026-12-09 | Autenticación (issue #15): rutas de Better Auth cerradas (§2.1) y esquema generado ajustado a 04 (§2.1); *seed* del administrador (§2.3, §8.6); sesiones sin caché de cookie, `rememberMe` ignorado, inactividad también al recargar y revocación al bloquear (§2.5); intento reservado antes de verificar (§2.6); CSRF con middleware propio (§8.1); tabla `rate_limit` en la matriz de privilegios (§8.7); se indica lo que aún no está implementado (§2.4, §2.5, §2.6, §8.4) |
+| 0.5 | 2026-12-10 | Bitácora (issue #34): §2.6 eventos de bloqueo y log de intentos fallidos implementados; §8.7 el *trigger* cubre `TRUNCATE`; §8.8 `sesion.iniciar` y `sesion.cerrar`, eventos del sistema y qué acciones existen hoy |
