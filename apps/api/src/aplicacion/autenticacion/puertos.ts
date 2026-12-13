@@ -42,6 +42,9 @@ export type PerfilUsuario = {
   nombreCompleto: string;
   cargo: string | null;
   activo: boolean;
+  areaId: string | null;
+  /** La contraseña temporal obliga a cambiarla antes de seguir (docs/06 §2.4). */
+  debeCambiarContrasena: boolean;
 };
 
 /** Puerto de salida: perfil de negocio (`usuario`) de quien hace la petición. */

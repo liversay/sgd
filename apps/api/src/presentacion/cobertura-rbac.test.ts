@@ -1,3 +1,5 @@
+import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
+import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { describe, expect, it } from 'vitest';
 import { authSinBase } from '../../test/falsos/auth-sin-base.js';
@@ -17,6 +19,8 @@ describe('cobertura de autorización (docs/06 §6.1)', () => {
       perfiles: new RepositorioPerfilesEnMemoria(),
       permisos: new RepositorioPermisosEnMemoria(),
       seguridad: {} as ServicioSeguridad,
+      catalogos: {} as ServicioCatalogos,
+      usuarios: {} as ServicioUsuarios,
       origenesConfiables: [],
       verificadorBd: VerificadorBaseDatosFalso.disponible(),
     });

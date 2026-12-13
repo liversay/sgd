@@ -1,13 +1,17 @@
 import { z } from 'zod';
 import { accionSchema, alcanceOficinaSchema, categoriaSchema, moduloSchema } from './permisos.js';
 
-// `GET /api/v1/sesion` (docs/05-api.md §5.1). La oficina llega con #17.
+// `GET /api/v1/sesion` (docs/05-api.md §5.1).
 export const respuestaSesionSchema = z.object({
   datos: z.object({
     id: z.uuid(),
     nombreCompleto: z.string(),
     cargo: z.string().nullable(),
-    area: z.null(),
+    area: z.object({ id: z.uuid(), codigo: z.string(), nombre: z.string() }).nullable(),
+    /** Oficinas activas que jefatura el usuario. */
+    esJefeDe: z.array(z.uuid()),
+    /** Con una contraseña temporal, solo puede cambiarla. */
+    debeCambiarContrasena: z.boolean(),
     roles: z.array(z.object({ id: z.uuid(), codigo: z.string(), nombre: z.string() })),
     permisos: z.array(
       z.object({

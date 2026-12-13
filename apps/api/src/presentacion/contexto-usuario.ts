@@ -11,6 +11,8 @@ declare module 'hono' {
     usuario: ContextoUsuario;
     /** El perfil que el middleware ya leyó, para no consultarlo otra vez. */
     perfil: PerfilUsuario;
+    /** Id de la sesión de Better Auth de esta petición. */
+    sesionId: string;
     /** Los fija `requierePermiso` o `soloSesion` (docs/06 §6.1). */
     permisos: PermisosEfectivos;
     roles: RolResumen[];

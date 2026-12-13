@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
 import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
+import { crearServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
+import { RepositorioAdministracionUsuariosPg } from '../../src/infraestructura/db/usuarios-admin-pg.js';
+import { credencialesBetterAuth } from '../../src/infraestructura/auth/credenciales.js';
+import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
+import { RepositorioCatalogosPg } from '../../src/infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { RepositorioSeguridadPg } from '../../src/infraestructura/db/seguridad-pg.js';
 import { uuidV7 } from '../../src/infraestructura/id/uuid-v7.js';
@@ -52,14 +57,30 @@ export function prepararApi({
       limiteActivo,
     },
   });
+  const repositorioSeguridad = new RepositorioSeguridadPg(db);
   const app = crearApp({
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),
     permisos: new RepositorioPermisosPg(db),
+    catalogos: crearServicioCatalogos({
+      ...auditoria,
+      repositorio: new RepositorioCatalogosPg(db),
+      nuevoId: uuidV7,
+    }),
+    usuarios: crearServicioUsuarios({
+      ...auditoria,
+      usuarios: new RepositorioAdministracionUsuariosPg(db),
+      seguridad: repositorioSeguridad,
+      credenciales: credencialesBetterAuth,
+      permisos: new RepositorioPermisosPg(db),
+      acceso: { usuarios: new RepositorioUsuariosDrizzle(db), parametros: parametros },
+      reloj,
+      nuevoId: uuidV7,
+    }),
     seguridad: crearServicioSeguridad({
       ...auditoria,
-      repositorio: new RepositorioSeguridadPg(db),
+      repositorio: repositorioSeguridad,
       nuevoId: uuidV7,
     }),
     auditoria,

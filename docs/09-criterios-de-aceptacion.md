@@ -1,7 +1,7 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.7"
-date: 2026-12-10
+version: "0.8"
+date: 2026-12-13
 ---
 
 # Criterios de aceptación
@@ -540,7 +540,7 @@ Escenario: Alta de un proveedor/acreedor
 Escenario: No se admiten dos terceros con la misma identificación
   Dado el tercero "Papelera Central S.A." con identificación "RUC-100"
   Cuando "adm.carlos" intenta crear otro tercero con identificación "RUC-100"
-  Entonces la API responde 422 con el error "La identificación ya existe"
+  Entonces la API responde 409 con el código RECURSO_DUPLICADO
   Y no se crea el tercero
 ```
 
@@ -3149,3 +3149,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.5 | 2026-12-09 | El núcleo de la bitácora se adelanta a M1 como #34 (CA-BIT-01 a CA-BIT-03 y las filas de `bitacora` de CA-INF-02); #25 queda con la verificación y el sello (CA-BIT-04 a CA-BIT-09). CA-INF-02 se completa con #19. CA-INF-03: sin protección de rama (decisión del product owner), el PR muestra el check en rojo y quien revisa no lo fusiona |
 | 0.6 | 2026-12-10 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |
 | 0.7 | 2026-12-10 | CA-BIT-01: su núcleo (el evento en la misma transacción que el cambio) está en #34 y el escenario, que usa documentos, se completa con #19 y #21 (issue #34) |
+| 0.8 | 2026-12-13 | CA-CAT-04: la identificación repetida responde `409 RECURSO_DUPLICADO`, como en docs/05 (issue #17) |

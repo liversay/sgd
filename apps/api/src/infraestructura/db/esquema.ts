@@ -9,6 +9,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
+  type AnyPgColumn,
   bigserial,
   boolean,
   char,
@@ -126,16 +127,18 @@ export const accountRelations = relations(account, ({ one }) => ({
 
 /**
  * Perfil de negocio (docs/04 §3.4), 1 a 1 con `user`: `usuario.id` es `user.id`.
- * `area_id` es nulo y sin clave foránea hasta que #17 cree `area` y la vincule.
+ * `area_id` es la oficina del usuario (nula hasta que se le asigne una).
  */
 export const usuario = pgTable('usuario', {
   id: uuid('id')
     .primaryKey()
     .references(() => user.id),
-  areaId: uuid('area_id'),
+  areaId: uuid('area_id').references((): AnyPgColumn => area.id),
   nombreCompleto: text('nombre_completo').notNull(),
   cargo: text('cargo'),
   activo: boolean('activo').default(true).notNull(),
+  /** La contraseña temporal del alta o del restablecimiento obliga a cambiarla (docs/06 §2.4). */
+  debeCambiarContrasena: boolean('debe_cambiar_contrasena').default(false).notNull(),
   intentosFallidos: smallint('intentos_fallidos').default(0).notNull(),
   bloqueadoHasta: fecha('bloqueado_hasta'),
   creadoEn: fecha('creado_en').defaultNow().notNull(),
@@ -253,3 +256,42 @@ export const permiso = pgTable(
       .nullsNotDistinct(),
   ],
 );
+
+/** Oficina (docs/04 §3.4). Toda oficina activa tiene jefe (BR-42); se desactiva, no se borra. */
+export const area = pgTable(
+  'area',
+  {
+    id: uuid('id').primaryKey(),
+    codigo: varchar('codigo', { length: 30 }).notNull().unique(),
+    nombre: text('nombre').notNull(),
+    areaPadreId: uuid('area_padre_id').references((): AnyPgColumn => area.id),
+    jefeUsuarioId: uuid('jefe_usuario_id').references((): AnyPgColumn => usuario.id),
+    activo: boolean('activo').default(true).notNull(),
+    creadoEn: fecha('creado_en').defaultNow().notNull(),
+    creadoPor: uuid('creado_por'),
+    actualizadoEn: fecha('actualizado_en')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    actualizadoPor: uuid('actualizado_por'),
+  },
+  (t) => [check('area_activa_con_jefe', sql`NOT ${t.activo} OR ${t.jefeUsuarioId} IS NOT NULL`)],
+);
+
+/** Proveedores y acreedores (BR-17). */
+export const tercero = pgTable('tercero', {
+  id: uuid('id').primaryKey(),
+  tipoIdentificacion: varchar('tipo_identificacion', { length: 20 }).notNull(),
+  identificacion: varchar('identificacion', { length: 40 }).notNull().unique(),
+  razonSocial: text('razon_social').notNull(),
+  correo: text('correo'),
+  telefono: varchar('telefono', { length: 40 }),
+  activo: boolean('activo').default(true).notNull(),
+  creadoEn: fecha('creado_en').defaultNow().notNull(),
+  creadoPor: uuid('creado_por'),
+  actualizadoEn: fecha('actualizado_en')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+  actualizadoPor: uuid('actualizado_por'),
+});

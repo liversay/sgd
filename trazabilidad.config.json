@@ -1,13 +1,19 @@
 {
   "exigidos": [
-    "CA-INF-01",
     "CA-AUT-02",
     "CA-AUT-03",
     "CA-AUT-04",
     "CA-AUT-06",
     "CA-AUT-07",
+    "CA-AUT-08",
     "CA-BIT-02",
     "CA-BIT-03",
+    "CA-CAT-01",
+    "CA-CAT-02",
+    "CA-CAT-03",
+    "CA-CAT-04",
+    "CA-CAT-06",
+    "CA-INF-01",
     "CA-RBAC-01",
     "CA-RBAC-05",
     "CA-RBAC-06"

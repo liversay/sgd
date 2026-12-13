@@ -28,7 +28,7 @@ export const publica = (): MiddlewareHandler => marcar(async (_c, next) => next(
 export function crearRbac(repositorio: RepositorioPermisos) {
   const cargar = (
     tipo: TipoMarca,
-    exigir?: { modulo: Modulo; accion: AccionPermiso; alcance: AlcanceResolver },
+    exigir?: { modulo: Modulo; accion: AccionPermiso; alcance: AlcanceResolver }[],
   ) =>
     marcar(
       createMiddleware(async (c, next) => {
@@ -44,8 +44,15 @@ export function crearRbac(repositorio: RepositorioPermisos) {
         }
         const permisos = new PermisosEfectivos(acceso.permisos);
         if (exigir) {
-          const alcance = await exigir.alcance(c); // puede lanzar NoEncontrado (404)
-          if (!permisos.permite(exigir.modulo, exigir.accion, alcance)) {
+          // Basta con cumplir una de las exigencias.
+          let permitido = false;
+          for (const e of exigir) {
+            if (permisos.permite(e.modulo, e.accion, await e.alcance(c))) {
+              permitido = true;
+              break;
+            }
+          }
+          if (!permitido) {
             return responderError(
               c,
               403,
@@ -67,7 +74,15 @@ export function crearRbac(repositorio: RepositorioPermisos) {
       modulo: Modulo,
       accion: AccionPermiso,
       alcance: AlcanceResolver = alcanceTodos,
-    ) => cargar('requierePermiso', { modulo, accion, alcance }),
+    ) => cargar('requierePermiso', [{ modulo, accion, alcance }]),
+    /** Basta con una de las opciones (p. ej. `ADMINISTRACION · VER` o `REGISTRO · CREAR · VALOR`). */
+    requiereAlguno: (
+      ...opciones: { modulo: Modulo; accion: AccionPermiso; alcance?: AlcanceResolver }[]
+    ) =>
+      cargar(
+        'requierePermiso',
+        opciones.map((o) => ({ ...o, alcance: o.alcance ?? alcanceTodos })),
+      ),
     /** Solo exige sesión (docs/05 §1.2): `/sesion`, `GET /areas`, `GET /motivos`... */
     soloSesion: () => cargar('soloSesion'),
   };

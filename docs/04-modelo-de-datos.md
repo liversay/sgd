@@ -1,7 +1,7 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.4"
-date: 2026-12-10
+version: "0.5"
+date: 2026-12-13
 ---
 
 # Modelo de datos
@@ -191,7 +191,7 @@ erDiagram
 
 **`area`** (oficina): `id`, `codigo`, `nombre`, `area_padre_id null`, `jefe_usuario_id`, `activo`, auditoría. `CHECK (NOT activo OR jefe_usuario_id IS NOT NULL)` (BR-42).
 
-**`usuario`**: perfil de negocio vinculado a la tabla `user` de Better Auth: `id` (= `user.id`), `area_id`, `nombre_completo`, `cargo`, `activo`, `intentos_fallidos smallint`, `bloqueado_hasta timestamptz null` (BR-64), auditoría.
+**`usuario`**: perfil de negocio vinculado a la tabla `user` de Better Auth: `id` (= `user.id`), `area_id`, `nombre_completo`, `cargo`, `activo`, `intentos_fallidos smallint`, `bloqueado_hasta timestamptz null` (BR-64), `debe_cambiar_contrasena boolean` (verdadero con una contraseña temporal; docs/06 §2.4), auditoría.
 Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las genera su CLI para Drizzle y no se modifican a mano.
 
 **`rol`**: `id`, `codigo` (`REGISTRADOR`, `REVISOR`, `APROBADOR`, `CONSULTA`, `GERENCIA`, `ADMIN`, `AUDITOR`, o roles personalizados), `nombre`, `activo`.
@@ -279,3 +279,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.2 | 2026-12-06 | Motivos, parámetros, sello de bitácora, reasignación, clase de valor |
 | 0.3 | 2026-12-08 | Sin `adjunto`, `moneda` ni `tipo_cambio`; montos en B/.; hash del PDF de origen y `regla_extraccion`; el documento nace `EN_TRAMITE`; plazo por oficina (parámetro) en lugar de por etapa; `area_actual_id`; `permiso.alcance_oficina`; `usuario_rol.activo`; jefe obligatorio por oficina |
 | 0.4 | 2026-12-10 | Bitácora (§3.5, issue #34): privilegios y *trigger* de solo inserción, sin claves foráneas, `UNIQUE (hash_anterior)` y definición del contenido canónico que se sella |
+| 0.5 | 2026-12-13 | `area`, `tercero` y la clave foránea `usuario.area_id` (issue #17); `usuario.debe_cambiar_contrasena` marca la contraseña temporal |

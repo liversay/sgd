@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Puede } from '@/features/autorizacion/Puede';
 import { GuardiaSesion } from '@/features/autenticacion/GuardiaSesion';
 import { EstadoSistema } from '@/features/salud/EstadoSistema';
+import { PantallaAdministracion } from '@/features/administracion/PantallaAdministracion';
+import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
-type Vista = 'inicio' | 'seguridad';
+type Vista = 'inicio' | 'administracion' | 'seguridad';
 
 export function App() {
   return (
@@ -20,9 +22,11 @@ export function App() {
 
 function Vistas() {
   const [vista, setVista] = useState<Vista>('inicio');
+  const puede = usePermiso();
+  const hayNavegacion = puede('SEGURIDAD', 'VER') || puede('ADMINISTRACION', 'VER');
   return (
     <>
-      <Puede modulo="SEGURIDAD" accion="VER">
+      {hayNavegacion && (
         <nav aria-label="Secciones" className="flex gap-2">
           <Button
             variant={vista === 'inicio' ? 'default' : 'outline'}
@@ -31,14 +35,28 @@ function Vistas() {
             Inicio
           </Button>
           <Button
-            variant={vista === 'seguridad' ? 'default' : 'outline'}
-            onClick={() => setVista('seguridad')}
+            variant={vista === 'administracion' ? 'default' : 'outline'}
+            onClick={() => setVista('administracion')}
           >
-            Seguridad
+            Administración
           </Button>
+          <Puede modulo="SEGURIDAD" accion="VER">
+            <Button
+              variant={vista === 'seguridad' ? 'default' : 'outline'}
+              onClick={() => setVista('seguridad')}
+            >
+              Seguridad
+            </Button>
+          </Puede>
         </nav>
-      </Puede>
-      {vista === 'seguridad' ? <PantallaSeguridad /> : <EstadoSistema />}
+      )}
+      {vista === 'seguridad' ? (
+        <PantallaSeguridad />
+      ) : vista === 'administracion' ? (
+        <PantallaAdministracion />
+      ) : (
+        <EstadoSistema />
+      )}
     </>
   );
 }

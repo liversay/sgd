@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.7"
-date: 2026-12-12
+version: "0.8"
+date: 2026-12-13
 ---
 
 # Contrato de la API REST
@@ -41,7 +41,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
   | --- | --- | --- |
   | POST | `/api/auth/sign-in/email` | Inicio de sesión con correo y contraseña. Aplica el bloqueo por intentos fallidos (BR-64) |
   | POST | `/api/auth/sign-out` | Cierre de sesión |
-  | POST | `/api/auth/change-password` | Cambio de contraseña del propio usuario. **Todavía cerrada** (`404`): se abre cuando se implemente el cambio de contraseña (#17) |
+  | POST | `/api/auth/change-password` | Cerrada (`404`): el cambio de contraseña pasa por `POST /api/v1/sesion/contrasena` (§5.1), que aplica la política, el contador de intentos y la bitácora |
   | GET | `/api/auth/get-session` | Sesión actual de Better Auth. La SPA no la usa para saber si hay sesión: usa `GET /api/v1/sesion` |
 
 - El inicio y el cierre de sesión quedan en la bitácora (`sesion.iniciar`, `sesion.cerrar`; BR-70). Si `sesion.iniciar` no se puede registrar, la sesión se borra, no se entrega la cookie y la respuesta es `500 ERROR_INTERNO`. Si falla el registro del cierre, la sesión queda cerrada igual, la respuesta no cambia y el fallo va al log.
@@ -226,7 +226,8 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | **Hoy** (#16) entrega `id`, `nombreCompleto`, `cargo`, `area: null`, `roles[]` (`id`, `codigo`, `nombre`) y `permisos[]` efectivos; la oficina y `esJefeDe[]` llegan con #17 y `configuracion` con #29. Contrato completo: usuario actual con `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | **Hoy** (#17) entrega `id`, `nombreCompleto`, `cargo`, `area` (`id`, `codigo`, `nombre`, o `null`), `esJefeDe[]` (ids de las oficinas activas que jefatura), `debeCambiarContrasena`, `roles[]` (`id`, `codigo`, `nombre`) y `permisos[]` efectivos; `configuracion` llega con #29. Con `debeCambiarContrasena` en `true` (contraseña temporal) toda otra ruta de `/api/v1` responde `403 CAMBIO_CONTRASENA_REQUERIDO`. Contrato completo: usuario actual con `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| POST | `/sesion/contrasena` | Sesión | BR-64, BR-70 | `{ actual, nueva }` (cada una de hasta 128 caracteres). Cambia la contraseña del propio usuario y quita la marca de contraseña temporal; cierra sus demás sesiones. `422 VALIDACION` si la `actual` es incorrecta (cuenta como un intento fallido del inicio de sesión: al llegar al máximo bloquea la cuenta y cierra las sesiones, y bloqueada no verifica) o si la `nueva` incumple la política (docs/06 §2.4) o es igual a la actual. `204` sin cuerpo. Evento `usuario.cambiar_contrasena` |
 | GET | `/salud` | Público (sin sesión) | — | Comprobación de salud para Compose, el balanceador y la SPA. `200` con `{ "datos": { "estado": "ok", "baseDatos": "ok" } }` si la base responde a `select 1`; la comprobación espera como máximo 2 s. `503` con el formato de error de §2 (`SERVICIO_NO_DISPONIBLE`, mensaje «La base de datos no responde.» y `traceId`) si no responde o se agota el tiempo, sin detalles internos: la causa solo va al log |
 
 ### 5.2 Documentos administrativos — `/documentos/administrativos`
@@ -466,11 +467,11 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
 | GET | `/usuarios` | `SEGURIDAD · VER · todos` | — | Filtros: `areaId`, `rolId`, `activo`, `bloqueado`, `q`. **Hoy** (#16) devuelve sin filtros ni paginación `id`, `nombreCompleto`, `cargo`, `activo` y `rolIds[]` (roles activos); #17 agrega el resto |
-| POST | `/usuarios` | `SEGURIDAD · CREAR · todos` | BR-63, BR-64, BR-70 | Crea el usuario en Better Auth (API de servidor) y su perfil `usuario`: `{ correo, nombreCompleto, cargo, areaId, rolIds[] }`. No hay registro público |
+| POST | `/usuarios` | `SEGURIDAD · CREAR · todos` | BR-63, BR-64, BR-70 | Crea el usuario en Better Auth y su perfil `usuario`: `{ correo, nombreCompleto, cargo, areaId, rolIds[] }`; responde `201` con `{ usuario, contrasenaTemporal }` (se muestra una sola vez, `Cache-Control: no-store`) y el usuario debe cambiarla al entrar. Dar `rolIds` exige además `SEGURIDAD · CONFIGURAR` (`403 SIN_PERMISO`). Correo repetido → `409`; oficina o rol inexistente o inactivo → `422`. No hay registro público |
 | GET | `/usuarios/:id` | `SEGURIDAD · VER · todos` | BR-64 | Detalle con roles activos, `intentosFallidos` y `bloqueadoHasta` |
-| PATCH | `/usuarios/:id` | `SEGURIDAD · EDITAR · todos` | BR-41, BR-42, BR-50, BR-63, BR-70 | `nombreCompleto`, `cargo`, `areaId`, `activo`. Desactivar revoca sus sesiones; sus documentos asignados vuelven a la bandeja de la oficina, y los que le estaban devueltos como registrador pasan a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (`responsable` en `null`, BR-41). No se puede desactivar al jefe de una oficina activa sin nombrar antes otro jefe (`422`, BR-42) |
+| PATCH | `/usuarios/:id` | `SEGURIDAD · EDITAR · todos` | BR-41, BR-42, BR-50, BR-63, BR-70 | `nombreCompleto`, `cargo`, `areaId`, `activo`. Nadie sin `SEGURIDAD · CONFIGURAR` se cambia su propia oficina (`403`). Desactivar revoca sus sesiones; sus documentos asignados vuelven a la bandeja de la oficina, y los que le estaban devueltos como registrador pasan a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (`responsable` en `null`, BR-41). No se puede desactivar al jefe de una oficina activa sin nombrar antes otro jefe (`422`, BR-42) |
 | POST | `/usuarios/:id/desbloquear` | `SEGURIDAD · EDITAR · todos` | BR-63, BR-64 | Pone `intentosFallidos` en 0 y `bloqueadoHasta` en `null`. Evento `usuario.desbloquear` |
-| POST | `/usuarios/:id/restablecer-contrasena` | `SEGURIDAD · EDITAR · todos` | BR-63 | Genera una contraseña temporal que se muestra una sola vez y revoca las sesiones. Evento `usuario.restablecer_contrasena` (sin la contraseña) |
+| POST | `/usuarios/:id/restablecer-contrasena` | `SEGURIDAD · EDITAR · todos` | BR-63 | Genera una contraseña temporal que se muestra una sola vez (`{ contrasenaTemporal }`), revoca las sesiones y obliga a cambiarla. Quien no tiene `SEGURIDAD · CONFIGURAR` solo puede hacerlo con usuarios cuyos permisos cubre con alcance `TODAS` (`403 SIN_PERMISO`). Evento `usuario.restablecer_contrasena` (sin la contraseña) |
 | PUT | `/usuarios/:id/roles` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-63, BR-70 | Reemplaza los roles: `{ "rolIds": [ … ] }`. Un rol nuevo se inserta (o se reactiva si ya estaba inactivo) y uno quitado se **desactiva** (`usuario_rol.activo = false`); nunca se borra. Eventos `usuario_rol.asignar` y `usuario_rol.quitar` |
 | GET | `/roles` | `SEGURIDAD · VER · todos` | — | Roles (`codigo`, `nombre`, `activo`) |
 | POST | `/roles` | `SEGURIDAD · CREAR · todos` | BR-63 | Rol personalizado `{ codigo, nombre }` |
@@ -1081,3 +1082,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.5 | 2026-12-09 | Autenticación (issue #15): §1.2 solo quedan abiertas `sign-in/email`, `sign-out` y `get-session` (el resto responde `404`; `change-password` se abrirá con #17) y el token no viaja en el cuerpo; §1.3 CSRF con un middleware propio en `/api/v1` y `/api/auth` en lugar de `csrf()` de Hono; §2.1 respuestas del inicio de sesión (`401` genérico para cualquier rechazo, `429` con `Retry-After`); §5.1 campos que `/sesion` entrega hoy |
 | 0.6 | 2026-12-10 | Bitácora (issue #34): §1.1 aclara el alcance de `X-Request-Id`; §1.2 el inicio y el cierre de sesión quedan en la bitácora |
 | 0.7 | 2026-12-12 | RBAC (issue #16): `GET /sesion` entrega `roles` y `permisos` efectivos; `GET /usuarios` mínimo (`rolIds`); el alcance por tipo se rechaza hasta #18; `rolIds` repetidos o con roles inexistentes o inactivos → `422 VALIDACION`; usuario o rol inexistente → `404`; código de rol repetido → `409 RECURSO_DUPLICADO`; un `PUT` idéntico al estado actual responde `200` sin eventos; la salvaguarda del último administrador responde `422 REGLA_NEGOCIO` (`BR-63`) |
+| 0.8 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): `POST /sesion/contrasena` reemplaza a `change-password`; `/sesion` entrega `area`, `esJefeDe[]` y `debeCambiarContrasena` y, con contraseña temporal, el resto responde `403 CAMBIO_CONTRASENA_REQUERIDO`; el alta devuelve la contraseña temporal una sola vez; `403 SIN_PERMISO` al dar roles sin `CONFIGURAR`, al restablecer a quien tiene más permisos y al cambiarse la propia oficina; el tercero con identificación repetida responde `409 RECURSO_DUPLICADO` |

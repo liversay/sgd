@@ -1,3 +1,5 @@
+import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
+import type { ServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +28,8 @@ const deSesion = {
   perfiles: new RepositorioPerfilesEnMemoria(),
   permisos: new RepositorioPermisosEnMemoria(),
   seguridad: {} as ServicioSeguridad,
+  catalogos: {} as ServicioCatalogos,
+  usuarios: {} as ServicioUsuarios,
   origenesConfiables: [],
 };
 const conexiones: ReturnType<typeof crearConexion>[] = [];

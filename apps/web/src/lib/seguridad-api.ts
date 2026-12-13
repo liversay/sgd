@@ -29,7 +29,7 @@ export class ErrorApi extends Error {
   }
 }
 
-async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
+export async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
   const respuesta = await fetch(`/api/v1${ruta}`, {
     method: metodo,
     headers: cuerpo === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -43,6 +43,8 @@ async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise
       error.data?.error.mensaje ?? 'No se pudo completar la operación.',
     );
   }
+  // `204`: sin cuerpo.
+  if (respuesta.status === 204) return undefined as T;
   return ((await respuesta.json()) as { datos: T }).datos;
 }
 
