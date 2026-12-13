@@ -19,7 +19,7 @@ export class RepositorioCatalogosEnMemoria implements RepositorioCatalogos {
     const area = this.areas.find((a) => a.id === id);
     return area ? { area: { ...area }, usuarios: [] } : null;
   }
-  async listarAreasTx(_tx: Transaccion) {
+  async listarAreasTx() {
     return this.listarAreas();
   }
   async existeCodigoDeArea(_tx: Transaccion, codigo: string) {
