@@ -6,7 +6,7 @@ import type { Rbac } from '../middleware/rbac.js';
 import { actorDe, cuerpoDe } from './http.js';
 import '../contexto-usuario.js';
 
-const cuerpoContrasena = z.object({ actual: z.string(), nueva: z.string() });
+const cuerpoContrasena = z.object({ actual: z.string().max(128), nueva: z.string().max(128) });
 
 /** `/api/v1/sesion` (docs/05 §5.1): quién es el usuario actual, qué puede hacer y cambio de contraseña. */
 export function crearRutasSesion({ soloSesion }: Rbac, usuarios: ServicioUsuarios): Hono {

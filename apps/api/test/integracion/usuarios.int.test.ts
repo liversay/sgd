@@ -342,3 +342,100 @@ describe('edición, desactivación y desbloqueo (BR-42, BR-61)', () => {
     ).toBe(422);
   });
 });
+
+describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
+  /** Un usuario con SEGURIDAD · VER, CREAR y EDITAR, pero sin CONFIGURAR. */
+  async function rrhh() {
+    const creado = await llamar(admin.cookie, 'POST', '/roles', {
+      codigo: `RRHH${Date.now()}`,
+      nombre: 'Recursos humanos',
+    });
+    const { id } = (await creado.json()).datos;
+    const permisos = ['VER', 'CREAR', 'EDITAR'].map((accion) => ({
+      modulo: 'SEGURIDAD',
+      accion,
+      alcanceOficina: 'TODAS',
+    }));
+    expect((await llamar(admin.cookie, 'PUT', `/roles/${id}/permisos`, { permisos })).status).toBe(
+      200,
+    );
+    const usuario = await entrar();
+    await consultar(
+      base.urlApp,
+      `INSERT INTO usuario_rol (usuario_id, rol_id) VALUES ('${usuario.id}', '${id}')`,
+    );
+    return usuario;
+  }
+
+  it('BR-60: crear usuarios no basta para darles roles; sin roles sí', async () => {
+    const operador = await rrhh();
+    const cuerpo = {
+      correo: correoNuevo(),
+      nombreCompleto: 'Pedro Sola',
+      rolIds: [await rolId('ADMIN')],
+    };
+
+    const conRoles = await llamar(operador.cookie, 'POST', '/usuarios', cuerpo);
+    expect(conRoles.status).toBe(403);
+    expect((await conRoles.json()).error.codigo).toBe('SIN_PERMISO');
+    expect(
+      await consultar(base.urlApp, `SELECT 1 FROM "user" WHERE email = '${cuerpo.correo}'`),
+    ).toEqual([]);
+    expect(
+      (await llamar(operador.cookie, 'POST', '/usuarios', { ...cuerpo, rolIds: [] })).status,
+    ).toBe(201);
+  });
+
+  it('BR-61: sin configurar la seguridad no se restablece la contraseña de quien tiene más permisos', async () => {
+    const operador = await rrhh();
+    const otroAdmin = await entrar('ADMIN');
+    const comun = await entrar();
+    const antes = await sesionesDe(base.urlApp, otroAdmin.id);
+
+    const r = await llamar(
+      operador.cookie,
+      'POST',
+      `/usuarios/${otroAdmin.id}/restablecer-contrasena`,
+    );
+
+    expect(r.status).toBe(403);
+    expect((await r.json()).error.codigo).toBe('SIN_PERMISO');
+    expect(await sesionesDe(base.urlApp, otroAdmin.id)).toBe(antes);
+    expect((await iniciarSesion(api.app, otroAdmin.email, CONTRASENA)).status).toBe(200);
+    expect(
+      (await llamar(operador.cookie, 'POST', `/usuarios/${comun.id}/restablecer-contrasena`))
+        .status,
+    ).toBe(200);
+    expect(
+      (await llamar(admin.cookie, 'POST', `/usuarios/${otroAdmin.id}/restablecer-contrasena`))
+        .status,
+    ).toBe(200);
+  });
+});
+
+describe('intentos con la contraseña actual (BR-64)', () => {
+  it('BR-64: errar la actual varias veces bloquea la cuenta y cierra sus sesiones', async () => {
+    const victima = await entrar('CONSULTA');
+    const intento = (actual: string) =>
+      llamar(victima.cookie, 'POST', '/sesion/contrasena', {
+        actual,
+        nueva: 'caballo-grapa-nube-77',
+      });
+
+    for (let i = 0; i < 5; i++) expect((await intento('incorrecta-1234')).status).toBe(422);
+
+    expect((await estadoDe(base.urlApp, victima.id)).bloqueado_hasta).not.toBeNull();
+    expect(await sesionesDe(base.urlApp, victima.id)).toBe(0);
+    expect((await iniciarSesion(api.app, victima.email, CONTRASENA)).status).toBe(401);
+    expect((await eventos('usuario.bloquear')).at(-1)!.entidad_id).toBe(victima.id);
+  });
+
+  it('TEC: la contraseña actual de más de 128 caracteres se rechaza antes de verificarla', async () => {
+    const { cookie } = await entrar();
+    const r = await llamar(cookie, 'POST', '/sesion/contrasena', {
+      actual: 'x'.repeat(129),
+      nueva: 'caballo-grapa-nube-77',
+    });
+    expect(r.status).toBe(422);
+  });
+});

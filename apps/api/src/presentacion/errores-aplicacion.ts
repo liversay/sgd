@@ -4,6 +4,7 @@ import {
   ErrorDeValidacion,
   ErrorDuplicado,
   ErrorNoEncontrado,
+  ErrorSinPermiso,
 } from '../aplicacion/errores.js';
 import { responderError } from './errores.js';
 
@@ -37,6 +38,9 @@ export function responderErrorDeAplicacion(c: Context, error: unknown): Response
   }
   if (error instanceof ErrorNoEncontrado) {
     return responderError(c, 404, 'NO_ENCONTRADO', error.message);
+  }
+  if (error instanceof ErrorSinPermiso) {
+    return responderError(c, 403, 'SIN_PERMISO', error.message);
   }
   if (error instanceof ErrorDuplicado) {
     return responderError(c, 409, 'RECURSO_DUPLICADO', error.message);

@@ -1,6 +1,12 @@
 import { motivoDeRechazo } from '../../dominio/seguridad/politica-contrasena.js';
 import type { Reloj } from '../autenticacion/puertos.js';
-import { normalizarEmail } from '../autenticacion/inicio-sesion.js';
+import {
+  normalizarEmail,
+  reiniciarIntentos,
+  reservarIntento,
+  type Dependencias as DependenciasAcceso,
+} from '../autenticacion/inicio-sesion.js';
+import type { Parametros, RepositorioUsuarios } from '../autenticacion/puertos.js';
 import type {
   Bitacora,
   JsonEstructurado,
@@ -12,9 +18,11 @@ import {
   ErrorDeValidacion,
   ErrorDuplicado,
   ErrorNoEncontrado,
+  ErrorSinPermiso,
   type DetalleError,
 } from '../errores.js';
-import type { RepositorioSeguridad } from '../seguridad/puertos.js';
+import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
+import type { RepositorioPermisos, RepositorioSeguridad } from '../seguridad/puertos.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
 import type {
   Credenciales,
@@ -29,6 +37,10 @@ export type DependenciasUsuarios = {
   usuarios: RepositorioAdministracionUsuarios;
   seguridad: RepositorioSeguridad;
   credenciales: Credenciales;
+  /** Permisos efectivos de otro usuario: nadie actúa sobre quien tiene más poder que él. */
+  permisos: RepositorioPermisos;
+  /** El contador de intentos fallidos del inicio de sesión también cubre la contraseña actual. */
+  acceso: { usuarios: RepositorioUsuarios; parametros: Parametros };
   reloj: Reloj;
   nuevoId: () => string;
 };
@@ -51,6 +63,9 @@ const perfilJson = (u: UsuarioFila): JsonEstructurado => ({
   activo: u.activo,
 });
 
+/** Quien actúa, con los permisos que la petición ya calculó. */
+export type ActorConPermisos = Actor & { permisos: PermisosEfectivos };
+
 export function crearServicioUsuarios(deps: DependenciasUsuarios) {
   const {
     unidadDeTrabajo,
@@ -61,6 +76,7 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
     reloj,
     nuevoId,
   } = deps;
+  const acceso: DependenciasAcceso = { ...deps.acceso, reloj, unidadDeTrabajo, bitacora };
 
   const registrar = (
     tx: Transaccion,
@@ -101,8 +117,15 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
         areaId?: string | null;
         rolIds: string[];
       },
-      actor: Actor,
+      actor: ActorConPermisos,
     ): Promise<{ usuario: UsuarioFila; contrasenaTemporal: string }> {
+      // Dar roles es configurar la seguridad: crear usuarios no basta (como en `PUT /usuarios/:id/roles`).
+      if (
+        entrada.rolIds.length > 0 &&
+        !actor.permisos.permite('SEGURIDAD', 'CONFIGURAR', { clase: 'todos' })
+      ) {
+        throw new ErrorSinPermiso('Asignar roles exige el permiso de configurar la seguridad.');
+      }
       const correo = normalizarEmail(entrada.correo);
       const nombreCompleto = entrada.nombreCompleto.trim();
       const detalles: DetalleError[] = [];
@@ -281,10 +304,21 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
     },
 
     /** Genera una contraseña temporal, revoca las sesiones y obliga a cambiarla. */
-    async restablecerContrasena(id: string, actor: Actor): Promise<{ contrasenaTemporal: string }> {
+    async restablecerContrasena(
+      id: string,
+      actor: ActorConPermisos,
+    ): Promise<{ contrasenaTemporal: string }> {
       const { contrasena, hash } = await credenciales.temporal();
       await unidadDeTrabajo.ejecutar(async (tx) => {
         await cargar(tx, id);
+        // Restablecer da acceso a la cuenta. Quien configura la seguridad ya puede darse cualquier
+        // rol; el resto no puede tomar la cuenta de alguien con más permisos que él.
+        const configura = actor.permisos.permite('SEGURIDAD', 'CONFIGURAR', { clase: 'todos' });
+        if (!configura && !actor.permisos.cubre((await deps.permisos.efectivosDe(id)).permisos)) {
+          throw new ErrorSinPermiso(
+            'No puede restablecer la contraseña de un usuario con más permisos que usted.',
+          );
+        }
         await repo.fijarContrasena(tx, id, hash, true, actor.usuarioId);
         await repo.revocarSesiones(tx, id);
         // Nunca la contraseña, ni su hash, en la bitácora.
@@ -293,38 +327,53 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
       return { contrasenaTemporal: contrasena };
     },
 
-    /** El propio usuario cambia su contraseña: exige la actual y cierra sus demás sesiones. */
+    /**
+     * El propio usuario cambia su contraseña: exige la actual y cierra sus demás sesiones. Un error
+     * de la actual cuenta como un intento fallido del inicio de sesión (BR-64): quien tenga una
+     * sesión robada no puede adivinar la contraseña sin que se bloquee la cuenta.
+     */
     async cambiarContrasena(
       entrada: { actual: string; nueva: string; sesionId?: string },
       actor: Actor,
     ): Promise<void> {
+      const yo = await repo.porId(actor.usuarioId);
+      if (!yo) throw new ErrorNoEncontrado('El usuario no existe.');
+      // Lo que no depende de la contraseña actual se comprueba antes y no gasta intentos.
+      const motivo = motivoDeRechazo(entrada.nueva, {
+        email: yo.correo,
+        nombreCompleto: yo.nombreCompleto,
+      });
+      if (motivo) throw new ErrorDeValidacion([invalido('nueva', 'politica', motivo)]);
+      if (entrada.nueva === entrada.actual) {
+        throw new ErrorDeValidacion([
+          invalido('nueva', 'igual', 'La nueva contraseña debe ser distinta de la actual.'),
+        ]);
+      }
+      const incorrecta = () =>
+        new ErrorDeValidacion([
+          invalido('actual', 'incorrecta', 'La contraseña actual no es correcta.'),
+        ]);
+
+      // El intento se cuenta antes de verificar; con la cuenta bloqueada ni se verifica.
+      const permitido = await reservarIntento(acceso, yo.correo, actor.contexto, (usuarioId) =>
+        unidadDeTrabajo.ejecutar((tx) => repo.revocarSesiones(tx, usuarioId)),
+      );
+      if (!permitido) throw incorrecta();
+
       await unidadDeTrabajo.ejecutar(async (tx) => {
-        const usuario = await cargar(tx, actor.usuarioId);
-        const hash = await repo.hashDeContrasena(tx, usuario.id);
-        if (!hash || !(await credenciales.verificar(hash, entrada.actual))) {
-          throw new ErrorDeValidacion([
-            invalido('actual', 'incorrecta', 'La contraseña actual no es correcta.'),
-          ]);
-        }
-        const motivo = motivoDeRechazo(entrada.nueva, {
-          email: usuario.correo,
-          nombreCompleto: usuario.nombreCompleto,
-        });
-        if (motivo) throw new ErrorDeValidacion([invalido('nueva', 'politica', motivo)]);
-        if (entrada.nueva === entrada.actual) {
-          throw new ErrorDeValidacion([
-            invalido('nueva', 'igual', 'La nueva contraseña debe ser distinta de la actual.'),
-          ]);
-        }
+        const hash = await repo.hashDeContrasena(tx, yo.id);
+        if (!hash || !(await credenciales.verificar(hash, entrada.actual))) throw incorrecta();
+        await reiniciarIntentos(acceso, tx, yo.id, actor.contexto);
         await repo.fijarContrasena(
           tx,
-          usuario.id,
+          yo.id,
           await credenciales.hashear(entrada.nueva),
           false,
           actor.usuarioId,
         );
-        await repo.revocarSesiones(tx, usuario.id, entrada.sesionId);
-        await registrar(tx, actor, 'usuario.cambiar_contrasena', 'usuario', usuario.id, null, null);
+        await repo.revocarSesiones(tx, yo.id, entrada.sesionId);
+        // Al final: el candado de la bitácora dura hasta el COMMIT.
+        await registrar(tx, actor, 'usuario.cambiar_contrasena', 'usuario', yo.id, null, null);
       });
     },
   };

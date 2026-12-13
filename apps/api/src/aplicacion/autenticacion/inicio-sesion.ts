@@ -8,7 +8,7 @@ import type {
 import { estaBloqueada, trasFalloDeInicio, trasInicioCorrecto } from './politica-bloqueo.js';
 import type { EstadoCuenta, Parametros, Reloj, RepositorioUsuarios } from './puertos.js';
 
-type Dependencias = {
+export type Dependencias = {
   usuarios: RepositorioUsuarios;
   parametros: Parametros;
   reloj: Reloj;
@@ -104,6 +104,20 @@ export async function registrarInicioCorrecto(
     });
     await registrarEventos(deps, tx, contexto, eventos);
   });
+}
+
+/**
+ * BR-64: reinicia el contador dentro de `tx` (p. ej. al cambiar la contraseña con la actual
+ * correcta) y registra el desbloqueo si había un bloqueo. Los eventos propios van después.
+ */
+export async function reiniciarIntentos(
+  deps: Dependencias,
+  tx: Transaccion,
+  usuarioId: string,
+  contexto: ContextoAuditoria,
+): Promise<void> {
+  const cambio = await actualizarEstado(deps, tx, usuarioId, () => trasInicioCorrecto());
+  if (cambio) await registrarEventos(deps, tx, contexto, eventosDeBloqueo(usuarioId, cambio));
 }
 
 /**

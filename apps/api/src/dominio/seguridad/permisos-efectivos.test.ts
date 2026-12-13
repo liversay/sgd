@@ -72,3 +72,35 @@ describe('PermisosEfectivos.permite (BR-60, BR-61, BR-65)', () => {
     expect(p.todos()).toEqual([a, b]);
   });
 });
+
+describe('PermisosEfectivos.cubre (BR-60, BR-61)', () => {
+  it('BR-61: no cubre lo que no tiene y cubre un conjunto vacío', () => {
+    expect(new PermisosEfectivos([]).cubre([permiso({})])).toBe(false);
+    expect(new PermisosEfectivos([]).cubre([])).toBe(true);
+  });
+
+  it('BR-60: «todos» cubre una categoría y un tipo; una categoría cubre sus tipos; no al revés', () => {
+    const todos = new PermisosEfectivos([permiso({})]);
+    const valor = new PermisosEfectivos([permiso({ categoria: 'VALOR' })]);
+    const tipo = new PermisosEfectivos([permiso({ tipoDocumentoId: 't1' })]);
+    expect(todos.cubre([permiso({ categoria: 'VALOR' }), permiso({ tipoDocumentoId: 't1' })])).toBe(
+      true,
+    );
+    expect(valor.cubre([permiso({ categoria: 'VALOR' })])).toBe(true);
+    expect(valor.cubre([permiso({ tipoDocumentoId: 't1', categoria: 'VALOR' })])).toBe(true);
+    expect(valor.cubre([permiso({})])).toBe(false);
+    expect(valor.cubre([permiso({ categoria: 'ADMINISTRATIVO' })])).toBe(false);
+    expect(tipo.cubre([permiso({ tipoDocumentoId: 't1' })])).toBe(true);
+    expect(tipo.cubre([permiso({ tipoDocumentoId: 't2' })])).toBe(false);
+    expect(tipo.cubre([permiso({ categoria: 'VALOR' })])).toBe(false);
+  });
+
+  it('BR-65: PROPIA no cubre TODAS, pero sí PROPIA', () => {
+    const propia = new PermisosEfectivos([permiso({ alcanceOficina: 'PROPIA' })]);
+    expect(propia.cubre([permiso({ alcanceOficina: 'TODAS' })])).toBe(false);
+    expect(propia.cubre([permiso({ alcanceOficina: 'PROPIA' })])).toBe(true);
+    expect(
+      new PermisosEfectivos([permiso({})]).cubre([permiso({ alcanceOficina: 'PROPIA' })]),
+    ).toBe(true);
+  });
+});

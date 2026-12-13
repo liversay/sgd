@@ -73,6 +73,8 @@ export function prepararApi({
       usuarios: new RepositorioAdministracionUsuariosPg(db),
       seguridad: repositorioSeguridad,
       credenciales: credencialesBetterAuth,
+      permisos: new RepositorioPermisosPg(db),
+      acceso: { usuarios: new RepositorioUsuariosDrizzle(db), parametros: parametros },
       reloj,
       nuevoId: uuidV7,
     }),

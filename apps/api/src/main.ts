@@ -58,6 +58,11 @@ try {
       usuarios: new RepositorioAdministracionUsuariosPg(conexion),
       seguridad: repositorioSeguridad,
       credenciales: credencialesBetterAuth,
+      permisos: new RepositorioPermisosPg(conexion),
+      acceso: {
+        usuarios: new RepositorioUsuariosDrizzle(conexion),
+        parametros: new ParametrosPorDefecto(),
+      },
       reloj,
       nuevoId: uuidV7,
     }),

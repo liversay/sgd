@@ -6,13 +6,40 @@ import {
   credencialesFalsas,
 } from '../../../test/falsos/repositorio-administracion-usuarios-en-memoria.js';
 import { RepositorioSeguridadEnMemoria } from '../../../test/falsos/repositorio-seguridad-en-memoria.js';
-import { ErrorDeRegla, ErrorDeValidacion, ErrorDuplicado, ErrorNoEncontrado } from '../errores.js';
+import {
+  ErrorDeRegla,
+  ErrorDeValidacion,
+  ErrorDuplicado,
+  ErrorNoEncontrado,
+  ErrorSinPermiso,
+} from '../errores.js';
+import { RepositorioPermisosEnMemoria } from '../../../test/falsos/repositorio-permisos-en-memoria.js';
+import { RepositorioUsuariosEnMemoria } from '../../../test/falsos/repositorio-usuarios-en-memoria.js';
+import { ParametrosEnMemoria } from '../../../test/falsos/parametros-en-memoria.js';
+import { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
-import { crearServicioUsuarios } from './servicio-usuarios.js';
+import { crearServicioUsuarios, type ActorConPermisos } from './servicio-usuarios.js';
 
-const actor: Actor = {
+const contexto = { ip: null, userAgent: null, requestId: null };
+const permisosDe = (acciones: readonly ('VER' | 'CREAR' | 'EDITAR' | 'CONFIGURAR')[]) =>
+  new PermisosEfectivos(
+    acciones.map((accion) => ({
+      modulo: 'SEGURIDAD' as const,
+      accion,
+      categoria: null,
+      tipoDocumentoId: null,
+      alcanceOficina: 'TODAS' as const,
+    })),
+  );
+const actor: ActorConPermisos = {
   usuarioId: 'admin',
-  contexto: { ip: null, userAgent: null, requestId: null },
+  contexto,
+  permisos: permisosDe(['VER', 'CREAR', 'EDITAR', 'CONFIGURAR']),
+};
+const soloCrear: ActorConPermisos = {
+  usuarioId: 'rrhh',
+  contexto,
+  permisos: permisosDe(['VER', 'CREAR', 'EDITAR']),
 };
 const AHORA = new Date('2026-12-13T12:00:00Z');
 
@@ -20,6 +47,9 @@ let seg: RepositorioSeguridadEnMemoria;
 let repo: RepositorioAdministracionUsuariosEnMemoria;
 let bitacora: BitacoraEnMemoria;
 let servicio: ReturnType<typeof crearServicioUsuarios>;
+let acceso: RepositorioUsuariosEnMemoria;
+let porUsuario: ConstructorParameters<typeof RepositorioPermisosEnMemoria>[0];
+let reloj: RelojFalso;
 let n: number;
 const acciones = () => bitacora.registros.map((r) => r.evento.accion);
 
@@ -28,6 +58,8 @@ beforeEach(() => {
   repo = new RepositorioAdministracionUsuariosEnMemoria(seg);
   bitacora = new BitacoraEnMemoria();
   n = 0;
+  acceso = new RepositorioUsuariosEnMemoria();
+  reloj = new RelojFalso(AHORA);
   seg.roles = [
     { id: 'rol-admin', codigo: 'ADMIN', nombre: 'Administrador', activo: true },
     { id: 'rol-reg', codigo: 'REGISTRADOR', nombre: 'Registrador', activo: true },
@@ -52,10 +84,20 @@ beforeEach(() => {
     usuarios: repo,
     seguridad: seg,
     credenciales: credencialesFalsas,
-    reloj: new RelojFalso(AHORA),
+    permisos: new RepositorioPermisosEnMemoria((porUsuario = {})),
+    acceso: { usuarios: acceso, parametros: new ParametrosEnMemoria() },
+    reloj,
     nuevoId: () => `id-${++n}`,
   });
 });
+
+/** Registra el usuario en el contador de intentos del inicio de sesión, como hace la base. */
+const conAcceso = (id: string, email: string) =>
+  acceso.agregar({
+    usuarioId: id,
+    email,
+    perfil: { activo: true, estado: { intentosFallidos: 0, bloqueadoHasta: null } },
+  });
 
 const nuevo = (extra = {}) => ({
   correo: ' Ana@SGD.test ',
@@ -232,6 +274,7 @@ describe('desbloqueo, restablecimiento y cambio de contraseña (BR-64)', () => {
   it('BR-64: cambiar la contraseña exige la actual, aplica la política y cierra las demás sesiones', async () => {
     const { usuario } = await servicio.crear(nuevo(), actor);
     const yo: Actor = { ...actor, usuarioId: usuario.id };
+    conAcceso(usuario.id, usuario.correo);
     repo.sesiones = [
       { usuarioId: usuario.id, sesionId: 'esta' },
       { usuarioId: usuario.id, sesionId: 'otra' },
@@ -267,5 +310,83 @@ describe('desbloqueo, restablecimiento y cambio de contraseña (BR-64)', () => {
 
   it('TEC: el contexto del usuario sale del repositorio', async () => {
     expect(await servicio.contexto('x')).toEqual({ area: null, esJefeDe: [] });
+  });
+});
+
+describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
+  it('BR-60: sin SEGURIDAD · CONFIGURAR no se crean usuarios con roles, pero sí sin roles', async () => {
+    await expect(servicio.crear(nuevo(), soloCrear)).rejects.toBeInstanceOf(ErrorSinPermiso);
+    expect(repo.filas).toEqual([]);
+    const r = await servicio.crear(nuevo({ rolIds: [] }), soloCrear);
+    expect(r.usuario.rolIds).toEqual([]);
+  });
+
+  it('BR-61: no se restablece la contraseña de quien tiene más permisos que quien actúa', async () => {
+    const { usuario: admin } = await servicio.crear(nuevo({ rolIds: ['rol-admin'] }), actor);
+    porUsuario![admin.id] = { roles: [], permisos: actor.permisos.todos() };
+    const { usuario: raso } = await servicio.crear(
+      nuevo({ correo: 'b@sgd.test', rolIds: [] }),
+      actor,
+    );
+    bitacora.registros.length = 0;
+
+    await expect(servicio.restablecerContrasena(admin.id, soloCrear)).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
+    expect(acciones()).toEqual([]);
+    expect(repo.filas[0]!.hash).toBe('hash:Temporal-Aleatoria-1');
+    // A un usuario sin permisos sí; y un administrador puede con cualquiera.
+    await servicio.restablecerContrasena(raso.id, soloCrear);
+    await servicio.restablecerContrasena(admin.id, actor);
+    expect(acciones()).toEqual([
+      'usuario.restablecer_contrasena',
+      'usuario.restablecer_contrasena',
+    ]);
+  });
+});
+
+describe('intentos con la contraseña actual (BR-64)', () => {
+  it('BR-64: errar la actual cuenta como un intento fallido y al llegar al máximo bloquea y cierra sesiones', async () => {
+    const { usuario } = await servicio.crear(nuevo({ rolIds: [] }), actor);
+    conAcceso(usuario.id, usuario.correo);
+    repo.sesiones = [{ usuarioId: usuario.id, sesionId: 'esta' }];
+    const yo: Actor = { ...actor, usuarioId: usuario.id };
+    const intento = () =>
+      servicio.cambiarContrasena({ actual: 'incorrecta-123', nueva: 'caballo-grapa-nube-77' }, yo);
+
+    for (let i = 0; i < 5; i++) await expect(intento()).rejects.toBeInstanceOf(ErrorDeValidacion);
+
+    expect(acceso.estado(usuario.id)?.bloqueadoHasta).not.toBeNull();
+    expect(acciones()).toContain('usuario.bloquear');
+    expect(repo.sesiones).toEqual([]);
+    // Bloqueada: ni la contraseña correcta sirve.
+    await expect(
+      servicio.cambiarContrasena(
+        { actual: 'Temporal-Aleatoria-1', nueva: 'caballo-grapa-nube-77' },
+        yo,
+      ),
+    ).rejects.toMatchObject({ detalles: [{ campo: 'actual' }] });
+    expect(repo.filas[0]!.hash).toBe('hash:Temporal-Aleatoria-1');
+  });
+
+  it('BR-64: acertar la actual reinicia el contador; una nueva rechazada por la política no gasta intentos', async () => {
+    const { usuario } = await servicio.crear(nuevo({ rolIds: [] }), actor);
+    conAcceso(usuario.id, usuario.correo);
+    const yo: Actor = { ...actor, usuarioId: usuario.id };
+    await expect(
+      servicio.cambiarContrasena({ actual: 'incorrecta-123', nueva: 'caballo-grapa-nube-77' }, yo),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
+    expect(acceso.estado(usuario.id)?.intentosFallidos).toBe(1);
+    await expect(
+      servicio.cambiarContrasena({ actual: 'Temporal-Aleatoria-1', nueva: 'corta' }, yo),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
+    expect(acceso.estado(usuario.id)?.intentosFallidos).toBe(1);
+
+    await servicio.cambiarContrasena(
+      { actual: 'Temporal-Aleatoria-1', nueva: 'caballo-grapa-nube-77' },
+      yo,
+    );
+
+    expect(acceso.estado(usuario.id)).toEqual({ intentosFallidos: 0, bloqueadoHasta: null });
   });
 });

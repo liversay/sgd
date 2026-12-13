@@ -34,3 +34,11 @@ export class ErrorDuplicado extends Error {
     this.name = 'ErrorDuplicado';
   }
 }
+
+/** La persona tiene permiso para la ruta, pero no para esta operación sobre este recurso. */
+export class ErrorSinPermiso extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'ErrorSinPermiso';
+  }
+}
