@@ -1,0 +1,3 @@
+ALTER TABLE "notificacion" ADD COLUMN "etapa_id" uuid;--> statement-breakpoint
+ALTER TABLE "notificacion" ADD CONSTRAINT "notificacion_etapa_id_etapa_id_fk" FOREIGN KEY ("etapa_id") REFERENCES "public"."etapa"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "notificacion_config_flujo" ON "notificacion" USING btree ("usuario_id","etapa_id") WHERE "notificacion"."tipo" = 'CONFIG_FLUJO';

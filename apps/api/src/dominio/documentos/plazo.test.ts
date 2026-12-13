@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { anioEnPanama, calcularVencimiento, formatearNumero } from './plazo.js';
+import {
+  anioEnPanama,
+  calcularSemaforo,
+  calcularVencimiento,
+  diasHabilesCompletos,
+  formatearNumero,
+  umbralDeAviso,
+} from './plazo.js';
 
 const FERIADOS = new Set(['2026-12-08', '2026-12-25', '2027-01-01']);
 // Panamá es UTC-5 todo el año: el final del día local es 04:59:59.999 UTC del día siguiente.
@@ -46,5 +53,53 @@ describe('TEC: anioEnPanama y formatearNumero (BR-01, BR-02, BR-90)', () => {
   it('el número lleva el año y el correlativo de 6 dígitos', () => {
     expect(formatearNumero(2026, 1)).toBe('SGD-2026-000001');
     expect(formatearNumero(2027, 123456)).toBe('SGD-2027-123456');
+  });
+});
+
+describe('TEC: días hábiles completos y semáforo (BR-45, BR-47, BR-90)', () => {
+  const feriados = new Set(['2026-12-08', '2026-12-25', '2027-01-01']);
+
+  it('el día de entrada y el día en curso no cuentan; el fin de semana tampoco', () => {
+    const lunes = new Date('2026-12-14T14:00:00Z');
+    expect(diasHabilesCompletos(lunes, new Date('2026-12-15T22:00:00Z'), feriados)).toBe(0);
+    expect(diasHabilesCompletos(lunes, new Date('2026-12-16T05:01:00Z'), feriados)).toBe(1);
+    // Viernes → lunes: el sábado y el domingo no cuentan.
+    const viernes = new Date('2026-12-11T15:00:00Z');
+    expect(diasHabilesCompletos(viernes, new Date('2026-12-15T05:01:00Z'), feriados)).toBe(1);
+  });
+
+  it('los feriados no cuentan y los días son de Panamá, no de UTC', () => {
+    const lunes = new Date('2026-12-07T14:00:00Z');
+    // El martes 8 es feriado: al llegar el jueves 10 completó el miércoles 9.
+    expect(diasHabilesCompletos(lunes, new Date('2026-12-10T05:01:00Z'), feriados)).toBe(1);
+    // Jueves 22:30 de Panamá es viernes 03:30 UTC: el día de entrada es el jueves.
+    const tarde = new Date('2026-12-04T03:30:00Z');
+    expect(diasHabilesCompletos(tarde, new Date('2026-12-05T05:01:00Z'), feriados)).toBe(1);
+  });
+
+  it('el umbral de aviso es floor(plazo × porcentaje)', () => {
+    for (const [plazo, pct, umbral] of [
+      [30, 75, 22],
+      [30, 50, 15],
+      [30, 99, 29],
+      [10, 75, 7],
+      [1, 75, 0],
+    ] as const) {
+      expect(umbralDeAviso(plazo, pct)).toBe(umbral);
+    }
+  });
+
+  it('en tiempo, por vencer y vencido según el umbral y el vencimiento', () => {
+    const ingreso = new Date('2026-11-16T14:00:00Z');
+    const vence = calcularVencimiento(ingreso, 30, feriados);
+    const base = { ingreso, vence, plazoDias: 30, porcentaje: 75, feriados };
+    expect(calcularSemaforo({ ...base, ahora: new Date('2026-12-17T23:00:00Z') })).toBe(
+      'EN_TIEMPO',
+    );
+    expect(calcularSemaforo({ ...base, ahora: new Date('2026-12-18T05:01:00Z') })).toBe(
+      'POR_VENCER',
+    );
+    expect(calcularSemaforo({ ...base, ahora: vence })).toBe('POR_VENCER');
+    expect(calcularSemaforo({ ...base, ahora: new Date(vence.getTime() + 1) })).toBe('VENCIDO');
   });
 });

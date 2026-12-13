@@ -45,6 +45,8 @@ export function crearRutasConfiguracion(
           (await cuerpoDe(c, cuerpo)) as { fecha: unknown; descripcion: unknown },
           actorDe(c),
         ),
+        // BR-46: el job recalcula los plazos en curso.
+        recalculoPendiente: true,
       },
       201,
     ),
@@ -53,6 +55,7 @@ export function crearRutasConfiguracion(
     const id = idDeRuta(c);
     return c.json({
       datos: await servicio.editarFeriado(id, await cuerpoDe(c, cuerpo), actorDe(c)),
+      recalculoPendiente: true,
     });
   });
 

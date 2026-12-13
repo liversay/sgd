@@ -1,3 +1,7 @@
+import { crearServicioNotificaciones } from './aplicacion/notificaciones/servicio-notificaciones.js';
+import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioSeguimiento } from './aplicacion/tramitacion/servicio-seguimiento.js';
+import { RepositorioNotificacionesPg } from './infraestructura/db/notificaciones-pg.js';
 import { crearServicioTramitacion } from './aplicacion/tramitacion/servicio-tramitacion.js';
 import { crearAvisoDeEtapa } from './aplicacion/tramitacion/avisos.js';
 import { RepositorioTramitacionPg } from './infraestructura/db/tramitacion-pg.js';
@@ -61,6 +65,10 @@ try {
     ...auditoria,
     repositorio: new RepositorioConfiguracionPg(conexion),
     nuevoId: uuidV7,
+    // BR-46, BR-90: un cambio de feriados o de plazo recalcula los documentos en curso.
+    alCambiarPlazos: (motivo) => {
+      void plazos.ejecutar(motivo).catch((e: unknown) => console.error('Job de plazos:', e));
+    },
   });
   const repositorioTipos = new RepositorioTiposPg(conexion);
   const repositorioTramitacion = new RepositorioTramitacionPg(conexion);
@@ -86,6 +94,17 @@ try {
     new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha));
   const plazoOficinaDias = async () =>
     Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor);
+  const porcentajeAviso = async () =>
+    Number((await configuracion.parametroPorClave('semaforo_porcentaje_aviso')).valor);
+  const plazos = crearServicioPlazos({
+    ...auditoria,
+    tramitacion: repositorioTramitacion,
+    reloj,
+    nuevoId: uuidV7,
+    feriadosActivos,
+    plazoOficinaDias,
+    porcentajeAviso,
+  });
   const tramitacion = crearServicioTramitacion({
     ...auditoria,
     documentos: repositorioDocumentos,
@@ -96,6 +115,18 @@ try {
     feriadosActivos,
     plazoOficinaDias,
     nuevoId: uuidV7,
+  });
+  const seguimiento = crearServicioSeguimiento({
+    documentos,
+    tramitacion: repositorioTramitacion,
+    reloj,
+    feriadosActivos,
+    plazoOficinaDias,
+    porcentajeAviso,
+  });
+  const notificaciones = crearServicioNotificaciones({
+    repositorio: new RepositorioNotificacionesPg(conexion),
+    detalleVisible: documentos.detalle,
   });
   const flujos = crearServicioFlujos({
     ...auditoria,
@@ -119,6 +150,8 @@ try {
   const app = crearApp({
     flujos,
     tramitacion,
+    seguimiento,
+    notificaciones,
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
@@ -167,12 +200,20 @@ try {
     await conexion.$client.end();
     throw error;
   });
+  // docs/07 §8.4: el job de plazos corre cada `job_plazos_minutos` y una vez al arrancar.
+  const correrJob = () =>
+    void plazos.ejecutar().catch((e: unknown) => console.error('Job de plazos:', e));
+  const minutos = Number((await configuracion.parametroPorClave('job_plazos_minutos')).valor);
+  const temporizador = setInterval(correrJob, minutos * 60_000);
+  temporizador.unref();
+  correrJob();
   const servidor = serve({ fetch: app.fetch, port: puerto }, ({ port }) =>
     console.log(`API escuchando en el puerto ${port}.`),
   );
 
   // En el contenedor, node es el PID 1: sin manejador ignora la señal y Docker lo mata a los 10 s.
   const detener = () => {
+    clearInterval(temporizador);
     servidor.close(() => {
       void conexion.$client.end().then(() => console.log('API detenida.'));
     });
