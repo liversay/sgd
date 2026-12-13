@@ -147,6 +147,15 @@ describe('permisos de un rol (BR-60, BR-63)', () => {
     expect(repo.permisos).toEqual([]);
   });
 
+  it('CA-RBAC-03: un permiso por tipo se guarda con su tipo y no cubre a los demás', async () => {
+    const memo = 'a1b2c3d4-0000-4000-8000-0000000000a1';
+    repo.tiposExistentes.add(memo);
+    const rol = await servicio.crearRol({ codigo: 'CONSULTOR', nombre: 'Consultor' }, actor);
+    await servicio.reemplazarPermisosDeRol(rol.id, [{ ...VER, tipoDocumentoId: memo }], actor);
+    expect(repo.permisos).toHaveLength(1);
+    expect(repo.permisos[0]).toMatchObject({ tipoDocumentoId: memo, categoria: null });
+  });
+
   it('TEC: un rol inexistente responde no encontrado', async () => {
     await expect(servicio.reemplazarPermisosDeRol('no', [], actor)).rejects.toBeInstanceOf(
       ErrorNoEncontrado,

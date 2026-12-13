@@ -66,6 +66,10 @@ export class RepositorioSeguridadEnMemoria implements RepositorioSeguridad {
       cambios,
     );
   }
+  tiposExistentes = new Set<string>();
+  async tipoDocumentoExiste(_tx: Transaccion, id: string) {
+    return this.tiposExistentes.has(id);
+  }
   async permisosGuardados(_tx: Transaccion, rolId: string) {
     return this.permisos.filter((p) => p.rolId === rolId).map((p) => ({ ...p }));
   }

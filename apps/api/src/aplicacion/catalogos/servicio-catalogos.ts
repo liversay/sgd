@@ -1,9 +1,4 @@
-import type {
-  Bitacora,
-  JsonEstructurado,
-  Transaccion,
-  UnidadDeTrabajo,
-} from '../bitacora/puertos.js';
+import type { Bitacora, Transaccion, UnidadDeTrabajo } from '../bitacora/puertos.js';
 import {
   ErrorDeRegla,
   ErrorDeValidacion,
@@ -11,6 +6,7 @@ import {
   ErrorNoEncontrado,
   type DetalleError,
 } from '../errores.js';
+import { crearRegistroDeCambios } from '../registro-cambios.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
 import type { AreaFila, FiltroTerceros, RepositorioCatalogos, TerceroFila } from './puertos.js';
 
@@ -24,7 +20,6 @@ export type DependenciasCatalogos = {
 const CODIGO_AREA = /^[A-Z0-9][A-Z0-9_-]{1,29}$/;
 const SIN_JEFE = 'Toda oficina activa tiene un jefe: debe indicar un usuario activo (BR-42).';
 
-const json = (fila: object): JsonEstructurado => ({ ...fila }) as JsonEstructurado;
 const invalido = (campo: string, codigo: string, mensaje: string): DetalleError => ({
   campo,
   codigo,
@@ -37,53 +32,7 @@ export function crearServicioCatalogos({
   repositorio: repo,
   nuevoId,
 }: DependenciasCatalogos) {
-  const registrar = (
-    tx: Transaccion,
-    actor: Actor,
-    accion: string,
-    entidad: string,
-    entidadId: string,
-    antes: object | null,
-    despues: object | null,
-  ) =>
-    bitacora.registrar(
-      tx,
-      {
-        usuarioId: actor.usuarioId,
-        accion,
-        entidad,
-        entidadId,
-        antes: antes && json(antes),
-        despues: despues && json(despues),
-      },
-      actor.contexto,
-    );
-
-  /** Registra un evento por cada aspecto que cambió: activar/desactivar y editar. */
-  async function registrarCambio<T extends { id: string; activo: boolean }>(
-    tx: Transaccion,
-    actor: Actor,
-    entidad: string,
-    antes: T,
-    despues: T,
-  ) {
-    const { activo: aa, ...restoAntes } = antes;
-    const { activo: da, ...restoDespues } = despues;
-    if (JSON.stringify(restoAntes) !== JSON.stringify(restoDespues)) {
-      await registrar(tx, actor, `${entidad}.editar`, entidad, antes.id, antes, despues);
-    }
-    if (aa !== da) {
-      await registrar(
-        tx,
-        actor,
-        `${entidad}.${da ? 'activar' : 'desactivar'}`,
-        entidad,
-        antes.id,
-        antes,
-        despues,
-      );
-    }
-  }
+  const { registrar, registrarCambio } = crearRegistroDeCambios(bitacora);
 
   async function exigirJefe(tx: Transaccion, jefeId: string | null | undefined) {
     if (!jefeId || !(await repo.usuarioActivoExiste(tx, jefeId)))
