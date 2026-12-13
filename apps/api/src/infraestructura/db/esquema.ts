@@ -12,6 +12,7 @@ import {
   type AnyPgColumn,
   bigserial,
   boolean,
+  date,
   char,
   index,
   inet,
@@ -34,6 +35,7 @@ import {
   CLASES_VALOR,
   MODULOS,
   TIPOS_DATO_CAMPO,
+  TIPOS_MOTIVO,
 } from '@sgd/shared';
 import { check } from 'drizzle-orm/pg-core';
 import type { Json } from '../../dominio/bitacora/evento.js';
@@ -237,6 +239,43 @@ export const tipoDatoCampoEnum = pgEnum('tipo_dato_campo', TIPOS_DATO_CAMPO);
 const auditoria = () => ({
   creadoEn: fecha('creado_en').defaultNow().notNull(),
   creadoPor: uuid('creado_por'),
+  actualizadoEn: fecha('actualizado_en')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+  actualizadoPor: uuid('actualizado_por'),
+});
+
+export const tipoMotivoEnum = pgEnum('tipo_motivo', TIPOS_MOTIVO);
+
+/** Motivos de rechazo, devolución y anulación (BR-34, BR-35, BR-51). Se desactivan, no se borran. */
+export const motivo = pgTable(
+  'motivo',
+  {
+    id: uuid('id').primaryKey(),
+    tipo: tipoMotivoEnum('tipo').notNull(),
+    codigo: varchar('codigo', { length: 40 }).notNull(),
+    descripcion: text('descripcion').notNull(),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [unique('motivo_tipo_codigo').on(t.tipo, t.codigo)],
+);
+
+/** Días feriados (BR-46): no cuentan como hábiles mientras estén activos. */
+export const feriado = pgTable('feriado', {
+  id: uuid('id').primaryKey(),
+  fecha: date('fecha', { mode: 'string' }).notNull().unique(),
+  descripcion: text('descripcion').notNull(),
+  activo: boolean('activo').default(true).notNull(),
+  ...auditoria(),
+});
+
+/** Parámetros configurables (BR-90): las claves son fijas y su valor tiene un rango. */
+export const parametro = pgTable('parametro', {
+  clave: varchar('clave', { length: 50 }).primaryKey(),
+  valor: jsonb('valor').$type<Json>().notNull(),
+  descripcion: text('descripcion').notNull(),
   actualizadoEn: fecha('actualizado_en')
     .defaultNow()
     .$onUpdate(() => new Date())

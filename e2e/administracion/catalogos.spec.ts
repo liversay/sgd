@@ -68,4 +68,19 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
     await expect(page.getByText('inactivo')).toBeVisible();
     await expect(page.getByRole('button', { name: /Eliminar/ })).toHaveCount(0);
   });
+
+  await test.step('CA-CFG-01: el administrador registra un feriado y un motivo y consulta los parámetros', async () => {
+    await page.getByRole('button', { name: 'Administración', exact: true }).click();
+    await page.getByLabel('Fecha del feriado').fill('2031-12-24');
+    await page.getByLabel('Descripción del feriado').fill('Nochebuena E2E');
+    await page.getByRole('button', { name: 'Crear feriado' }).click();
+    await expect(page.locator('strong', { hasText: '2031-12-24' })).toBeVisible();
+
+    await page.getByLabel('Código del motivo').fill(`E2E${sufijo}`);
+    await page.getByLabel('Descripción del motivo').fill('Motivo de prueba E2E');
+    await page.getByRole('button', { name: 'Crear motivo' }).click();
+    await expect(page.locator('strong', { hasText: `E2E${sufijo}` })).toBeVisible();
+
+    await expect(page.locator('code', { hasText: 'plazo_oficina_dias' })).toBeVisible();
+  });
 });

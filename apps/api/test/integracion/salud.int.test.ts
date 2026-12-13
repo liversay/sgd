@@ -1,5 +1,6 @@
 import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
+import type { ServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
 import type { ServicioTipos } from '../../src/aplicacion/tipos/servicio-tipos.js';
 import type { ServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { respuestaErrorSchema, respuestaSaludSchema } from '@sgd/shared';
@@ -31,6 +32,7 @@ const deSesion = {
   seguridad: {} as ServicioSeguridad,
   catalogos: {} as ServicioCatalogos,
   tipos: {} as ServicioTipos,
+  configuracion: {} as ServicioConfiguracion,
   usuarios: {} as ServicioUsuarios,
   origenesConfiables: [],
 };

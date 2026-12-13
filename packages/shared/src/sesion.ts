@@ -13,6 +13,13 @@ export const respuestaSesionSchema = z.object({
     /** Con una contraseña temporal, solo puede cambiarla. */
     debeCambiarContrasena: z.boolean(),
     roles: z.array(z.object({ id: z.uuid(), codigo: z.string(), nombre: z.string() })),
+    /** Parámetros que usa la SPA (BR-90). */
+    configuracion: z.object({
+      zonaHoraria: z.string(),
+      plazoOficinaDias: z.number(),
+      semaforoPorcentajeAviso: z.number(),
+      pdfMaxMb: z.number(),
+    }),
     permisos: z.array(
       z.object({
         modulo: moduloSchema,

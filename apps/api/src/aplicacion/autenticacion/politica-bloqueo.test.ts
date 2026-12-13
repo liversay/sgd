@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ParametrosEnMemoria } from '../../../test/falsos/parametros-en-memoria.js';
-import { ParametrosPorDefecto } from '../../infraestructura/parametros-por-defecto.js';
 import type { EstadoCuenta, Parametros } from './puertos.js';
 import { estaBloqueada, trasFalloDeInicio, trasInicioCorrecto } from './politica-bloqueo.js';
 
@@ -23,31 +22,21 @@ describe('política de bloqueo', () => {
   const limpio = trasInicioCorrecto();
 
   it('BR-64: cinco fallos bloquean la cuenta 15 minutos (10:00 a 10:15)', async () => {
-    const { estado, seBloqueo } = await fallar(
-      limpio,
-      5,
-      hora('10:00'),
-      new ParametrosPorDefecto(),
-    );
+    const { estado, seBloqueo } = await fallar(limpio, 5, hora('10:00'), new ParametrosEnMemoria());
 
     expect(seBloqueo).toBe(true);
     expect(estado.bloqueadoHasta).toEqual(hora('10:15'));
   });
 
   it('BR-64: cuatro fallos no bloquean', async () => {
-    const { estado, seBloqueo } = await fallar(
-      limpio,
-      4,
-      hora('10:00'),
-      new ParametrosPorDefecto(),
-    );
+    const { estado, seBloqueo } = await fallar(limpio, 4, hora('10:00'), new ParametrosEnMemoria());
 
     expect(seBloqueo).toBe(false);
     expect(estado).toEqual({ intentosFallidos: 4, bloqueadoHasta: null });
   });
 
   it('BR-64: a las 10:10 sigue bloqueada y a las 10:16 ya no', async () => {
-    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosPorDefecto());
+    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosEnMemoria());
 
     expect(estaBloqueada(estado, hora('10:10'))).toBe(true);
     expect(estaBloqueada(estado, hora('10:16'))).toBe(false);
@@ -58,25 +47,25 @@ describe('política de bloqueo', () => {
   });
 
   it('BR-64: un acceso correcto tras 4 fallos reinicia el contador y otros 4 fallos no bloquean', async () => {
-    const tras4 = await fallar(limpio, 4, hora('10:00'), new ParametrosPorDefecto());
+    const tras4 = await fallar(limpio, 4, hora('10:00'), new ParametrosEnMemoria());
     expect(tras4.estado.intentosFallidos).toBe(4);
 
     const reiniciado = trasInicioCorrecto();
     expect(reiniciado).toEqual({ intentosFallidos: 0, bloqueadoHasta: null });
 
-    const otros4 = await fallar(reiniciado, 4, hora('10:05'), new ParametrosPorDefecto());
+    const otros4 = await fallar(reiniciado, 4, hora('10:05'), new ParametrosEnMemoria());
     expect(otros4.seBloqueo).toBe(false);
     expect(otros4.estado.bloqueadoHasta).toBeNull();
   });
 
   it('BR-64: con el bloqueo vencido, el primer fallo empieza el conteo desde 1 sin bloquear', async () => {
-    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosPorDefecto());
+    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosEnMemoria());
 
     const { estado: nuevo, seBloqueo } = await fallar(
       estado,
       1,
       hora('10:16'),
-      new ParametrosPorDefecto(),
+      new ParametrosEnMemoria(),
     );
 
     expect(seBloqueo).toBe(false);
@@ -84,13 +73,13 @@ describe('política de bloqueo', () => {
   });
 
   it('BR-64: un fallo con el bloqueo vigente no mueve bloqueadoHasta', async () => {
-    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosPorDefecto());
+    const { estado } = await fallar(limpio, 5, hora('10:00'), new ParametrosEnMemoria());
 
     const { estado: tras, seBloqueo } = await fallar(
       estado,
       1,
       hora('10:10'),
-      new ParametrosPorDefecto(),
+      new ParametrosEnMemoria(),
     );
 
     expect(seBloqueo).toBe(false);
@@ -109,7 +98,7 @@ describe('política de bloqueo', () => {
   });
 
   it('BR-90: los parámetros por defecto son 5 intentos y 15 minutos', async () => {
-    const parametros = new ParametrosPorDefecto();
+    const parametros = new ParametrosEnMemoria();
 
     await expect(parametros.loginMaxIntentos()).resolves.toBe(5);
     await expect(parametros.loginBloqueoMinutos()).resolves.toBe(15);

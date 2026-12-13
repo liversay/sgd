@@ -179,6 +179,12 @@ describe('GET /api/v1/sesion', () => {
         esJefeDe: [],
         debeCambiarContrasena: false,
         roles: [],
+        configuracion: {
+          zonaHoraria: 'America/Panama',
+          plazoOficinaDias: 30,
+          semaforoPorcentajeAviso: 75,
+          pdfMaxMb: 20,
+        },
         permisos: [],
       },
     });

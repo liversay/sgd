@@ -67,3 +67,35 @@ export const restablecerContrasena = (id: string) =>
   pedir<{ contrasenaTemporal: string }>('POST', `/usuarios/${id}/restablecer-contrasena`);
 export const cambiarContrasena = (c: { actual: string; nueva: string }) =>
   pedir<void>('POST', '/sesion/contrasena', c);
+
+export type Feriado = { id: string; fecha: string; descripcion: string; activo: boolean };
+export type Motivo = {
+  id: string;
+  tipo: 'RECHAZO' | 'DEVOLUCION' | 'ANULACION';
+  codigo: string;
+  descripcion: string;
+  activo: boolean;
+};
+export type Parametro = {
+  clave: string;
+  valor: string | number;
+  descripcion: string;
+  actualizadoEn: string;
+  actualizadoPor: string | null;
+};
+
+export const listarFeriados = () => pedir<Feriado[]>('GET', '/feriados');
+export const crearFeriado = (f: { fecha: string; descripcion: string }) =>
+  pedir<Feriado>('POST', '/feriados', f);
+export const editarFeriado = (id: string, cambios: { activo?: boolean; descripcion?: string }) =>
+  pedir<Feriado>('PATCH', `/feriados/${id}`, cambios);
+
+export const listarMotivos = () => pedir<Motivo[]>('GET', '/motivos?activo=todos');
+export const crearMotivo = (m: { tipo: Motivo['tipo']; codigo: string; descripcion: string }) =>
+  pedir<Motivo>('POST', '/motivos', m);
+export const editarMotivo = (id: string, cambios: { activo?: boolean }) =>
+  pedir<Motivo>('PATCH', `/motivos/${id}`, cambios);
+
+export const listarParametros = () => pedir<Parametro[]>('GET', '/parametros');
+export const editarParametro = (clave: string, valor: string | number) =>
+  pedir<Parametro>('PATCH', `/parametros/${clave}`, { valor });
