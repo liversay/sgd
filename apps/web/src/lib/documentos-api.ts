@@ -26,10 +26,24 @@ export type CampoAdicional = {
   opciones: Opcion[] | null;
   ayuda: string | null;
 };
+export type SubtipoRegistro = { id: string; codigo: string; nombre: string };
 export type EsquemaFormulario = {
   tipo: TipoRegistro & { tieneReglasExtraccion: boolean };
   camposBase: CampoBase[];
   camposAdicionales: CampoAdicional[];
+  subtipos: SubtipoRegistro[];
+};
+export type TerceroRegistro = {
+  id: string;
+  tipoIdentificacion: string;
+  identificacion: string;
+  razonSocial: string;
+  activo: boolean;
+};
+export type TerceroNuevo = {
+  tipoIdentificacion: string;
+  identificacion: string;
+  razonSocial: string;
 };
 export type PdfOrigen = { nombre: string; sha256: string; firma: string };
 export type ResultadoExtraccion = {
@@ -39,30 +53,37 @@ export type ResultadoExtraccion = {
   advertencias: string[];
 };
 export type DocumentoRegistrado = { id: string; numero: string };
-export type EntradaRegistro = {
+/** Lo que envía el formulario: los campos base de la categoría, los adicionales y el origen. */
+export type EntradaRegistro = Record<string, unknown> & {
   tipoDocumentoId: string;
-  remitente: string;
-  destinatario: string;
-  asunto: string;
-  descripcion: string;
   datosExtra: Record<string, unknown>;
   confidencial: boolean;
   pdfOrigen?: PdfOrigen;
 };
 
+const rutaDe = (categoria: CategoriaDocumento) =>
+  `/api/v1/documentos/${categoria === 'VALOR' ? 'valor' : 'administrativos'}`;
+
 /** Los tipos activos de la categoría que quien registra puede elegir (docs/05 §5.10). */
 export const listarTiposRegistro = (categoria: CategoriaDocumento) =>
   pedir<TipoRegistro[]>('GET', `/tipos-documento?categoria=${categoria}&activo=true`);
+
+/** Los terceros activos que se ofrecen como proveedor/acreedor (BR-17). */
+export const listarTercerosActivos = () => pedir<TerceroRegistro[]>('GET', '/terceros?activo=true');
 
 export const esquemaFormulario = (tipoId: string) =>
   pedir<EsquemaFormulario>('GET', `/tipos-documento/${tipoId}/esquema-formulario`);
 
 /** Paso 1 del registro desde PDF: el servidor lee el PDF en memoria y no guarda nada (BR-06). */
-export async function extraerDePdf(tipoId: string, archivo: File): Promise<ResultadoExtraccion> {
+export async function extraerDePdf(
+  categoria: CategoriaDocumento,
+  tipoId: string,
+  archivo: File,
+): Promise<ResultadoExtraccion> {
   const form = new FormData();
   form.set('tipoDocumentoId', tipoId);
   form.set('archivo', archivo);
-  const respuesta = await fetch('/api/v1/documentos/administrativos/extraer', {
+  const respuesta = await fetch(`${rutaDe(categoria)}/extraer`, {
     method: 'POST',
     body: form,
     signal: AbortSignal.timeout(30_000),
@@ -79,10 +100,11 @@ export async function extraerDePdf(tipoId: string, archivo: File): Promise<Resul
   return { ...datos, advertencias };
 }
 
-export async function registrarAdministrativo(
+export async function registrarDocumento(
+  categoria: CategoriaDocumento,
   entrada: EntradaRegistro,
 ): Promise<{ documento: DocumentoRegistrado; advertencias: string[] }> {
-  const respuesta = await fetch('/api/v1/documentos/administrativos', {
+  const respuesta = await fetch(rutaDe(categoria), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entrada),

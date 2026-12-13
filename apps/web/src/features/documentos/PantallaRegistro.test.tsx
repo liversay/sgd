@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
-import { PantallaRegistroAdministrativo } from './PantallaRegistroAdministrativo';
+import { PantallaRegistro } from './PantallaRegistro';
 
 const REGISTRAR: PermisoEfectivo = {
   modulo: 'REGISTRO',
@@ -90,15 +90,15 @@ function servir(permisos: PermisoEfectivo[], opciones: { confidencial?: boolean 
 }
 
 const abrir = async () => {
-  montar(<PantallaRegistroAdministrativo />);
+  montar(<PantallaRegistro categoria="ADMINISTRATIVO" />);
   fireEvent.change(await screen.findByLabelText('Tipo'), { target: { value: MEMO.id } });
   await screen.findByLabelText('De');
 };
 
-describe('PantallaRegistroAdministrativo (BR-05, BR-10, BR-13, BR-18)', () => {
+describe('PantallaRegistro administrativo (BR-05, BR-10, BR-13, BR-18)', () => {
   it('TEC: sin permiso de registro muestra «Sin acceso»', async () => {
     servir([]);
-    montar(<PantallaRegistroAdministrativo />);
+    montar(<PantallaRegistro categoria="ADMINISTRATIVO" />);
     expect(await screen.findByText(/Sin acceso/)).toBeTruthy();
   });
 
@@ -208,5 +208,219 @@ describe('PantallaRegistroAdministrativo (BR-05, BR-10, BR-13, BR-18)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
     expect(await screen.findByText('El asunto es obligatorio.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Registrar' })).toBeTruthy();
+  });
+});
+
+const CREAR_TERCERO: PermisoEfectivo = {
+  modulo: 'ADMINISTRACION',
+  accion: 'CREAR',
+  categoria: 'VALOR',
+  tipoDocumentoId: null,
+  alcanceOficina: 'TODAS',
+};
+const OC = {
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0201',
+  categoria: 'VALOR',
+  codigo: 'OC',
+  nombre: 'Orden de compra',
+  confidencialPorDefecto: false,
+};
+const CONT = {
+  ...OC,
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0202',
+  codigo: 'CONT',
+  nombre: 'Contrato',
+};
+const PAPELERA = {
+  id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0301',
+  tipoIdentificacion: 'RUC',
+  identificacion: 'RUC-100',
+  razonSocial: 'Papelera Central S.A.',
+  activo: true,
+};
+const SUBTIPOS = [
+  { id: 'sub-bienes', codigo: 'BIENES', nombre: 'Bienes' },
+  { id: 'sub-servicios', codigo: 'SERVICIOS', nombre: 'Servicios' },
+];
+
+function servirValor(permisos: PermisoEfectivo[]) {
+  responderSesion(() => HttpResponse.json({ datos: { ...perfil, permisos } }));
+  const enviados: unknown[] = [];
+  servidor.use(
+    http.get('*/api/v1/tipos-documento', () => HttpResponse.json({ datos: [OC, CONT] })),
+    http.get('*/api/v1/tipos-documento/:id/esquema-formulario', () =>
+      HttpResponse.json({
+        datos: {
+          tipo: { ...OC, claseValor: 'ORDEN_COMPRA', tieneReglasExtraccion: true },
+          camposBase: [
+            {
+              clave: 'subtipoDocumentoId',
+              etiqueta: 'Subtipo',
+              tipoDato: 'lista',
+              obligatorio: true,
+            },
+            { clave: 'monto', etiqueta: 'Monto (B/.)', tipoDato: 'decimal', obligatorio: true },
+            {
+              clave: 'terceroId',
+              etiqueta: 'Proveedor / acreedor',
+              tipoDato: 'lista',
+              obligatorio: true,
+            },
+            {
+              clave: 'fechaVencimiento',
+              etiqueta: 'Fecha de vencimiento',
+              tipoDato: 'fecha',
+              obligatorio: false,
+            },
+            {
+              clave: 'descripcion',
+              etiqueta: 'Descripción',
+              tipoDato: 'texto_largo',
+              obligatorio: true,
+            },
+          ],
+          camposAdicionales: [],
+          subtipos: SUBTIPOS,
+        },
+      }),
+    ),
+    http.get('*/api/v1/terceros', () => HttpResponse.json({ datos: [PAPELERA] })),
+    http.post('*/api/v1/documentos/valor/extraer', () =>
+      HttpResponse.json({
+        datos: {
+          valores: { monto: '1500.00', terceroId: PAPELERA.id, descripcion: 'Resmas de papel' },
+          camposNoEncontrados: ['subtipoDocumentoId'],
+          observaciones: [],
+          pdfOrigen: { nombre: 'oc.pdf', sha256: 'b'.repeat(64), firma: 'v1.f' },
+        },
+        advertencias: [],
+      }),
+    ),
+    http.post('*/api/v1/documentos/valor', async ({ request }) => {
+      enviados.push(await request.json());
+      return HttpResponse.json(
+        { datos: { id: 'v1', numero: 'SGD-2026-000082' }, advertencias: [] },
+        { status: 201 },
+      );
+    }),
+  );
+  return enviados;
+}
+
+const abrirValor = async () => {
+  montar(<PantallaRegistro categoria="VALOR" />);
+  fireEvent.change(await screen.findByLabelText('Tipo'), { target: { value: OC.id } });
+  await screen.findByLabelText('Subtipo');
+};
+
+describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
+  it('TEC: el formulario de valor tiene sus campos y no los administrativos ni una moneda (BR-10, BR-14, BR-16)', async () => {
+    servirValor([REGISTRAR]);
+    await abrirValor();
+    for (const etiqueta of [
+      'Subtipo',
+      'Monto (B/.)',
+      'Proveedor / acreedor',
+      'Fecha de vencimiento',
+      'Descripción',
+    ]) {
+      expect(screen.getByLabelText(etiqueta)).toBeTruthy();
+    }
+    expect(screen.getByLabelText(/Cargar un PDF/)).toBeTruthy();
+    for (const ausente of [/^De$/, /^Para$/, /^Asunto$/, /Moneda/]) {
+      expect(screen.queryByText(ausente)).toBeNull();
+    }
+    const tipos = screen.getByLabelText('Tipo').querySelectorAll('option');
+    expect([...tipos].map((o) => o.textContent)).toEqual(
+      expect.arrayContaining(['OC · Orden de compra', 'CONT · Contrato']),
+    );
+    expect(screen.queryByText(/MEMO/)).toBeNull();
+  });
+
+  it('TEC: solo ofrece los subtipos del tipo elegido (BR-15)', async () => {
+    servirValor([REGISTRAR]);
+    await abrirValor();
+    const opciones = [...screen.getByLabelText('Subtipo').querySelectorAll('option')].map(
+      (o) => o.textContent,
+    );
+    expect(opciones).toEqual(['Elija un subtipo…', 'BIENES · Bienes', 'SERVICIOS · Servicios']);
+  });
+
+  it('TEC: registra una orden de compra y muestra su número (BR-01, BR-14, BR-16, BR-17)', async () => {
+    const enviados = servirValor([REGISTRAR]);
+    await abrirValor();
+    fireEvent.change(screen.getByLabelText('Subtipo'), { target: { value: 'sub-bienes' } });
+    fireEvent.change(screen.getByLabelText('Monto (B/.)'), { target: { value: '1500.00' } });
+    fireEvent.change(await screen.findByLabelText('Proveedor / acreedor'), {
+      target: { value: PAPELERA.id },
+    });
+    fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Resmas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+
+    expect(await screen.findByText('SGD-2026-000082')).toBeTruthy();
+    expect(enviados).toEqual([
+      {
+        tipoDocumentoId: OC.id,
+        subtipoDocumentoId: 'sub-bienes',
+        monto: '1500.00',
+        terceroId: PAPELERA.id,
+        descripcion: 'Resmas',
+        datosExtra: {},
+        confidencial: false,
+      },
+    ]);
+  });
+
+  it('TEC: con ADMINISTRACION · CREAR · VALOR se crea el tercero desde el registro (BR-17, BR-60)', async () => {
+    const enviados = servirValor([REGISTRAR, CREAR_TERCERO]);
+    await abrirValor();
+    fireEvent.change(screen.getByLabelText('Subtipo'), { target: { value: 'sub-servicios' } });
+    fireEvent.change(screen.getByLabelText('Monto (B/.)'), { target: { value: '300' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Crear tercero' }));
+    fireEvent.change(screen.getByLabelText('Identificación'), { target: { value: 'RUC-400' } });
+    fireEvent.change(screen.getByLabelText('Razón social'), { target: { value: 'Imprenta Sur' } });
+    fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Tarjetas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+
+    await screen.findByText('SGD-2026-000082');
+    expect(enviados[0]).toMatchObject({
+      tercero: {
+        tipoIdentificacion: 'RUC',
+        identificacion: 'RUC-400',
+        razonSocial: 'Imprenta Sur',
+      },
+    });
+    expect(enviados[0]).not.toHaveProperty('terceroId');
+  });
+
+  it('TEC: sin ese permiso no se ofrece «Crear tercero» (BR-17, BR-61)', async () => {
+    servirValor([REGISTRAR, { ...CREAR_TERCERO, categoria: 'ADMINISTRATIVO' }]);
+    await abrirValor();
+    await screen.findByLabelText('Proveedor / acreedor');
+    expect(screen.queryByRole('button', { name: 'Crear tercero' })).toBeNull();
+  });
+
+  it('TEC: un PDF prellena monto y proveedor, y la fecha de vencimiento se envía si se indica (BR-14, BR-25)', async () => {
+    const enviados = servirValor([REGISTRAR]);
+    await abrirValor();
+    const archivo = new File(['%PDF-1.4'], 'oc.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText(/Cargar un PDF/), { target: { files: [archivo] } });
+    await waitFor(() =>
+      expect((screen.getByLabelText('Monto (B/.)') as HTMLInputElement).value).toBe('1500.00'),
+    );
+    expect(await screen.findByText(/No se encontró: subtipoDocumentoId/)).toBeTruthy();
+    expect((screen.getByLabelText('Proveedor / acreedor') as HTMLSelectElement).value).toBe(
+      PAPELERA.id,
+    );
+    fireEvent.change(screen.getByLabelText('Subtipo'), { target: { value: 'sub-bienes' } });
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
+      target: { value: '2027-12-31' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await screen.findByText('SGD-2026-000082');
+    expect(enviados[0]).toMatchObject({
+      fechaVencimiento: '2027-12-31',
+      pdfOrigen: { nombre: 'oc.pdf' },
+    });
   });
 });
