@@ -6,16 +6,13 @@ import {
   MODULOS,
   permisoEntradaSchema,
 } from '@sgd/shared';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { z } from 'zod';
-import type { ContextoAuditoria } from '../../aplicacion/bitacora/puertos.js';
-import { ErrorDeValidacion, ErrorNoEncontrado } from '../../aplicacion/errores.js';
-import type { Actor, ServicioSeguridad } from '../../aplicacion/seguridad/servicio-seguridad.js';
-import { CABECERA_IP_CLIENTE } from '../../infraestructura/auth/crear-auth.js';
+import type { ServicioSeguridad } from '../../aplicacion/seguridad/servicio-seguridad.js';
 import type { Rbac } from '../middleware/rbac.js';
+import { actorDe, cuerpoDe, idDeRuta } from './http.js';
 import '../contexto-usuario.js';
 
-const idSchema = z.uuid();
 const cuerpoRolNuevo = z.object({ codigo: z.string(), nombre: z.string() });
 const cuerpoRolEditado = z.object({
   nombre: z.string().optional(),
@@ -23,31 +20,6 @@ const cuerpoRolEditado = z.object({
 });
 const cuerpoPermisos = z.object({ permisos: z.array(permisoEntradaSchema) });
 const cuerpoRoles = z.object({ rolIds: z.array(z.uuid()) });
-
-function actorDe(c: Context): Actor {
-  const contexto: ContextoAuditoria = {
-    ip: c.req.header(CABECERA_IP_CLIENTE) ?? null,
-    userAgent: c.req.header('User-Agent') ?? null,
-    requestId: c.get('requestId') ?? null,
-  };
-  return { usuarioId: c.get('usuario').usuarioId, contexto };
-}
-
-function idDeRuta(c: Context): string {
-  const id = idSchema.safeParse(c.req.param('id'));
-  // Un identificador mal formado no existe.
-  if (!id.success) throw new ErrorNoEncontrado();
-  return id.data;
-}
-
-async function cuerpoDe<T>(c: Context, esquema: z.ZodType<T>): Promise<T> {
-  const bruto = await c.req.json().catch(() => undefined);
-  const r = esquema.safeParse(bruto);
-  if (r.success) return r.data;
-  throw new ErrorDeValidacion(
-    r.error.issues.map((i) => ({ campo: i.path.join('.'), codigo: i.code, mensaje: i.message })),
-  );
-}
 
 /** docs/05 §5.13: roles, permisos y asignación de roles. */
 export function crearRutasSeguridad({ requierePermiso }: Rbac, servicio: ServicioSeguridad): Hono {

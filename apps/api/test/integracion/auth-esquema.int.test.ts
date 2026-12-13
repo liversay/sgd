@@ -74,7 +74,7 @@ describe('esquema de autenticación (docs/06 §8.7)', () => {
     }
   });
 
-  it('TEC: usuario.area_id admite nulos y no tiene clave foránea', async () => {
+  it('TEC: usuario.area_id admite nulos y referencia a area', async () => {
     const [columna] = await consultar(
       base.urlApp,
       `SELECT is_nullable, data_type FROM information_schema.columns
@@ -88,8 +88,8 @@ describe('esquema de autenticación (docs/06 §8.7)', () => {
     );
 
     expect(columna).toEqual({ is_nullable: 'YES', data_type: 'uuid' });
-    // Solo `id` referencia a `user`: `area_id` no tiene clave foránea hasta que #17 cree `area`.
-    expect(claves).toEqual([{ attname: 'id' }]);
+    // `id` referencia a `user` y `area_id` a `area` (#17).
+    expect(claves.map((c) => c.attname).sort()).toEqual(['area_id', 'id']);
   });
 
   it('TEC: el perfil nuevo queda activo, sin intentos fallidos ni bloqueo', async () => {

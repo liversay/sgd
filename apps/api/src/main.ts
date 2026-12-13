@@ -2,6 +2,8 @@ import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
 import { leerConfig } from './infraestructura/config.js';
+import { crearServicioCatalogos } from './aplicacion/catalogos/servicio-catalogos.js';
+import { RepositorioCatalogosPg } from './infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from './aplicacion/seguridad/servicio-seguridad.js';
 import { RepositorioSeguridadPg } from './infraestructura/db/seguridad-pg.js';
 import { uuidV7 } from './infraestructura/id/uuid-v7.js';
@@ -42,6 +44,11 @@ try {
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
     permisos: new RepositorioPermisosPg(conexion),
+    catalogos: crearServicioCatalogos({
+      ...auditoria,
+      repositorio: new RepositorioCatalogosPg(conexion),
+      nuevoId: uuidV7,
+    }),
     seguridad: crearServicioSeguridad({
       ...auditoria,
       repositorio: new RepositorioSeguridadPg(conexion),

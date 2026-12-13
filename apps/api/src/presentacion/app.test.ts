@@ -1,3 +1,4 @@
+import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +21,7 @@ const sinSesion = {
   auditoria: { unidadDeTrabajo: bitacora, bitacora },
   permisos: new RepositorioPermisosEnMemoria(),
   seguridad: {} as ServicioSeguridad,
+  catalogos: {} as ServicioCatalogos,
   perfiles: new RepositorioPerfilesEnMemoria({
     id: 'u1',
     nombreCompleto: 'Ana Pérez',

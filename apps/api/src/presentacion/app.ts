@@ -8,6 +8,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { DependenciasCierre } from '../aplicacion/autenticacion/cierre-sesion.js';
 import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js';
 import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
+import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
 import type { VerificadorBaseDatos } from '../aplicacion/salud/verificador-base-datos.js';
 import type { Auth } from '../infraestructura/auth/crear-auth.js';
@@ -18,6 +19,7 @@ import { crearRbac } from './middleware/rbac.js';
 import { sesion } from './middleware/sesion.js';
 import { crearRutasAuth } from './rutas/auth.js';
 import { crearRutasSalud } from './rutas/salud.js';
+import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasSeguridad } from './rutas/seguridad.js';
 import { crearRutasSesion } from './rutas/sesion.js';
 import { responderErrorDeAplicacion } from './errores-aplicacion.js';
@@ -33,6 +35,7 @@ export function crearApp({
   perfiles,
   permisos,
   seguridad,
+  catalogos,
   auditoria,
   origenesConfiables,
   confiarEnProxy = false,
@@ -46,6 +49,8 @@ export function crearApp({
   permisos: RepositorioPermisos;
   /** Casos de uso de roles, permisos y asignaciones (docs/05 §5.13). */
   seguridad: ServicioSeguridad;
+  /** Oficinas y terceros (docs/05 §5.14 y §5.15). */
+  catalogos: ServicioCatalogos;
   /** Para registrar el cierre de sesión (BR-70). */
   auditoria: DependenciasCierre;
   /** TRUSTED_ORIGINS: de dónde puede venir una petición que cambia estado. */
@@ -111,6 +116,7 @@ export function crearApp({
   app.use('/api/v1/*', sesion({ auth, perfiles }));
   app.route('/api/v1/sesion', crearRutasSesion(rbac));
   app.route('/api/v1', crearRutasSeguridad(rbac, seguridad));
+  app.route('/api/v1', crearRutasCatalogos(rbac, catalogos));
 
   if (dirEstaticos) {
     // Leído al crear la app: si la carpeta está mal, la API no arranca.
