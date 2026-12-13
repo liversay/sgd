@@ -2,9 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ServicioUsuarios } from '../../aplicacion/usuarios/servicio-usuarios.js';
 import type { Rbac } from '../middleware/rbac.js';
-import type { Context } from 'hono';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
-import '../contexto-usuario.js';
 
 const crear = z.object({
   correo: z.string(),
@@ -27,7 +25,6 @@ const filtro = z.object({
   bloqueado: booleano,
   q: z.string().optional(),
 });
-const conPermisos = (c: Context) => ({ ...actorDe(c), permisos: c.get('permisos') });
 const comoBooleano = (v?: 'true' | 'false') => (v === undefined ? undefined : v === 'true');
 
 /** docs/05 §5.13: alta, edición, desbloqueo y restablecimiento de contraseña de usuarios. */
@@ -47,7 +44,7 @@ export function crearRutasUsuarios({ requierePermiso }: Rbac, servicio: Servicio
     });
   });
   rutas.post('/usuarios', requierePermiso('SEGURIDAD', 'CREAR'), async (c) => {
-    const resultado = await servicio.crear(await cuerpoDe(c, crear), conPermisos(c));
+    const resultado = await servicio.crear(await cuerpoDe(c, crear), actorDe(c));
     // La contraseña temporal se muestra una sola vez: que ningún intermediario la guarde.
     c.header('Cache-Control', 'no-store');
     return c.json({ datos: resultado }, 201);
@@ -67,7 +64,7 @@ export function crearRutasUsuarios({ requierePermiso }: Rbac, servicio: Servicio
     '/usuarios/:id/restablecer-contrasena',
     requierePermiso('SEGURIDAD', 'EDITAR'),
     async (c) => {
-      const resultado = await servicio.restablecerContrasena(idDeRuta(c), conPermisos(c));
+      const resultado = await servicio.restablecerContrasena(idDeRuta(c), actorDe(c));
       c.header('Cache-Control', 'no-store');
       return c.json({ datos: resultado });
     },

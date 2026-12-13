@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { BotonCerrarSesion } from './BotonCerrarSesion';
+import { PantallaCambioContrasena } from './PantallaCambioContrasena';
 import { PantallaLogin } from './PantallaLogin';
 import { useInactividad } from './useInactividad';
 import { useCerrarSesion, useSesion } from './useSesion';
@@ -13,7 +14,13 @@ export function GuardiaSesion({ children }: { children: ReactNode }) {
 
   // Con datos manda el último que se supo: un fallo de red al revalidar no expulsa a nadie.
   // `key`: si cambia la persona, el contenido se monta de nuevo y no conserva nada de la anterior.
-  if (data) return <SesionIniciada key={data.id}>{children}</SesionIniciada>;
+  if (data) {
+    return (
+      <SesionIniciada key={data.id} debeCambiarContrasena={data.debeCambiarContrasena}>
+        {children}
+      </SesionIniciada>
+    );
+  }
   if (data === null) return <PantallaLogin />;
   if (isPending) return <p role="status">Comprobando la sesión…</p>;
   return (
@@ -28,7 +35,13 @@ export function GuardiaSesion({ children }: { children: ReactNode }) {
   );
 }
 
-function SesionIniciada({ children }: { children: ReactNode }) {
+function SesionIniciada({
+  children,
+  debeCambiarContrasena,
+}: {
+  children: ReactNode;
+  debeCambiarContrasena: boolean;
+}) {
   const { mutate, isPending, isError } = useCerrarSesion();
   const cerrar = () => mutate();
   const vencida = useInactividad(MINUTOS_DE_INACTIVIDAD, cerrar);
@@ -51,7 +64,7 @@ function SesionIniciada({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {children}
+      {debeCambiarContrasena ? <PantallaCambioContrasena /> : children}
       {isError && (
         <p role="alert" className="text-destructive text-sm">
           No se pudo cerrar la sesión. Inténtelo de nuevo.

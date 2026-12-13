@@ -46,8 +46,9 @@ export class PermisosEfectivos {
    * ¿Cubren estos permisos todo lo que permiten `otros`? Es la regla de "no dar ni tomar lo que no
    * se tiene": quien actúa sobre otro usuario no puede tocar a uno con más poder que él.
    * Un permiso de un tipo concreto solo lo cubre uno de *todos*, del mismo tipo o de su categoría.
+   * Un permiso de la oficina propia solo cubre a otro de su oficina propia si es la misma oficina.
    */
-  cubre(otros: readonly PermisoEfectivo[]): boolean {
+  cubre(otros: readonly PermisoEfectivo[], mismaOficina = false): boolean {
     return otros.every((o) =>
       this.de(o.modulo, o.accion).some((p) => {
         const esTodos = p.categoria === null && p.tipoDocumentoId === null;
@@ -56,7 +57,7 @@ export class PermisosEfectivos {
           p.tipoDocumentoId === null && p.categoria !== null && p.categoria === o.categoria;
         return (
           (esTodos || mismoTipo || mismaCategoria) &&
-          (p.alcanceOficina === 'TODAS' || o.alcanceOficina === 'PROPIA')
+          (p.alcanceOficina === 'TODAS' || (o.alcanceOficina === 'PROPIA' && mismaOficina))
         );
       }),
     );

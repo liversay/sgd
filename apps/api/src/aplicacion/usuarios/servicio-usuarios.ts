@@ -21,7 +21,7 @@ import {
   ErrorSinPermiso,
   type DetalleError,
 } from '../errores.js';
-import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
+import { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { RepositorioPermisos, RepositorioSeguridad } from '../seguridad/puertos.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
 import type {
@@ -63,9 +63,6 @@ const perfilJson = (u: UsuarioFila): JsonEstructurado => ({
   activo: u.activo,
 });
 
-/** Quien actúa, con los permisos que la petición ya calculó. */
-export type ActorConPermisos = Actor & { permisos: PermisosEfectivos };
-
 export function crearServicioUsuarios(deps: DependenciasUsuarios) {
   const {
     unidadDeTrabajo,
@@ -77,6 +74,15 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
     nuevoId,
   } = deps;
   const acceso: DependenciasAcceso = { ...deps.acceso, reloj, unidadDeTrabajo, bitacora };
+
+  /**
+   * Permisos vigentes de alguien. Se leen con el candado de seguridad ya tomado: los cambios de
+   * roles y permisos esperan a que termine esta operación, así la decisión no queda desfasada.
+   */
+  const permisosVigentes = async (usuarioId: string) =>
+    new PermisosEfectivos((await deps.permisos.efectivosDe(usuarioId)).permisos);
+  const puedeConfigurar = async (usuarioId: string) =>
+    (await permisosVigentes(usuarioId)).permite('SEGURIDAD', 'CONFIGURAR', { clase: 'todos' });
 
   const registrar = (
     tx: Transaccion,
@@ -117,15 +123,8 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
         areaId?: string | null;
         rolIds: string[];
       },
-      actor: ActorConPermisos,
+      actor: Actor,
     ): Promise<{ usuario: UsuarioFila; contrasenaTemporal: string }> {
-      // Dar roles es configurar la seguridad: crear usuarios no basta (como en `PUT /usuarios/:id/roles`).
-      if (
-        entrada.rolIds.length > 0 &&
-        !actor.permisos.permite('SEGURIDAD', 'CONFIGURAR', { clase: 'todos' })
-      ) {
-        throw new ErrorSinPermiso('Asignar roles exige el permiso de configurar la seguridad.');
-      }
       const correo = normalizarEmail(entrada.correo);
       const nombreCompleto = entrada.nombreCompleto.trim();
       const detalles: DetalleError[] = [];
@@ -148,6 +147,10 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
 
       return unidadDeTrabajo.ejecutar(async (tx) => {
         await seguridad.tomarCandado(tx);
+        // Dar roles es configurar la seguridad: crear usuarios no basta (como en `PUT /usuarios/:id/roles`).
+        if (entrada.rolIds.length > 0 && !(await puedeConfigurar(actor.usuarioId))) {
+          throw new ErrorSinPermiso('Asignar roles exige el permiso de configurar la seguridad.');
+        }
         if (await repo.correoExiste(tx, correo))
           throw new ErrorDuplicado('Ya existe un usuario con ese correo.');
         if (entrada.areaId && !(await repo.areaActivaExiste(tx, entrada.areaId))) {
@@ -304,20 +307,22 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
     },
 
     /** Genera una contraseña temporal, revoca las sesiones y obliga a cambiarla. */
-    async restablecerContrasena(
-      id: string,
-      actor: ActorConPermisos,
-    ): Promise<{ contrasenaTemporal: string }> {
+    async restablecerContrasena(id: string, actor: Actor): Promise<{ contrasenaTemporal: string }> {
       const { contrasena, hash } = await credenciales.temporal();
       await unidadDeTrabajo.ejecutar(async (tx) => {
-        await cargar(tx, id);
+        await seguridad.tomarCandado(tx);
+        const objetivo = await cargar(tx, id);
         // Restablecer da acceso a la cuenta. Quien configura la seguridad ya puede darse cualquier
         // rol; el resto no puede tomar la cuenta de alguien con más permisos que él.
-        const configura = actor.permisos.permite('SEGURIDAD', 'CONFIGURAR', { clase: 'todos' });
-        if (!configura && !actor.permisos.cubre((await deps.permisos.efectivosDe(id)).permisos)) {
-          throw new ErrorSinPermiso(
-            'No puede restablecer la contraseña de un usuario con más permisos que usted.',
-          );
+        if (!(await puedeConfigurar(actor.usuarioId))) {
+          const quien = await cargar(tx, actor.usuarioId);
+          const mismaOficina = quien.areaId !== null && quien.areaId === objetivo.areaId;
+          const delObjetivo = (await deps.permisos.efectivosDe(id)).permisos;
+          if (!(await permisosVigentes(actor.usuarioId)).cubre(delObjetivo, mismaOficina)) {
+            throw new ErrorSinPermiso(
+              'No puede restablecer la contraseña de un usuario con más permisos que usted.',
+            );
+          }
         }
         await repo.fijarContrasena(tx, id, hash, true, actor.usuarioId);
         await repo.revocarSesiones(tx, id);

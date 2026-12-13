@@ -18,7 +18,7 @@ import { RepositorioUsuariosEnMemoria } from '../../../test/falsos/repositorio-u
 import { ParametrosEnMemoria } from '../../../test/falsos/parametros-en-memoria.js';
 import { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
-import { crearServicioUsuarios, type ActorConPermisos } from './servicio-usuarios.js';
+import { crearServicioUsuarios } from './servicio-usuarios.js';
 
 const contexto = { ip: null, userAgent: null, requestId: null };
 const permisosDe = (acciones: readonly ('VER' | 'CREAR' | 'EDITAR' | 'CONFIGURAR')[]) =>
@@ -31,16 +31,8 @@ const permisosDe = (acciones: readonly ('VER' | 'CREAR' | 'EDITAR' | 'CONFIGURAR
       alcanceOficina: 'TODAS' as const,
     })),
   );
-const actor: ActorConPermisos = {
-  usuarioId: 'admin',
-  contexto,
-  permisos: permisosDe(['VER', 'CREAR', 'EDITAR', 'CONFIGURAR']),
-};
-const soloCrear: ActorConPermisos = {
-  usuarioId: 'rrhh',
-  contexto,
-  permisos: permisosDe(['VER', 'CREAR', 'EDITAR']),
-};
+const actor: Actor = { usuarioId: 'admin', contexto };
+const soloCrear: Actor = { usuarioId: 'rrhh', contexto };
 const AHORA = new Date('2026-12-13T12:00:00Z');
 
 let seg: RepositorioSeguridadEnMemoria;
@@ -84,7 +76,15 @@ beforeEach(() => {
     usuarios: repo,
     seguridad: seg,
     credenciales: credencialesFalsas,
-    permisos: new RepositorioPermisosEnMemoria((porUsuario = {})),
+    permisos: new RepositorioPermisosEnMemoria(
+      (porUsuario = {
+        admin: {
+          roles: [],
+          permisos: permisosDe(['VER', 'CREAR', 'EDITAR', 'CONFIGURAR']).todos(),
+        },
+        rrhh: { roles: [], permisos: permisosDe(['VER', 'CREAR', 'EDITAR']).todos() },
+      }),
+    ),
     acceso: { usuarios: acceso, parametros: new ParametrosEnMemoria() },
     reloj,
     nuevoId: () => `id-${++n}`,
@@ -313,6 +313,21 @@ describe('desbloqueo, restablecimiento y cambio de contraseña (BR-64)', () => {
   });
 });
 
+/** El usuario que actúa tiene que existir en el repositorio, con su oficina. */
+const existe = (id: string, areaId: string | null = null) =>
+  repo.filas.push({
+    id,
+    correo: `${id}@sgd.test`,
+    nombreCompleto: id,
+    cargo: null,
+    areaId,
+    activo: true,
+    debeCambiarContrasena: false,
+    intentosFallidos: 0,
+    bloqueadoHasta: null,
+    hash: 'hash:x',
+  });
+
 describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
   it('BR-60: sin SEGURIDAD · CONFIGURAR no se crean usuarios con roles, pero sí sin roles', async () => {
     await expect(servicio.crear(nuevo(), soloCrear)).rejects.toBeInstanceOf(ErrorSinPermiso);
@@ -323,12 +338,17 @@ describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
 
   it('BR-61: no se restablece la contraseña de quien tiene más permisos que quien actúa', async () => {
     const { usuario: admin } = await servicio.crear(nuevo({ rolIds: ['rol-admin'] }), actor);
-    porUsuario![admin.id] = { roles: [], permisos: actor.permisos.todos() };
+    porUsuario![admin.id] = {
+      roles: [],
+      permisos: permisosDe(['VER', 'CREAR', 'EDITAR', 'CONFIGURAR']).todos(),
+    };
     const { usuario: raso } = await servicio.crear(
       nuevo({ correo: 'b@sgd.test', rolIds: [] }),
       actor,
     );
+    existe('rrhh');
     bitacora.registros.length = 0;
+    const candados = seg.candados;
 
     await expect(servicio.restablecerContrasena(admin.id, soloCrear)).rejects.toBeInstanceOf(
       ErrorSinPermiso,
@@ -338,10 +358,39 @@ describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
     // A un usuario sin permisos sí; y un administrador puede con cualquiera.
     await servicio.restablecerContrasena(raso.id, soloCrear);
     await servicio.restablecerContrasena(admin.id, actor);
+    // Cada decisión se toma con el candado de seguridad: los cambios de permisos esperan.
+    expect(seg.candados - candados).toBe(3);
     expect(acciones()).toEqual([
       'usuario.restablecer_contrasena',
       'usuario.restablecer_contrasena',
     ]);
+  });
+});
+
+describe('permisos de la oficina propia (BR-65)', () => {
+  const propia = {
+    modulo: 'REGISTRO' as const,
+    accion: 'VER' as const,
+    categoria: null,
+    tipoDocumentoId: null,
+    alcanceOficina: 'PROPIA' as const,
+  };
+
+  it('BR-65: un permiso PROPIA cubre a otro PROPIA solo si ambos son de la misma oficina', async () => {
+    porUsuario!.rrhh = { roles: [], permisos: [propia] };
+    const { usuario: mismo } = await servicio.crear(nuevo({ areaId: 'area-1', rolIds: [] }), actor);
+    const { usuario: otro } = await servicio.crear(
+      nuevo({ correo: 'o@sgd.test', areaId: null, rolIds: [] }),
+      actor,
+    );
+    porUsuario![mismo.id] = { roles: [], permisos: [propia] };
+    porUsuario![otro.id] = { roles: [], permisos: [propia] };
+
+    existe('rrhh', 'area-1');
+    await servicio.restablecerContrasena(mismo.id, soloCrear);
+    await expect(servicio.restablecerContrasena(otro.id, soloCrear)).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
   });
 });
 
