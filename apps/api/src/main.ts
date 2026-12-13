@@ -1,3 +1,7 @@
+import { crearServicioExtraccion } from './aplicacion/extraccion/servicio-extraccion.js';
+import { RepositorioReglasPg } from './infraestructura/db/reglas-extraccion-pg.js';
+import { ExtractorPdfUnpdf } from './infraestructura/pdf/extractor-unpdf.js';
+import { FirmadorHmac, secretoDeFirma } from './infraestructura/pdf/firmador-hmac.js';
 import { serve } from '@hono/node-server';
 import { crearAuth } from './infraestructura/auth/crear-auth.js';
 import { RepositorioUsuariosDrizzle } from './infraestructura/auth/repositorio-usuarios.js';
@@ -46,6 +50,23 @@ try {
     config: configAuth,
   });
   const repositorioSeguridad = new RepositorioSeguridadPg(conexion);
+  const configuracion = crearServicioConfiguracion({
+    ...auditoria,
+    repositorio: new RepositorioConfiguracionPg(conexion),
+    nuevoId: uuidV7,
+  });
+  const repositorioTipos = new RepositorioTiposPg(conexion);
+  const extraccion = crearServicioExtraccion({
+    ...auditoria,
+    reglas: new RepositorioReglasPg(conexion),
+    tipos: repositorioTipos,
+    terceros: new RepositorioCatalogosPg(conexion),
+    extractor: new ExtractorPdfUnpdf(),
+    firmador: new FirmadorHmac(secretoDeFirma(process.env, configAuth.secreto)),
+    reloj: reloj,
+    pdfMaxMb: async () => Number((await configuracion.parametroPorClave('pdf_max_mb')).valor),
+    nuevoId: uuidV7,
+  });
   const app = crearApp({
     verificadorBd,
     auth,
@@ -56,16 +77,14 @@ try {
       repositorio: new RepositorioCatalogosPg(conexion),
       nuevoId: uuidV7,
     }),
-    configuracion: crearServicioConfiguracion({
-      ...auditoria,
-      repositorio: new RepositorioConfiguracionPg(conexion),
-      nuevoId: uuidV7,
-    }),
+    configuracion,
     tipos: crearServicioTipos({
       ...auditoria,
-      repositorio: new RepositorioTiposPg(conexion),
+      repositorio: repositorioTipos,
       nuevoId: uuidV7,
     }),
+    extraccion,
+    repositorioTipos,
     usuarios: crearServicioUsuarios({
       ...auditoria,
       usuarios: new RepositorioAdministracionUsuariosPg(conexion),

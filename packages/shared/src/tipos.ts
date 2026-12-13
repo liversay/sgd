@@ -28,3 +28,9 @@ export type TipoDatoCampo = (typeof TIPOS_DATO_CAMPO)[number];
 /** Motivos de las acciones de tramitación (BR-34, BR-35, BR-51). */
 export const TIPOS_MOTIVO = ['RECHAZO', 'DEVOLUCION', 'ANULACION'] as const;
 export type TipoMotivo = (typeof TIPOS_MOTIVO)[number];
+
+/** Campos base que admiten regla de extracción desde un PDF, por categoría (BR-13, BR-14, BR-25). */
+export const CAMPOS_BASE_EXTRAIBLES = {
+  ADMINISTRATIVO: ['remitente', 'destinatario', 'asunto', 'descripcion'],
+  VALOR: ['monto', 'tercero_id', 'fecha_vencimiento', 'descripcion'],
+} as const;

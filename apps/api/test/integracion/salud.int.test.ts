@@ -1,3 +1,4 @@
+import type { ServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
 import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
@@ -32,6 +33,8 @@ const deSesion = {
   seguridad: {} as ServicioSeguridad,
   catalogos: {} as ServicioCatalogos,
   tipos: {} as ServicioTipos,
+  extraccion: {} as ServicioExtraccion,
+  repositorioTipos: { tipoPorId: async () => null },
   configuracion: {} as ServicioConfiguracion,
   usuarios: {} as ServicioUsuarios,
   origenesConfiables: [],

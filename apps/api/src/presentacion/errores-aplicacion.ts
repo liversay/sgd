@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import {
+  ErrorDeArchivo,
   ErrorDeRegla,
   ErrorDeValidacion,
   ErrorDuplicado,
@@ -41,6 +42,11 @@ export function responderErrorDeAplicacion(c: Context, error: unknown): Response
   }
   if (error instanceof ErrorSinPermiso) {
     return responderError(c, 403, 'SIN_PERMISO', error.message);
+  }
+  if (error instanceof ErrorDeArchivo) {
+    return error.motivo === 'DEMASIADO_GRANDE'
+      ? responderError(c, 413, 'ARCHIVO_DEMASIADO_GRANDE', error.message)
+      : responderError(c, 415, 'TIPO_ARCHIVO_NO_SOPORTADO', error.message);
   }
   if (error instanceof ErrorDuplicado) {
     return responderError(c, 409, 'RECURSO_DUPLICADO', error.message);

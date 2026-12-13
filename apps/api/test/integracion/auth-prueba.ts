@@ -1,3 +1,7 @@
+import { crearServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
+import { RepositorioReglasPg } from '../../src/infraestructura/db/reglas-extraccion-pg.js';
+import { ExtractorPdfUnpdf } from '../../src/infraestructura/pdf/extractor-unpdf.js';
+import { FirmadorHmac, secretoDeFirma } from '../../src/infraestructura/pdf/firmador-hmac.js';
 import { randomUUID } from 'node:crypto';
 import type { Parametros, Reloj } from '../../src/aplicacion/autenticacion/puertos.js';
 import { crearAuth, type Auth } from '../../src/infraestructura/auth/crear-auth.js';
@@ -62,6 +66,23 @@ export function prepararApi({
     },
   });
   const repositorioSeguridad = new RepositorioSeguridadPg(db);
+  const configuracion = crearServicioConfiguracion({
+    ...auditoria,
+    repositorio: new RepositorioConfiguracionPg(db),
+    nuevoId: uuidV7,
+  });
+  const repositorioTipos = new RepositorioTiposPg(db);
+  const extraccion = crearServicioExtraccion({
+    ...auditoria,
+    reglas: new RepositorioReglasPg(db),
+    tipos: repositorioTipos,
+    terceros: new RepositorioCatalogosPg(db),
+    extractor: new ExtractorPdfUnpdf(),
+    firmador: new FirmadorHmac(secretoDeFirma({}, secreto)),
+    reloj: reloj,
+    pdfMaxMb: async () => Number((await configuracion.parametroPorClave('pdf_max_mb')).valor),
+    nuevoId: uuidV7,
+  });
   const app = crearApp({
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
@@ -72,16 +93,14 @@ export function prepararApi({
       repositorio: new RepositorioCatalogosPg(db),
       nuevoId: uuidV7,
     }),
-    configuracion: crearServicioConfiguracion({
-      ...auditoria,
-      repositorio: new RepositorioConfiguracionPg(db),
-      nuevoId: uuidV7,
-    }),
+    configuracion,
     tipos: crearServicioTipos({
       ...auditoria,
-      repositorio: new RepositorioTiposPg(db),
+      repositorio: repositorioTipos,
       nuevoId: uuidV7,
     }),
+    extraccion,
+    repositorioTipos,
     usuarios: crearServicioUsuarios({
       ...auditoria,
       usuarios: new RepositorioAdministracionUsuariosPg(db),

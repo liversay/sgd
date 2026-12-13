@@ -44,6 +44,8 @@ export interface RepositorioCatalogos {
   listarTerceros(filtro: FiltroTerceros): Promise<TerceroFila[]>;
   terceroPorId(id: string): Promise<TerceroFila | null>;
   terceroTx(tx: Transaccion, id: string): Promise<TerceroFila | null>;
+  /** Tercero activo con esa identificación fiscal, o `null` (lo usa la extracción desde PDF). */
+  terceroActivoPorIdentificacion(identificacion: string): Promise<TerceroFila | null>;
   existeIdentificacion(
     tx: Transaccion,
     identificacion: string,
