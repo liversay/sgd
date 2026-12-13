@@ -286,7 +286,8 @@ describe('extracción desde un PDF (BR-05, BR-06, BR-07, BR-25)', () => {
     const antes = await consultar(base.urlApp, 'SELECT count(*)::int AS n FROM bitacora');
     const r = await extraer(reg.cookie, 'administrativos', tipo.id, MEMO);
     expect(r.status).toBe(200);
-    const { datos } = await r.json();
+    const cuerpo = await r.json();
+    const { datos } = cuerpo;
     expect(datos.valores).toEqual({
       remitente: 'Dirección General',
       destinatario: 'Legal',
@@ -296,7 +297,8 @@ describe('extracción desde un PDF (BR-05, BR-06, BR-07, BR-25)', () => {
     expect(datos.camposNoEncontrados).toEqual([]);
     expect(datos.pdfOrigen).toMatchObject({ nombre: 'memo-dg.pdf', sha256: sha(MEMO) });
     expect(datos.pdfOrigen.firma).toMatch(/^v1\.\d+\.[0-9a-f]{64}$/);
-    expect(datos.advertencias).toEqual([]);
+    expect(cuerpo.advertencias).toEqual([]);
+    expect(datos.advertencias).toBeUndefined();
     // No se inserta nada: ni bitácora ni tablas de negocio (BR-06).
     expect(await consultar(base.urlApp, 'SELECT count(*)::int AS n FROM bitacora')).toEqual(antes);
   });

@@ -16,6 +16,7 @@ import {
   char,
   index,
   inet,
+  numeric,
   integer,
   jsonb,
   pgEnum,
@@ -30,9 +31,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
   ACCIONES,
+  ACCIONES_TRAMITE,
   ALCANCES_OFICINA,
   CATEGORIAS,
   CLASES_VALOR,
+  ESTADOS_DOCUMENTO,
+  SEMAFOROS,
   MODULOS,
   TIPOS_DATO_CAMPO,
   TIPOS_MOTIVO,
@@ -439,3 +443,154 @@ export const tercero = pgTable('tercero', {
     .notNull(),
   actualizadoPor: uuid('actualizado_por'),
 });
+
+export const estadoDocumentoEnum = pgEnum('estado_documento', ESTADOS_DOCUMENTO);
+export const semaforoEnum = pgEnum('semaforo_documento', SEMAFOROS);
+export const accionTramiteEnum = pgEnum('accion_tramite', ACCIONES_TRAMITE);
+
+/**
+ * Versión de un flujo (BR-30, BR-31). Nace aquí porque el documento la referencia al registrarse;
+ * su configuración es de #21.
+ */
+export const flujo = pgTable(
+  'flujo',
+  {
+    id: uuid('id').primaryKey(),
+    tipoDocumentoId: uuid('tipo_documento_id')
+      .notNull()
+      .references(() => tipoDocumento.id),
+    version: smallint('version').notNull(),
+    vigente: boolean('vigente').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [unique('flujo_tipo_version').on(t.tipoDocumentoId, t.version)],
+);
+
+/** Etapa de un flujo: oficina, rol responsable y validaciones (BR-30). Sin plazo propio (BR-45). */
+export const etapa = pgTable(
+  'etapa',
+  {
+    id: uuid('id').primaryKey(),
+    flujoId: uuid('flujo_id')
+      .notNull()
+      .references(() => flujo.id),
+    orden: smallint('orden').notNull(),
+    nombre: varchar('nombre', { length: 120 }).notNull(),
+    areaId: uuid('area_id')
+      .notNull()
+      .references(() => area.id),
+    rolId: uuid('rol_id')
+      .notNull()
+      .references(() => rol.id),
+    requiereComentario: boolean('requiere_comentario').default(false).notNull(),
+    camposRequeridos: jsonb('campos_requeridos').$type<Json>().notNull().default([]),
+    esAdicional: boolean('es_adicional').default(false).notNull(),
+  },
+  (t) => [unique('etapa_flujo_orden').on(t.flujoId, t.orden)],
+);
+
+/** Etapa que solo aplica si el monto alcanza el umbral (BR-38). */
+export const umbralMonto = pgTable('umbral_monto', {
+  id: uuid('id').primaryKey(),
+  flujoId: uuid('flujo_id')
+    .notNull()
+    .references(() => flujo.id),
+  montoDesde: numeric('monto_desde', { precision: 18, scale: 2 }).notNull(),
+  etapaId: uuid('etapa_id')
+    .notNull()
+    .references(() => etapa.id),
+});
+
+/** Correlativo anual global (BR-02). Se incrementa dentro de la transacción del registro. */
+export const secuenciaDocumento = pgTable('secuencia_documento', {
+  anio: smallint('anio').primaryKey(),
+  ultimo: integer('ultimo').notNull(),
+});
+
+/** Documento de ambas categorías (docs/04 §3.2). Nunca se borra (BR-50). */
+export const documento = pgTable(
+  'documento',
+  {
+    id: uuid('id').primaryKey(),
+    numero: varchar('numero', { length: 16 }).notNull().unique(),
+    anio: smallint('anio').notNull(),
+    correlativo: integer('correlativo').notNull(),
+    categoria: categoriaDocumentoEnum('categoria').notNull(),
+    tipoDocumentoId: uuid('tipo_documento_id')
+      .notNull()
+      .references(() => tipoDocumento.id),
+    subtipoDocumentoId: uuid('subtipo_documento_id').references(() => subtipoDocumento.id),
+    remitente: varchar('remitente', { length: 200 }),
+    destinatario: varchar('destinatario', { length: 200 }),
+    asunto: varchar('asunto', { length: 300 }),
+    monto: numeric('monto', { precision: 18, scale: 2 }),
+    terceroId: uuid('tercero_id').references(() => tercero.id),
+    fechaVencimiento: date('fecha_vencimiento', { mode: 'string' }),
+    descripcion: text('descripcion').notNull(),
+    datosExtra: jsonb('datos_extra').$type<Json>().notNull().default({}),
+    confidencial: boolean('confidencial').default(false).notNull(),
+    pdfOrigenNombre: varchar('pdf_origen_nombre', { length: 255 }),
+    pdfOrigenSha256: char('pdf_origen_sha256', { length: 64 }),
+    areaOrigenId: uuid('area_origen_id')
+      .notNull()
+      .references(() => area.id),
+    areaActualId: uuid('area_actual_id').references(() => area.id),
+    responsableUsuarioId: uuid('responsable_usuario_id').references(() => usuario.id),
+    estado: estadoDocumentoEnum('estado').notNull(),
+    flujoId: uuid('flujo_id').references(() => flujo.id),
+    etapaActualId: uuid('etapa_actual_id').references(() => etapa.id),
+    oficinaIngresoEn: fecha('oficina_ingreso_en'),
+    oficinaVenceEn: fecha('oficina_vence_en'),
+    semaforo: semaforoEnum('semaforo'),
+    ...auditoria(),
+  },
+  (t) => [
+    unique('documento_anio_correlativo').on(t.anio, t.correlativo),
+    check(
+      'documento_administrativo',
+      sql`${t.categoria} <> 'ADMINISTRATIVO' OR (${t.remitente} IS NOT NULL AND ${t.destinatario} IS NOT NULL AND ${t.asunto} IS NOT NULL AND ${t.monto} IS NULL AND ${t.terceroId} IS NULL AND ${t.subtipoDocumentoId} IS NULL AND ${t.fechaVencimiento} IS NULL)`,
+    ),
+    check(
+      'documento_valor',
+      sql`${t.categoria} <> 'VALOR' OR (${t.subtipoDocumentoId} IS NOT NULL AND ${t.monto} > 0 AND ${t.terceroId} IS NOT NULL AND ${t.remitente} IS NULL AND ${t.destinatario} IS NULL AND ${t.asunto} IS NULL)`,
+    ),
+    index('documento_categoria_estado').on(t.categoria, t.estado),
+    index('documento_tipo').on(t.tipoDocumentoId),
+    index('documento_area_semaforo').on(t.areaActualId, t.semaforo),
+    index('documento_area_origen').on(t.areaOrigenId),
+    index('documento_pdf_sha256').on(t.pdfOrigenSha256),
+    index('documento_tercero').on(t.terceroId),
+    index('documento_creado_en').on(t.creadoEn),
+  ],
+);
+
+/** Movimiento de tramitación: solo inserción (BR-39). */
+export const movimiento = pgTable(
+  'movimiento',
+  {
+    id: uuid('id').primaryKey(),
+    documentoId: uuid('documento_id')
+      .notNull()
+      .references(() => documento.id),
+    etapaId: uuid('etapa_id').references(() => etapa.id),
+    areaId: uuid('area_id').references(() => area.id),
+    accion: accionTramiteEnum('accion').notNull(),
+    etapaDestinoId: uuid('etapa_destino_id').references(() => etapa.id),
+    usuarioDestinoId: uuid('usuario_destino_id').references(() => usuario.id),
+    motivoId: uuid('motivo_id').references(() => motivo.id),
+    estadoAnterior: estadoDocumentoEnum('estado_anterior'),
+    estadoNuevo: estadoDocumentoEnum('estado_nuevo').notNull(),
+    comentario: text('comentario'),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuario.id),
+    ocurridoEn: fecha('ocurrido_en').notNull(),
+    duracionOficinaSeg: integer('duracion_oficina_seg'),
+    vencido: boolean('vencido').default(false).notNull(),
+  },
+  (t) => [
+    index('movimiento_documento').on(t.documentoId, t.ocurridoEn),
+    index('movimiento_area_accion').on(t.areaId, t.accion, t.ocurridoEn),
+    index('movimiento_usuario').on(t.usuarioId, t.ocurridoEn),
+  ],
+);

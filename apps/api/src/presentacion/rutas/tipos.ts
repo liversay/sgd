@@ -25,7 +25,10 @@ const filtroCampos = z.object({ activo: z.enum(['true', 'todos']).optional() });
 const cuerpoOrden = z.object({ orden: z.array(z.uuid()) });
 
 /** docs/05 §5.10: tipos, subtipos y campos adicionales. */
-export function crearRutasTipos({ requierePermiso }: Rbac, servicio: ServicioTipos): Hono {
+export function crearRutasTipos(
+  { requierePermiso, requiereAlguno }: Rbac,
+  servicio: ServicioTipos,
+): Hono {
   const rutas = new Hono();
 
   /** El alcance de la operación es el del tipo de la ruta; si no existe, exige el alcance más amplio. */
@@ -60,27 +63,39 @@ export function crearRutasTipos({ requierePermiso }: Rbac, servicio: ServicioTip
   const crear = requierePermiso('TIPOS_CAMPOS', 'CREAR', alcanceDeTipo);
   const editar = requierePermiso('TIPOS_CAMPOS', 'EDITAR', alcanceDeTipo);
 
-  rutas.get('/tipos-documento', requierePermiso('TIPOS_CAMPOS', 'VER', sinAlcance), async (c) => {
-    const f = validar(filtroTipos, c.req.query());
-    const permisos = c.get('permisos');
-    const tipos = await servicio.listarTipos({
-      categoria: f.categoria,
-      claseValor: f.claseValor,
-      q: f.q,
-      activo: f.activo === undefined ? undefined : f.activo === 'true',
-    });
-    // Cada quien ve solo los tipos que su permiso alcanza (BR-62).
-    return c.json({
-      datos: tipos.filter((t) =>
-        permisos.permite('TIPOS_CAMPOS', 'VER', {
-          clase: 'documento',
-          categoria: t.categoria,
-          tipoDocumentoId: t.id,
-          esDeLaOficina: true,
+  // Quien registra documentos también elige el tipo: ve los tipos activos de su permiso de registro.
+  rutas.get(
+    '/tipos-documento',
+    requiereAlguno(
+      { modulo: 'TIPOS_CAMPOS', accion: 'VER', alcance: sinAlcance },
+      { modulo: 'REGISTRO', accion: 'CREAR', alcance: sinAlcance },
+    ),
+    async (c) => {
+      const f = validar(filtroTipos, c.req.query());
+      const permisos = c.get('permisos');
+      const tipos = await servicio.listarTipos({
+        categoria: f.categoria,
+        claseValor: f.claseValor,
+        q: f.q,
+        activo: f.activo === undefined ? undefined : f.activo === 'true',
+      });
+      // Cada quien ve solo los tipos que su permiso alcanza (BR-62); quien solo registra, los activos.
+      return c.json({
+        datos: tipos.filter((t) => {
+          const alcance = {
+            clase: 'documento',
+            categoria: t.categoria,
+            tipoDocumentoId: t.id,
+            esDeLaOficina: true,
+          } as const;
+          return (
+            permisos.permite('TIPOS_CAMPOS', 'VER', alcance) ||
+            (t.activo && permisos.permite('REGISTRO', 'CREAR', alcance))
+          );
         }),
-      ),
-    });
-  });
+      });
+    },
+  );
   rutas.post(
     '/tipos-documento',
     requierePermiso('TIPOS_CAMPOS', 'CREAR', alcanceDeCategoriaDelCuerpo),

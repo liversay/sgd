@@ -34,3 +34,31 @@ export const CAMPOS_BASE_EXTRAIBLES = {
   ADMINISTRATIVO: ['remitente', 'destinatario', 'asunto', 'descripcion'],
   VALOR: ['monto', 'tercero_id', 'fecha_vencimiento', 'descripcion'],
 } as const;
+
+/** Estados del documento (BR-32 a BR-40). El documento nace `EN_TRAMITE`; no hay un estado previo. */
+export const ESTADOS_DOCUMENTO = [
+  'EN_TRAMITE',
+  'DEVUELTO',
+  'FINALIZADO',
+  'RECHAZADO',
+  'ARCHIVADO',
+  'ANULADO',
+] as const;
+export type EstadoDocumento = (typeof ESTADOS_DOCUMENTO)[number];
+
+/** Semáforo del plazo por oficina (BR-47). */
+export const SEMAFOROS = ['EN_TIEMPO', 'POR_VENCER', 'VENCIDO'] as const;
+export type Semaforo = (typeof SEMAFOROS)[number];
+
+/** Acciones de tramitación que genera un movimiento (BR-39). */
+export const ACCIONES_TRAMITE = [
+  'REGISTRAR',
+  'APROBAR',
+  'RECHAZAR',
+  'DEVOLVER',
+  'REENVIAR',
+  'REASIGNAR',
+  'ARCHIVAR',
+  'ANULAR',
+] as const;
+export type AccionTramite = (typeof ACCIONES_TRAMITE)[number];

@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.11"
+version: "0.12"
 date: 2026-12-13
 ---
 
@@ -3153,3 +3153,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.9 | 2026-12-13 | CA-TIP-06: la clave repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; los pasos de CA-TIP-01, 04, 10 y 11 que usan el formulario de registro o documentos se completan con #19 y #20 (issue #18) |
 | 0.10 | 2026-12-13 | CA-CFG-01: la fecha repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; CA-CFG-02, 03 (tramitación) y 06 (efecto en otros módulos) se completan con #19, #22 y #23 (issue #29) |
 | 0.11 | 2026-12-13 | CA-EXT-05: el archivo que no es PDF responde `415` y el que supera `pdf_max_mb`, `413`, como en docs/05 §2.1; CA-EXT-08 (advertencia de duplicado por hash) se completa con #19 (issue #32) |
+| 0.12 | 2026-12-13 | CA-RADM-01 a 14 y las filas de #19 de CA-INF-02 se exigen; CA-EXT-08 se completa; CA-RADM-04 incluye el esquema del formulario y la lista de tipos para quien registra; CA-RADM-12 y 14 se prueban con documentos devueltos que la prueba deja en `DEVUELTO` hasta que exista #22 (issue #19) |
