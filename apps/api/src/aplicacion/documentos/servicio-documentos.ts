@@ -54,6 +54,11 @@ export type DependenciasDocumentos = {
   /** Parámetro `plazo_oficina_dias` (BR-90). */
   plazoOficinaDias: () => Promise<number>;
   nuevoId: () => string;
+  /** Avisa a quienes les toca la primera etapa cuando el documento se registra (BR-48). */
+  avisarEtapaTx?: (
+    tx: Transaccion,
+    datos: { documentoId: string; areaId: string; rolId: string; ahora: Date },
+  ) => Promise<void>;
 };
 
 /** Quién registra o edita: su oficina y sus roles deciden a quién le toca un documento. */
@@ -688,6 +693,12 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
           estadoNuevo: 'EN_TRAMITE',
           usuarioId: actor.usuarioId,
           ocurridoEn: ahora,
+        });
+        await deps.avisarEtapaTx?.(tx, {
+          documentoId: id,
+          areaId: etapa.areaId,
+          rolId: etapa.rolId,
+          ahora,
         });
         await deps.bitacora.registrar(
           tx,

@@ -40,6 +40,7 @@ import {
   MODULOS,
   TIPOS_DATO_CAMPO,
   TIPOS_MOTIVO,
+  TIPOS_NOTIFICACION,
 } from '@sgd/shared';
 import { check } from 'drizzle-orm/pg-core';
 import type { Json } from '../../dominio/bitacora/evento.js';
@@ -593,4 +594,22 @@ export const movimiento = pgTable(
     index('movimiento_area_accion').on(t.areaId, t.accion, t.ocurridoEn),
     index('movimiento_usuario').on(t.usuarioId, t.ocurridoEn),
   ],
+);
+
+export const tipoNotificacionEnum = pgEnum('tipo_notificacion', TIPOS_NOTIFICACION);
+
+/** Aviso a un usuario (BR-48, BR-75). Solo se inserta; lo único que cambia es `leida`. */
+export const notificacion = pgTable(
+  'notificacion',
+  {
+    id: uuid('id').primaryKey(),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuario.id),
+    documentoId: uuid('documento_id').references(() => documento.id),
+    tipo: tipoNotificacionEnum('tipo').notNull(),
+    leida: boolean('leida').default(false).notNull(),
+    creadaEn: fecha('creada_en').defaultNow().notNull(),
+  },
+  (t) => [index('notificacion_usuario').on(t.usuarioId, t.leida, t.creadaEn)],
 );
