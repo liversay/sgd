@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { BitacoraEnMemoria } from '../../../test/falsos/bitacora-en-memoria.js';
 import { RelojFalso } from '../../../test/falsos/reloj-falso.js';
 import { RepositorioDocumentosEnMemoria } from '../../../test/falsos/repositorio-documentos-en-memoria.js';
+import { RepositorioCatalogosEnMemoria } from '../../../test/falsos/repositorio-catalogos-en-memoria.js';
 import { RepositorioTiposEnMemoria } from '../../../test/falsos/repositorio-tipos-en-memoria.js';
 import { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import {
   ErrorDeRegla,
   ErrorDeTransicion,
   ErrorDeValidacion,
+  ErrorDuplicado,
   ErrorNoEncontrado,
   ErrorSinPermiso,
 } from '../errores.js';
@@ -37,6 +39,7 @@ const TODO = permisos(['SEGUIMIENTO', 'VER'], ['REGISTRO', 'EDITAR']);
 
 let repo: RepositorioDocumentosEnMemoria;
 let tipos: RepositorioTiposEnMemoria;
+let terceros: RepositorioCatalogosEnMemoria;
 let bitacora: BitacoraEnMemoria;
 let reloj: RelojFalso;
 let n: number;
@@ -47,6 +50,7 @@ let conReglas = false;
 beforeEach(() => {
   repo = new RepositorioDocumentosEnMemoria();
   tipos = new RepositorioTiposEnMemoria();
+  terceros = new RepositorioCatalogosEnMemoria();
   bitacora = new BitacoraEnMemoria();
   reloj = new RelojFalso(LUNES);
   n = 0;
@@ -104,6 +108,7 @@ beforeEach(() => {
     bitacora,
     documentos: repo,
     tipos,
+    terceros,
     firmador: {
       firmar: () => 'firma',
       verificar: () => firmaValida,
@@ -450,5 +455,185 @@ describe('TEC: esquemaFormulario (docs/05 §6.7, BR-13, BR-18, BR-23)', () => {
     await expect(servicio.esquemaFormulario('nada')).rejects.toBeInstanceOf(ErrorNoEncontrado);
     tipos.tipos[0]!.activo = false;
     await expect(servicio.esquemaFormulario('memo')).rejects.toMatchObject({ regla: 'BR-23' });
+  });
+});
+
+describe('TEC: documentos de valor (BR-14 a BR-17, BR-38)', () => {
+  const PERMISO_TERCERO = new PermisosEfectivos([
+    {
+      modulo: 'ADMINISTRACION',
+      accion: 'CREAR',
+      categoria: 'VALOR',
+      tipoDocumentoId: null,
+      alcanceOficina: 'TODAS',
+    } as never,
+  ]);
+  const valor = (extra: Record<string, unknown> = {}) => ({
+    tipoDocumentoId: 'oc',
+    subtipoDocumentoId: 'bienes',
+    monto: '1500',
+    terceroId: 'papelera',
+    descripcion: ' Resmas de papel ',
+    ...extra,
+  });
+
+  beforeEach(() => {
+    tipos.tipos.push({
+      id: 'oc',
+      categoria: 'VALOR',
+      codigo: 'OC',
+      claseValor: 'ORDEN_COMPRA',
+      nombre: 'Orden de compra',
+      descripcion: null,
+      confidencialPorDefecto: false,
+      activo: true,
+    });
+    tipos.subtipos.push(
+      { id: 'bienes', tipoDocumentoId: 'oc', codigo: 'BIENES', nombre: 'Bienes', activo: true },
+      { id: 'viejo', tipoDocumentoId: 'oc', codigo: 'VIEJO', nombre: 'Viejo', activo: false },
+      { id: 'arrend', tipoDocumentoId: 'memo', codigo: 'ARR', nombre: 'Arr.', activo: true },
+    );
+    terceros.terceros.push(
+      {
+        id: 'papelera',
+        tipoIdentificacion: 'RUC',
+        identificacion: 'RUC-100',
+        razonSocial: 'Papelera',
+        correo: null,
+        telefono: null,
+        activo: true,
+      },
+      {
+        id: 'baja',
+        tipoIdentificacion: 'RUC',
+        identificacion: 'RUC-101',
+        razonSocial: 'De baja',
+        correo: null,
+        telefono: null,
+        activo: false,
+      },
+    );
+    repo.flujos.set('oc', {
+      id: 'f2',
+      version: 1,
+      etapas: [
+        { id: 'g3', orden: 1, nombre: 'Gerencia', areaId: 'ger', rolId: 'g', esAdicional: true },
+        { id: 'r1', orden: 2, nombre: 'Revisión', areaId: 'fin', rolId: 'r', esAdicional: false },
+      ],
+      umbrales: [{ etapaId: 'g3', montoDesde: '25000.00' }],
+    });
+  });
+
+  it('registra una orden de compra con el monto normalizado y sin datos administrativos', async () => {
+    const { documento } = await servicio.registrar(valor(), actor(), 'VALOR');
+    expect(documento).toMatchObject({
+      categoria: 'VALOR',
+      monto: '1500.00',
+      subtipoDocumentoId: 'bienes',
+      terceroId: 'papelera',
+      fechaVencimiento: null,
+      remitente: null,
+      descripcion: 'Resmas de papel',
+      etapaActualId: 'r1',
+    });
+  });
+
+  it('una etapa adicional solo es la primera si el monto alcanza su umbral (BR-38)', async () => {
+    const bajo = await servicio.registrar(valor({ monto: '24999.99' }), actor(), 'VALOR');
+    expect(bajo.documento.etapaActualId).toBe('r1');
+    const justo = await servicio.registrar(valor({ monto: '25000' }), actor(), 'VALOR');
+    expect(justo.documento.etapaActualId).toBe('g3');
+  });
+
+  it.each([
+    ['subtipo de otro tipo', { subtipoDocumentoId: 'arrend' }, 'subtipoDocumentoId'],
+    ['subtipo inactivo', { subtipoDocumentoId: 'viejo' }, 'subtipoDocumentoId'],
+    ['subtipo ausente', { subtipoDocumentoId: undefined }, 'subtipoDocumentoId'],
+    ['monto en cero', { monto: '0' }, 'monto'],
+    ['monto ausente', { monto: undefined }, 'monto'],
+    ['tercero inexistente', { terceroId: 'nadie' }, 'terceroId'],
+    ['tercero inactivo', { terceroId: 'baja' }, 'terceroId'],
+    ['tercero ausente', { terceroId: undefined }, 'terceroId'],
+    ['fecha imposible', { fechaVencimiento: '2027-02-30' }, 'fechaVencimiento'],
+    ['fecha mal escrita', { fechaVencimiento: '31/12/2027' }, 'fechaVencimiento'],
+    ['moneda', { moneda: 'EUR' }, 'moneda'],
+    ['remitente', { remitente: 'DG' }, 'remitente'],
+    ['ambos terceros', { tercero: { identificacion: 'X' } }, 'tercero'],
+  ])('rechaza con 422 %s', async (_nombre, extra, campo) => {
+    const error = await servicio.registrar(valor(extra), actor(), 'VALOR').catch((e) => e);
+    expect(error).toBeInstanceOf(ErrorDeValidacion);
+    expect(error.detalles.map((d: { campo: string }) => d.campo)).toContain(campo);
+  });
+
+  it('rechaza un tipo administrativo en el registro de valor (BR-10)', async () => {
+    await expect(
+      servicio.registrar(valor({ tipoDocumentoId: 'memo' }), actor(), 'VALOR'),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
+  });
+
+  it('crea el tercero en la misma transacción con el permiso, y sin él responde 403 (BR-17)', async () => {
+    const nuevo = {
+      tipoIdentificacion: 'ruc',
+      identificacion: 'ruc-400',
+      razonSocial: 'Imprenta Sur',
+    };
+    const entradaNuevo = valor({ terceroId: undefined, tercero: nuevo });
+    await expect(servicio.registrar(entradaNuevo, actor(), 'VALOR')).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
+    const { documento } = await servicio.registrar(entradaNuevo, actor(), 'VALOR', PERMISO_TERCERO);
+    expect(terceros.terceros.find((t) => t.identificacion === 'RUC-400')).toMatchObject({
+      razonSocial: 'Imprenta Sur',
+      activo: true,
+    });
+    expect(documento.terceroId).toBe(terceros.terceros.at(-1)!.id);
+    expect(acciones()).toContain('tercero.crear');
+    await expect(
+      servicio.registrar(entradaNuevo, actor(), 'VALOR', PERMISO_TERCERO),
+    ).rejects.toBeInstanceOf(ErrorDuplicado);
+  });
+
+  it('avisa del duplicado por tipo, tercero y monto en 7 días (BR-07)', async () => {
+    const primero = await servicio.registrar(valor(), actor(), 'VALOR');
+    const segundo = await servicio.registrar(valor({ monto: '1500.00' }), actor(), 'VALOR');
+    expect(segundo.advertencias).toEqual([`Posible duplicado de ${primero.documento.numero}`]);
+    expect(
+      (await servicio.registrar(valor({ monto: '1500.01' }), actor(), 'VALOR')).advertencias,
+    ).toEqual([]);
+    expect(
+      await servicio.verificarDuplicados(
+        { tipoDocumentoId: 'oc', terceroId: 'papelera', monto: '1500' },
+        actor(),
+        'VALOR',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('edita un documento de valor devuelto y deja antes y después (BR-52, BR-70)', async () => {
+    const { documento } = await servicio.registrar(valor(), actor(), 'VALOR');
+    const fila = repo.filas.find((f) => f.id === documento.id)!;
+    fila.estado = 'DEVUELTO';
+    fila.etapaActualId = null;
+    fila.areaActualId = fila.areaOrigenId;
+    fila.responsableUsuarioId = 'ana';
+    const ok = await servicio.editar(
+      documento.id,
+      'VALOR',
+      { monto: '1600', fechaVencimiento: '2027-06-30', subtipoDocumentoId: 'bienes' },
+      actor(),
+      TODO,
+    );
+    expect(ok).toMatchObject({ monto: '1600.00', fechaVencimiento: '2027-06-30' });
+    expect(bitacora.registros.at(-1)!.evento).toMatchObject({
+      accion: 'documento.editar',
+      antes: { monto: '1500.00' },
+      despues: { monto: '1600.00' },
+    });
+    await expect(
+      servicio.editar(documento.id, 'VALOR', { asunto: 'No' }, actor(), TODO),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
+    await expect(
+      servicio.editar(documento.id, 'VALOR', { monto: '-5' }, actor(), TODO),
+    ).rejects.toBeInstanceOf(ErrorDeValidacion);
   });
 });
