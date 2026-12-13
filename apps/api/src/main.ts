@@ -6,6 +6,8 @@ import { crearServicioUsuarios } from './aplicacion/usuarios/servicio-usuarios.j
 import { RepositorioAdministracionUsuariosPg } from './infraestructura/db/usuarios-admin-pg.js';
 import { credencialesBetterAuth } from './infraestructura/auth/credenciales.js';
 import { crearServicioTipos } from './aplicacion/tipos/servicio-tipos.js';
+import { crearServicioConfiguracion } from './aplicacion/configuracion/servicio-configuracion.js';
+import { ParametrosPg, RepositorioConfiguracionPg } from './infraestructura/db/configuracion-pg.js';
 import { crearServicioCatalogos } from './aplicacion/catalogos/servicio-catalogos.js';
 import { RepositorioTiposPg } from './infraestructura/db/tipos-pg.js';
 import { RepositorioCatalogosPg } from './infraestructura/db/catalogos-pg.js';
@@ -17,7 +19,6 @@ import { crearBitacoraPg } from './infraestructura/db/bitacora-pg.js';
 import { crearConexion } from './infraestructura/db/conexion.js';
 import { crearUnidadDeTrabajo } from './infraestructura/db/unidad-de-trabajo.js';
 import { VerificadorBaseDatosPg } from './infraestructura/db/verificador-base-datos-pg.js';
-import { ParametrosPorDefecto } from './infraestructura/parametros-por-defecto.js';
 import { RelojSistema } from './infraestructura/reloj-sistema.js';
 import { crearApp } from './presentacion/app.js';
 
@@ -39,7 +40,7 @@ try {
   // Hasta #29 los parámetros de BR-90 son los valores por defecto.
   const auth = crearAuth({
     db: conexion,
-    parametros: new ParametrosPorDefecto(),
+    parametros: new ParametrosPg(conexion),
     reloj,
     ...auditoria,
     config: configAuth,
@@ -55,6 +56,11 @@ try {
       repositorio: new RepositorioCatalogosPg(conexion),
       nuevoId: uuidV7,
     }),
+    configuracion: crearServicioConfiguracion({
+      ...auditoria,
+      repositorio: new RepositorioConfiguracionPg(conexion),
+      nuevoId: uuidV7,
+    }),
     tipos: crearServicioTipos({
       ...auditoria,
       repositorio: new RepositorioTiposPg(conexion),
@@ -68,7 +74,7 @@ try {
       permisos: new RepositorioPermisosPg(conexion),
       acceso: {
         usuarios: new RepositorioUsuariosDrizzle(conexion),
-        parametros: new ParametrosPorDefecto(),
+        parametros: new ParametrosPg(conexion),
       },
       reloj,
       nuevoId: uuidV7,

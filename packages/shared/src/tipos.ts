@@ -24,3 +24,7 @@ export const CLAVES_CAMPOS_BASE = [
 
 export type ClaseValor = (typeof CLASES_VALOR)[number];
 export type TipoDatoCampo = (typeof TIPOS_DATO_CAMPO)[number];
+
+/** Motivos de las acciones de tramitación (BR-34, BR-35, BR-51). */
+export const TIPOS_MOTIVO = ['RECHAZO', 'DEVOLUCION', 'ANULACION'] as const;
+export type TipoMotivo = (typeof TIPOS_MOTIVO)[number];

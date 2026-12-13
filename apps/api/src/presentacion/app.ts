@@ -9,6 +9,7 @@ import type { DependenciasCierre } from '../aplicacion/autenticacion/cierre-sesi
 import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js';
 import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
+import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
 import type { ServicioTipos } from '../aplicacion/tipos/servicio-tipos.js';
 import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
 import type { ServicioSeguridad } from '../aplicacion/seguridad/servicio-seguridad.js';
@@ -22,6 +23,7 @@ import { sesion } from './middleware/sesion.js';
 import { crearRutasAuth } from './rutas/auth.js';
 import { crearRutasSalud } from './rutas/salud.js';
 import { crearRutasCatalogos } from './rutas/catalogos.js';
+import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasTipos } from './rutas/tipos.js';
 import { crearRutasUsuarios } from './rutas/usuarios.js';
 import { crearRutasSeguridad } from './rutas/seguridad.js';
@@ -41,6 +43,7 @@ export function crearApp({
   seguridad,
   catalogos,
   tipos,
+  configuracion,
   usuarios,
   auditoria,
   origenesConfiables,
@@ -59,6 +62,8 @@ export function crearApp({
   catalogos: ServicioCatalogos;
   /** Tipos, subtipos y campos adicionales (docs/05 §5.10). */
   tipos: ServicioTipos;
+  /** Feriados, motivos y parámetros (docs/05 §5.14). */
+  configuracion: ServicioConfiguracion;
   /** Alta, edición y contraseñas de usuarios (docs/05 §5.13). */
   usuarios: ServicioUsuarios;
   /** Para registrar el cierre de sesión (BR-70). */
@@ -124,11 +129,12 @@ export function crearApp({
   // `salud` es pública: se registra antes de exigir sesión y responde sin llegar a ese middleware.
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
   app.use('/api/v1/*', sesion({ auth, perfiles }));
-  app.route('/api/v1/sesion', crearRutasSesion(rbac, usuarios));
+  app.route('/api/v1/sesion', crearRutasSesion(rbac, usuarios, configuracion));
   app.route('/api/v1', crearRutasUsuarios(rbac, usuarios));
   app.route('/api/v1', crearRutasSeguridad(rbac, seguridad));
   app.route('/api/v1', crearRutasCatalogos(rbac, catalogos));
   app.route('/api/v1', crearRutasTipos(rbac, tipos));
+  app.route('/api/v1', crearRutasConfiguracion(rbac, configuracion));
 
   if (dirEstaticos) {
     // Leído al crear la app: si la carpeta está mal, la API no arranca.

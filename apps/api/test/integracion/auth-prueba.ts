@@ -6,6 +6,8 @@ import { RepositorioAdministracionUsuariosPg } from '../../src/infraestructura/d
 import { credencialesBetterAuth } from '../../src/infraestructura/auth/credenciales.js';
 import { crearServicioTipos } from '../../src/aplicacion/tipos/servicio-tipos.js';
 import { RepositorioTiposPg } from '../../src/infraestructura/db/tipos-pg.js';
+import { crearServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
+import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configuracion-pg.js';
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import { RepositorioCatalogosPg } from '../../src/infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
@@ -68,6 +70,11 @@ export function prepararApi({
     catalogos: crearServicioCatalogos({
       ...auditoria,
       repositorio: new RepositorioCatalogosPg(db),
+      nuevoId: uuidV7,
+    }),
+    configuracion: crearServicioConfiguracion({
+      ...auditoria,
+      repositorio: new RepositorioConfiguracionPg(db),
       nuevoId: uuidV7,
     }),
     tipos: crearServicioTipos({
