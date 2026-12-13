@@ -15,6 +15,8 @@ import { RepositorioTiposPg } from '../../src/infraestructura/db/tipos-pg.js';
 import { crearServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
 import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configuracion-pg.js';
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
+import { crearServicioFlujos } from '../../src/aplicacion/flujos/servicio-flujos.js';
+import { RepositorioFlujosPg } from '../../src/infraestructura/db/flujos-pg.js';
 import { RepositorioCatalogosPg } from '../../src/infraestructura/db/catalogos-pg.js';
 import { crearServicioSeguridad } from '../../src/aplicacion/seguridad/servicio-seguridad.js';
 import { RepositorioSeguridadPg } from '../../src/infraestructura/db/seguridad-pg.js';
@@ -89,6 +91,13 @@ export function prepararApi({
       Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor),
     nuevoId: uuidV7,
   });
+  const flujos = crearServicioFlujos({
+    ...auditoria,
+    repositorio: new RepositorioFlujosPg(db),
+    tipos: repositorioTipos,
+    reloj,
+    nuevoId: uuidV7,
+  });
   const extraccion = crearServicioExtraccion({
     ...auditoria,
     reglas: new RepositorioReglasPg(db),
@@ -102,6 +111,7 @@ export function prepararApi({
     nuevoId: uuidV7,
   });
   const app = crearApp({
+    flujos,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),

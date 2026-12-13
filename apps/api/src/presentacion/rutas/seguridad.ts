@@ -22,7 +22,10 @@ const cuerpoPermisos = z.object({ permisos: z.array(permisoEntradaSchema) });
 const cuerpoRoles = z.object({ rolIds: z.array(z.uuid()) });
 
 /** docs/05 §5.13: roles, permisos y asignación de roles. */
-export function crearRutasSeguridad({ requierePermiso }: Rbac, servicio: ServicioSeguridad): Hono {
+export function crearRutasSeguridad(
+  { requierePermiso, requiereAlguno }: Rbac,
+  servicio: ServicioSeguridad,
+): Hono {
   const rutas = new Hono();
 
   rutas.put('/usuarios/:id/roles', requierePermiso('SEGURIDAD', 'CONFIGURAR'), async (c) => {
@@ -32,8 +35,14 @@ export function crearRutasSeguridad({ requierePermiso }: Rbac, servicio: Servici
     return c.json({ datos: { rolIds } });
   });
 
-  rutas.get('/roles', requierePermiso('SEGURIDAD', 'VER'), async (c) =>
-    c.json({ datos: await servicio.listarRoles() }),
+  // Quien configura flujos también elige el rol responsable de cada etapa.
+  rutas.get(
+    '/roles',
+    requiereAlguno(
+      { modulo: 'SEGURIDAD', accion: 'VER' },
+      { modulo: 'ADMINISTRACION', accion: 'CONFIGURAR' },
+    ),
+    async (c) => c.json({ datos: await servicio.listarRoles() }),
   );
   rutas.post('/roles', requierePermiso('SEGURIDAD', 'CREAR'), async (c) => {
     const rol = await servicio.crearRol(await cuerpoDe(c, cuerpoRolNuevo), actorDe(c));

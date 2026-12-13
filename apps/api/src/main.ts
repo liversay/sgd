@@ -1,3 +1,5 @@
+import { crearServicioFlujos } from './aplicacion/flujos/servicio-flujos.js';
+import { RepositorioFlujosPg } from './infraestructura/db/flujos-pg.js';
 import { crearServicioDocumentos } from './aplicacion/documentos/servicio-documentos.js';
 import { RepositorioDocumentosPg } from './infraestructura/db/documentos-pg.js';
 import { crearServicioExtraccion } from './aplicacion/extraccion/servicio-extraccion.js';
@@ -73,6 +75,13 @@ try {
       Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor),
     nuevoId: uuidV7,
   });
+  const flujos = crearServicioFlujos({
+    ...auditoria,
+    repositorio: new RepositorioFlujosPg(conexion),
+    tipos: repositorioTipos,
+    reloj,
+    nuevoId: uuidV7,
+  });
   const extraccion = crearServicioExtraccion({
     ...auditoria,
     reglas: new RepositorioReglasPg(conexion),
@@ -86,6 +95,7 @@ try {
     nuevoId: uuidV7,
   });
   const app = crearApp({
+    flujos,
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
