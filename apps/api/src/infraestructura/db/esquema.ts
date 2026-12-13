@@ -6,7 +6,7 @@
 //   pnpm dlx auth@<versión> generate --config apps/api/src/infraestructura/auth/config-cli.ts \
 //     --output <archivo temporal>
 // y volver a aplicar los mismos ajustes sobre el resultado.
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
@@ -16,13 +16,18 @@ import {
   inet,
   integer,
   jsonb,
+  pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
+  unique,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { ACCIONES, ALCANCES_OFICINA, CATEGORIAS, MODULOS } from '@sgd/shared';
+import { check } from 'drizzle-orm/pg-core';
 import type { Json } from '../../dominio/bitacora/evento.js';
 
 const fecha = (nombre: string) => timestamp(nombre, { withTimezone: true });
@@ -173,3 +178,78 @@ export const bitacora = pgTable('bitacora', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   ...columnasDeEvento(),
 });
+
+export const moduloEnum = pgEnum('modulo', MODULOS);
+export const accionPermisoEnum = pgEnum('accion_permiso', ACCIONES);
+export const categoriaDocumentoEnum = pgEnum('categoria_documento', CATEGORIAS);
+export const alcanceOficinaEnum = pgEnum('alcance_oficina', ALCANCES_OFICINA);
+
+/** Roles (docs/04 §3.4). Se desactivan, no se borran (BR-50). */
+export const rol = pgTable('rol', {
+  id: uuid('id').primaryKey(),
+  codigo: varchar('codigo', { length: 30 }).notNull().unique(),
+  nombre: text('nombre').notNull(),
+  activo: boolean('activo').default(true).notNull(),
+  creadoEn: fecha('creado_en').defaultNow().notNull(),
+  creadoPor: uuid('creado_por'),
+  actualizadoEn: fecha('actualizado_en')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+  actualizadoPor: uuid('actualizado_por'),
+});
+
+/** Asignación de roles; quitar un rol lo desactiva (BR-50). */
+export const usuarioRol = pgTable(
+  'usuario_rol',
+  {
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuario.id),
+    rolId: uuid('rol_id')
+      .notNull()
+      .references(() => rol.id),
+    activo: boolean('activo').default(true).notNull(),
+    creadoEn: fecha('creado_en').defaultNow().notNull(),
+    creadoPor: uuid('creado_por'),
+    actualizadoEn: fecha('actualizado_en')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    actualizadoPor: uuid('actualizado_por'),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.rolId] })],
+);
+
+/**
+ * Permisos de un rol (BR-60). `tipo_documento_id` queda sin clave foránea hasta #18. Revocar es
+ * `activo = false` (BR-50).
+ */
+export const permiso = pgTable(
+  'permiso',
+  {
+    id: uuid('id').primaryKey(),
+    rolId: uuid('rol_id')
+      .notNull()
+      .references(() => rol.id),
+    modulo: moduloEnum('modulo').notNull(),
+    accion: accionPermisoEnum('accion').notNull(),
+    categoria: categoriaDocumentoEnum('categoria'),
+    tipoDocumentoId: uuid('tipo_documento_id'),
+    alcanceOficina: alcanceOficinaEnum('alcance_oficina').default('TODAS').notNull(),
+    activo: boolean('activo').default(true).notNull(),
+    creadoEn: fecha('creado_en').defaultNow().notNull(),
+    creadoPor: uuid('creado_por'),
+    actualizadoEn: fecha('actualizado_en')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    actualizadoPor: uuid('actualizado_por'),
+  },
+  (t) => [
+    check('permiso_alcance_unico', sql`${t.categoria} IS NULL OR ${t.tipoDocumentoId} IS NULL`),
+    unique('permiso_rol_modulo_accion_alcance')
+      .on(t.rolId, t.modulo, t.accion, t.categoria, t.tipoDocumentoId)
+      .nullsNotDistinct(),
+  ],
+);
