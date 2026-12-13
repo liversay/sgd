@@ -38,7 +38,28 @@ describe('reglas de extracción (BR-25)', () => {
     expect(validarPatron('Asunto:(')).toBe('El patrón no es una expresión regular válida.');
     expect(validarPatron('(?:a)(b)')).toBeNull();
     expect(validarPatron('')).toMatch(/obligatorio/);
+    // ReDoS: un cuantificador sobre un grupo que ya tiene otro.
+    for (const malo of ['(a+)+$', '(.*)*(x)', '((a|b)*)+(c)', '(\\w+\\s?){2,}(x)', '(a+){1,}(b)'])
+      expect(validarPatron(malo), malo).toMatch(/anidados/);
+    // Lo que no es anidado sigue pasando: clases, escapes y grupos sin cuantificar.
+    for (const bueno of [
+      'Total:\\s*([\\d,]+\\.\\d{2})',
+      '(?:a|b)(x+)',
+      '[+*]\\s*(.+)',
+      '\\(a+\\)+(x)',
+    ])
+      expect(validarPatron(bueno), bueno).toBeNull();
     expect(validarPatron(`(${'a'.repeat(500)})`)).toMatch(/obligatorio/);
+  });
+});
+
+describe('límites de la extracción (seguridad)', () => {
+  it('CA-EXT-02: la regla solo mira los primeros 50 000 caracteres y devuelve a lo sumo 1 000', () => {
+    const largo = `Relleno ${'x'.repeat(60_000)}\nAsunto: tarde`;
+    const r = { campo: 'a', metodo: 'ETIQUETA' as const, etiqueta: 'Asunto:', patron: null };
+    expect(aplicarRegla(largo, r)).toBeNull();
+    const larguisimo = `Asunto: ${'y'.repeat(5_000)}`;
+    expect(aplicarRegla(larguisimo, r)!.length).toBeLessThanOrEqual(1_000);
   });
 });
 

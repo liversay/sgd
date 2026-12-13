@@ -20,7 +20,9 @@ export const NOMBRE_JSON_BASE: Record<string, string> = {
 };
 
 export const MAX_PATRON = 500;
-const MAX_TEXTO = 200_000;
+/** Texto máximo sobre el que se aplica una regla; acota el costo de un patrón malo. */
+export const MAX_TEXTO = 50_000;
+const MAX_VALOR = 1_000;
 
 /** Tipo de dato con que se normaliza cada campo base. */
 export const TIPO_DATO_BASE: Record<string, TipoDatoCampo> = {
@@ -40,6 +42,38 @@ export type ReglaDeExtraccion = {
   patron: string | null;
 };
 
+/**
+ * Un cuantificador sobre un grupo que ya contiene otro (`(a+)+`, `(.*)*`, `(a|b*)+`) es la forma
+ * típica de backtracking catastrófico (ReDoS). Es una revisión conservadora, no una prueba.
+ */
+function tieneCuantificadorAnidado(patron: string): boolean {
+  const pila: boolean[] = []; // por cada grupo abierto: ¿contiene un cuantificador?
+  let escapado = false;
+  let enClase = false;
+  for (let i = 0; i < patron.length; i++) {
+    const c = patron[i]!;
+    if (escapado) {
+      escapado = false;
+      continue;
+    }
+    if (c === '\\') escapado = true;
+    else if (enClase) enClase = c !== ']';
+    else if (c === '[') enClase = true;
+    else if (c === '(') pila.push(false);
+    else if (c === ')') {
+      const contiene = pila.pop() ?? false;
+      const siguiente = patron[i + 1];
+      const cuantificado =
+        siguiente === '*' || siguiente === '+' || /^\{\d*,\d*\}/.test(patron.slice(i + 1));
+      if (contiene && cuantificado) return true;
+      if (contiene && pila.length) pila[pila.length - 1] = true;
+    } else if (c === '*' || c === '+' || (c === '{' && /^\{\d*,\d*\}/.test(patron.slice(i)))) {
+      if (pila.length) pila[pila.length - 1] = true;
+    }
+  }
+  return false;
+}
+
 /** Expresión con exactamente un grupo de captura y de hasta 500 caracteres (docs/05 §6.9). */
 export function validarPatron(patron: string): string | null {
   if (!patron || patron.length > MAX_PATRON)
@@ -50,6 +84,8 @@ export function validarPatron(patron: string): string | null {
   } catch {
     return 'El patrón no es una expresión regular válida.';
   }
+  if (tieneCuantificadorAnidado(patron))
+    return 'El patrón tiene cuantificadores anidados, como (a+)+, que pueden colgar el servidor.';
   // `|` vacío siempre coincide: la cantidad de grupos es la longitud del resultado menos uno.
   const grupos = (new RegExp(`${re.source}|`).exec('')?.length ?? 1) - 1;
   return grupos === 1 ? null : 'El patrón debe tener un grupo de captura.';
@@ -75,7 +111,7 @@ export function aplicarRegla(texto: string, regla: ReglaDeExtraccion): string | 
       return null;
     }
   }
-  const valor = crudo?.replace(/\s+/g, ' ').trim();
+  const valor = crudo?.slice(0, MAX_VALOR).replace(/\s+/g, ' ').trim();
   return valor ? valor : null;
 }
 

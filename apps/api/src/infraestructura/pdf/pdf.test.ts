@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crearPdf } from '../../../test/pdf/crear-pdf.js';
-import { ExtractorPdfUnpdf } from './extractor-unpdf.js';
+import { ExtractorPdfUnpdf, MAX_PAGINAS } from './extractor-unpdf.js';
 import { FirmadorHmac, VIGENCIA_FIRMA_MS, secretoDeFirma } from './firmador-hmac.js';
 
 describe('extractor de PDF (BR-06)', () => {
@@ -16,6 +16,19 @@ describe('extractor de PDF (BR-06)', () => {
 
   it('CA-EXT-04: un PDF sin texto devuelve texto vacío', async () => {
     expect((await extractor.leerTexto(crearPdf([]))).trim()).toBe('');
+  });
+
+  it('CA-EXT-05: un PDF con demasiadas páginas se rechaza', async () => {
+    const una = new TextDecoder('latin1').decode(crearPdf(['x']));
+    const muchas = una
+      .replace(
+        '/Kids [3 0 R] /Count 1',
+        `/Kids [${'3 0 R '.repeat(MAX_PAGINAS + 1)}] /Count ${MAX_PAGINAS + 1}`,
+      )
+      .replace(/xref[\s\S]*$/, '');
+    await expect(
+      extractor.leerTexto(new Uint8Array(Buffer.from(muchas, 'latin1'))),
+    ).rejects.toThrow();
   });
 
   it('CA-EXT-05: unos bytes que no son un PDF legible fallan', async () => {
