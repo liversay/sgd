@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { RepositorioPerfilesEnMemoria } from '../../../test/falsos/repositorio-perfiles-en-memoria.js';
 import { obtenerPerfilActivo } from './perfil.js';
 
-const ana = { id: 'u1', nombreCompleto: 'Ana Pérez', cargo: 'Analista', activo: true };
+const ana = {
+  id: 'u1',
+  nombreCompleto: 'Ana Pérez',
+  cargo: 'Analista',
+  activo: true,
+  areaId: null,
+  debeCambiarContrasena: false,
+};
 
 describe('obtenerPerfilActivo', () => {
   it('BR-61: entrega el perfil de un usuario activo', async () => {

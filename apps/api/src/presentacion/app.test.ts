@@ -25,6 +25,8 @@ const sinSesion = {
     nombreCompleto: 'Ana Pérez',
     cargo: null,
     activo: true,
+    areaId: null,
+    debeCambiarContrasena: false,
   }),
   origenesConfiables: [ORIGEN],
 };

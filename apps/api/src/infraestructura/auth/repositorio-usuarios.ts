@@ -42,6 +42,8 @@ export class RepositorioUsuariosDrizzle implements RepositorioUsuarios, Reposito
         nombreCompleto: usuario.nombreCompleto,
         cargo: usuario.cargo,
         activo: usuario.activo,
+        areaId: usuario.areaId,
+        debeCambiarContrasena: usuario.debeCambiarContrasena,
       })
       .from(usuario)
       .where(eq(usuario.id, usuarioId));
