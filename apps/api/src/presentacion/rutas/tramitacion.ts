@@ -147,6 +147,20 @@ export function crearRutasTramitacion(
         }),
     );
 
+    rutas.get(
+      `${base}/:id/destinos-devolucion`,
+      requierePermiso('TRAMITACION', 'DEVOLVER', sinAlcance),
+      async (c) =>
+        c.json({
+          datos: await servicio.destinosDeDevolucion(
+            idDeRuta(c),
+            categoria,
+            actorDocumento(c),
+            c.get('permisos'),
+          ),
+        }),
+    );
+
     const listar = (vista: 'propia' | 'devueltos') => async (c: Context) => {
       const q = validar(consulta, c.req.query());
       const filas = await servicio.bandeja(
@@ -179,31 +193,11 @@ export function crearRutasTramitacion(
       });
     };
 
-    rutas.get(bandeja, requierePermiso('TRAMITACION', 'VER', alcanceFijo(categoria)), async (c) => {
-      // `vista=oficina` es solo para el jefe: puede reasignar en su oficina (docs/05 §5.7).
-      if (c.req.query('vista') === 'oficina') {
-        const permisos = c.get('permisos');
-        if (
-          !permisos.permite('TRAMITACION', 'REASIGNAR', {
-            clase: 'documento',
-            categoria,
-            esDeLaOficina: true,
-          })
-        ) {
-          return c.json(
-            {
-              error: {
-                codigo: 'SIN_PERMISO',
-                mensaje: 'La vista de oficina requiere poder reasignar.',
-                traceId: c.get('requestId'),
-              },
-            },
-            403,
-          );
-        }
-      }
-      return listar('propia')(c);
-    });
+    rutas.get(
+      bandeja,
+      requierePermiso('TRAMITACION', 'VER', alcanceFijo(categoria)),
+      listar('propia'),
+    );
     rutas.get(
       `${bandeja}/devueltos`,
       requierePermiso('REGISTRO', 'VER', alcanceFijo(categoria)),

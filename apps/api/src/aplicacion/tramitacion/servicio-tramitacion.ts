@@ -714,6 +714,20 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     permisos: PermisosEfectivos,
   ): Promise<ElementoBandeja[]> {
     const modulo = filtro.vista === 'devueltos' ? 'REGISTRO' : 'TRAMITACION';
+    // La vista de oficina muestra todo lo que hay en ella: es solo de su jefe (BR-41, BR-65).
+    if (filtro.vista === 'oficina') {
+      const puedeReasignar = permisos.permite('TRAMITACION', 'REASIGNAR', {
+        clase: 'documento',
+        categoria: filtro.categoria,
+        esDeLaOficina: true,
+      });
+      const esJefe =
+        actor.areaId !== null &&
+        (await tramitacion.jefeDeOficina(actor.areaId)) === actor.usuarioId;
+      if (!puedeReasignar || !esJefe) {
+        throw new ErrorSinPermiso('La vista de la oficina es solo para su jefe.');
+      }
+    }
     const filas = await tramitacion.bandeja(
       {
         ...filtro,
@@ -728,16 +742,29 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       },
       TOPE_BANDEJA,
     );
-    return filas.filter((f) =>
-      permisos.permite(modulo, 'VER', {
+    const visibles: ElementoBandeja[] = [];
+    for (const f of filas) {
+      const permitido = permisos.permite(modulo, 'VER', {
         clase: 'documento',
         categoria: f.categoria,
         tipoDocumentoId: f.tipoDocumentoId,
         esDeLaOficina:
           actor.areaId !== null &&
           (actor.areaId === f.areaActualId || actor.areaId === f.areaOrigenId),
-      }),
-    );
+      });
+      if (!permitido) continue;
+      // Un documento confidencial solo lo ve quien podría abrir su detalle (BR-08, BR-62).
+      if (f.confidencial) {
+        try {
+          await deps.detalleVisible(f.id, f.categoria, actor, permisos);
+        } catch (error) {
+          if (error instanceof ErrorNoEncontrado) continue;
+          throw error;
+        }
+      }
+      visibles.push(f);
+    }
+    return visibles;
   }
 
   /**
@@ -785,7 +812,26 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     return tramitacion.candidatosDeReasignacion(doc.etapaActual?.rolId ?? null, doc.areaOrigenId);
   }
 
+  /** Etapas anteriores a las que se puede devolver el documento; la oficina de origen va aparte (BR-35). */
+  async function destinosDeDevolucion(
+    id: string,
+    categoria: CategoriaDocumento,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ) {
+    const doc = await deps.detalleVisible(id, categoria, actor, permisos);
+    const actual = doc.etapaActual;
+    if (!actual || !doc.flujoId) return [];
+    const flujoId = doc.flujoId;
+    const flujo = await unidadDeTrabajo.ejecutar((tx) => tramitacion.flujoTx(tx, flujoId));
+    if (!flujo) return [];
+    return flujo.etapas
+      .filter((e) => e.orden < actual.orden && etapaAplica(e, flujo.umbrales, doc.monto))
+      .map((e) => ({ id: e.id, orden: e.orden, nombre: e.nombre }));
+  }
+
   return {
+    destinosDeDevolucion,
     reasignables,
     accionesDisponibles,
     bandeja,
