@@ -15,6 +15,9 @@ import { RepositorioTiposPg } from '../../src/infraestructura/db/tipos-pg.js';
 import { crearServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
 import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configuracion-pg.js';
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
+import { crearServicioTramitacion } from '../../src/aplicacion/tramitacion/servicio-tramitacion.js';
+import { crearAvisoDeEtapa } from '../../src/aplicacion/tramitacion/avisos.js';
+import { RepositorioTramitacionPg } from '../../src/infraestructura/db/tramitacion-pg.js';
 import { crearServicioFlujos } from '../../src/aplicacion/flujos/servicio-flujos.js';
 import { RepositorioFlujosPg } from '../../src/infraestructura/db/flujos-pg.js';
 import { RepositorioCatalogosPg } from '../../src/infraestructura/db/catalogos-pg.js';
@@ -76,10 +79,14 @@ export function prepararApi({
     nuevoId: uuidV7,
   });
   const repositorioTipos = new RepositorioTiposPg(db);
+  const repositorioTramitacion = new RepositorioTramitacionPg(db);
+  const repositorioConfiguracion = new RepositorioConfiguracionPg(db);
+  const repositorioDocumentos = new RepositorioDocumentosPg(db);
   const firmador = new FirmadorHmac(secretoDeFirma({}, secreto));
   const documentos = crearServicioDocumentos({
     ...auditoria,
-    documentos: new RepositorioDocumentosPg(db),
+    documentos: repositorioDocumentos,
+    avisarEtapaTx: crearAvisoDeEtapa(repositorioTramitacion, uuidV7),
     tipos: repositorioTipos,
     terceros: new RepositorioCatalogosPg(db),
     firmador,
@@ -89,6 +96,21 @@ export function prepararApi({
       new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha)),
     plazoOficinaDias: async () =>
       Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor),
+    nuevoId: uuidV7,
+  });
+  const feriadosActivos = async () =>
+    new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha));
+  const plazoOficinaDias = async () =>
+    Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor);
+  const tramitacion = crearServicioTramitacion({
+    ...auditoria,
+    documentos: repositorioDocumentos,
+    tramitacion: repositorioTramitacion,
+    motivos: repositorioConfiguracion,
+    detalleVisible: documentos.detalle,
+    reloj,
+    feriadosActivos,
+    plazoOficinaDias,
     nuevoId: uuidV7,
   });
   const flujos = crearServicioFlujos({
@@ -112,6 +134,7 @@ export function prepararApi({
   });
   const app = crearApp({
     flujos,
+    tramitacion,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),
@@ -139,6 +162,8 @@ export function prepararApi({
       acceso: { usuarios: new RepositorioUsuariosDrizzle(db), parametros: parametros },
       reloj,
       nuevoId: uuidV7,
+      alDesactivar: (tx, usuarioId, actor) =>
+        tramitacion.liberarDeUsuario(tx, usuarioId, actor.usuarioId, actor.contexto),
     }),
     seguridad: crearServicioSeguridad({
       ...auditoria,
