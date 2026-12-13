@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.8"
+version: "0.9"
 date: 2026-12-13
 ---
 
@@ -838,7 +838,7 @@ Escenario: Una lista sin opciones se rechaza
 Escenario: La clave de un campo es única dentro de su tipo
   Dado el tipo "MEMO" con el campo de clave "prioridad"
   Cuando "adm.carlos" intenta crear otro campo con clave "prioridad" en "MEMO"
-  Entonces la API responde 422 con el error "La clave ya existe en este tipo"
+  Entonces la API responde 409 con el error "La clave ya existe en este tipo"
 
 Escenario: La misma clave se puede usar en otro tipo
   Cuando "adm.carlos" crea un campo con clave "prioridad" en el tipo "OFI"
@@ -3150,3 +3150,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.6 | 2026-12-10 | CA-AUT-02: el mensaje genérico es «Credenciales inválidas o cuenta bloqueada», el de 06 §2.6, que cubre también el bloqueo sin revelarlo (issue #15) |
 | 0.7 | 2026-12-10 | CA-BIT-01: su núcleo (el evento en la misma transacción que el cambio) está en #34 y el escenario, que usa documentos, se completa con #19 y #21 (issue #34) |
 | 0.8 | 2026-12-13 | CA-CAT-04: la identificación repetida responde `409 RECURSO_DUPLICADO`, como en docs/05 (issue #17) |
+| 0.9 | 2026-12-13 | CA-TIP-06: la clave repetida responde `409 RECURSO_DUPLICADO`, como en docs/05; los pasos de CA-TIP-01, 04, 10 y 11 que usan el formulario de registro o documentos se completan con #19 y #20 (issue #18) |

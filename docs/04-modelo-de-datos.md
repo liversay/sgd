@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.5"
+version: "0.6"
 date: 2026-12-13
 ---
 
@@ -205,7 +205,7 @@ Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las
 | modulo | enum `modulo` | `REGISTRO`, `TRAMITACION`, `SEGUIMIENTO`, `EXPEDIENTES`, `TIPOS_CAMPOS`, `ADMINISTRACION`, `SEGURIDAD`, `AUDITORIA`, `SIG` |
 | accion | enum `accion_permiso` | `VER`, `VER_CONFIDENCIAL`, `CREAR`, `EDITAR`, `APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR`, `ARCHIVAR`, `ANULAR`, `EXPORTAR`, `VERIFICAR`, `CONFIGURAR` |
 | categoria | enum null | alcance por categoría |
-| tipo_documento_id | uuid null | alcance por tipo (más específico) |
+| tipo_documento_id | uuid null FK | alcance por tipo (más específico); apunta a `tipo_documento` desde #18 |
 | alcance_oficina | enum `alcance_oficina` (`TODAS`, `PROPIA`) | `PROPIA` limita a los datos de la oficina del usuario (BR-65) |
 | activo | boolean | para revocar sin borrar (BR-50) |
 
@@ -280,3 +280,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.3 | 2026-12-08 | Sin `adjunto`, `moneda` ni `tipo_cambio`; montos en B/.; hash del PDF de origen y `regla_extraccion`; el documento nace `EN_TRAMITE`; plazo por oficina (parámetro) en lugar de por etapa; `area_actual_id`; `permiso.alcance_oficina`; `usuario_rol.activo`; jefe obligatorio por oficina |
 | 0.4 | 2026-12-10 | Bitácora (§3.5, issue #34): privilegios y *trigger* de solo inserción, sin claves foráneas, `UNIQUE (hash_anterior)` y definición del contenido canónico que se sella |
 | 0.5 | 2026-12-13 | `area`, `tercero` y la clave foránea `usuario.area_id` (issue #17); `usuario.debe_cambiar_contrasena` marca la contraseña temporal |
+| 0.6 | 2026-12-13 | `tipo_documento`, `subtipo_documento` y `campo_definicion` (issue #18); `permiso.tipo_documento_id` pasa a ser clave foránea; `CHECK` que exige clase de valor solo en los tipos `VALOR`; sin `DELETE` para el rol de la aplicación (BR-21) |
