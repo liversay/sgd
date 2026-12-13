@@ -120,7 +120,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('BR-42: lista las oficinas con su jefe y crea una con jefe obligatorio', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
-    expect(await screen.findByText(/Legal/)).toBeTruthy();
+    expect(await screen.findByText('LEG', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByText(/jefe: Luis Gómez/)).toBeTruthy();
 
     fireEvent.change(await screen.findByLabelText('Código de la oficina'), {
@@ -225,7 +225,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('BR-61: solo con lectura no hay controles de cambio', async () => {
     servir([permiso('ADMINISTRACION', 'VER'), permiso('SEGURIDAD', 'VER')]);
     montar(<PantallaAdministracion />);
-    expect(await screen.findByText(/Legal/)).toBeTruthy();
+    expect(await screen.findByText('LEG', { selector: 'strong' })).toBeTruthy();
     await screen.findByText('Luis Gómez');
     expect(screen.queryByRole('button', { name: /Desactivar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Restablecer/ })).toBeNull();
