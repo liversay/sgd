@@ -247,7 +247,7 @@ describe('TEC: registrar (BR-01 a BR-05, BR-13, BR-30, BR-32, BR-45)', () => {
 });
 
 describe('TEC: el aviso de duplicado no revela documentos confidenciales (BR-62)', () => {
-  it('quien no lo registró recibe un aviso sin número; quien sí, el número', async () => {
+  it('quien no lo registró no recibe ningún aviso; quien sí, el número', async () => {
     const pdfOrigen = { nombre: 'a.pdf', sha256: 'c'.repeat(64), firma: 'f' };
     const { documento } = await servicio.registrar(
       entrada({ pdfOrigen, confidencial: true }),
@@ -255,10 +255,9 @@ describe('TEC: el aviso de duplicado no revela documentos confidenciales (BR-62)
     );
     const ajeno = actor({ usuarioId: 'rosa' });
     const aviso = await servicio.advertenciasDePdf('c'.repeat(64), 'rosa');
-    expect(aviso).toEqual(['Posible duplicado: el PDF ya originó otro documento']);
+    expect(aviso).toEqual([]);
     const previo = await servicio.verificarDuplicados({ ...entrada(), pdfOrigen }, ajeno);
-    expect(previo.length).toBeGreaterThan(0);
-    expect(previo.join(' ')).not.toContain(documento.numero);
+    expect(previo).toEqual([]);
     expect(await servicio.advertenciasDePdf('c'.repeat(64), 'ana')).toEqual([
       `Posible duplicado: el PDF ya originó ${documento.numero}`,
     ]);

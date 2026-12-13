@@ -152,19 +152,17 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
   }
 
   /**
-   * El número de un documento confidencial solo se revela a quien lo registró (BR-62): para los
-   * demás el aviso no lo nombra, así no sirve para averiguar si existe.
+   * Un documento confidencial solo cuenta como duplicado para quien lo registró (BR-62): para los
+   * demás no hay aviso, ni siquiera genérico, porque confirmaría que existe.
    */
   function advertenciasDe(duplicados: Duplicado[], usuarioId: string): string[] {
-    return duplicados.map((d) => {
-      const nombre = !d.confidencial || d.creadoPor === usuarioId ? d.numero : null;
-      if (d.motivo === 'PDF') {
-        return nombre
-          ? `Posible duplicado: el PDF ya originó ${nombre}`
-          : 'Posible duplicado: el PDF ya originó otro documento';
-      }
-      return nombre ? `Posible duplicado de ${nombre}` : 'Posible duplicado de otro documento';
-    });
+    return duplicados
+      .filter((d) => !d.confidencial || d.creadoPor === usuarioId)
+      .map((d) =>
+        d.motivo === 'PDF'
+          ? `Posible duplicado: el PDF ya originó ${d.numero}`
+          : `Posible duplicado de ${d.numero}`,
+      );
   }
 
   async function duplicadosDe(
