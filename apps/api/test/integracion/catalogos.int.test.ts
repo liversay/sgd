@@ -56,7 +56,7 @@ const eventos = (accion: string) =>
   );
 
 describe('oficinas (BR-42, BR-70)', () => {
-  it('BR-42: el administrador crea una oficina con jefe y queda en la bitácora', async () => {
+  it('CA-CAT-01: el administrador crea una oficina con jefe (BR-42) y queda en la bitácora (BR-70)', async () => {
     const jefe = await entrar();
     const r = await llamar(admin.cookie, 'POST', '/areas', {
       codigo: 'LEG',
@@ -70,7 +70,7 @@ describe('oficinas (BR-42, BR-70)', () => {
     expect(evento).toMatchObject({ usuario_id: admin.id, entidad_id: datos.id });
   });
 
-  it('BR-42: sin jefe responde 422 con regla BR-42 y no crea la oficina', async () => {
+  it('CA-CAT-06: sin jefe responde 422 con regla BR-42 y no crea la oficina', async () => {
     const r = await llamar(admin.cookie, 'POST', '/areas', {
       codigo: 'SINJEFE',
       nombre: 'Sin jefe',
@@ -80,7 +80,7 @@ describe('oficinas (BR-42, BR-70)', () => {
     expect(await consultar(base.urlApp, `SELECT 1 FROM area WHERE codigo = 'SINJEFE'`)).toEqual([]);
   });
 
-  it('BR-42: la base impide una oficina activa sin jefe aunque se salte la API', async () => {
+  it('CA-CAT-06: la base impide una oficina activa sin jefe aunque se salte la API (BR-42)', async () => {
     await expect(
       consultar(
         base.urlOwner,
@@ -89,7 +89,7 @@ describe('oficinas (BR-42, BR-70)', () => {
     ).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('BR-42: no se puede quitar el jefe a una oficina activa; cambiarlo sí queda auditado', async () => {
+  it('CA-CAT-06: no se puede quitar el jefe a una oficina activa; cambiarlo sí queda auditado (BR-42)', async () => {
     const [j1, j2] = [await entrar(), await entrar()];
     const { datos } = await (
       await llamar(admin.cookie, 'POST', '/areas', {
@@ -141,19 +141,13 @@ describe('terceros (BR-17, BR-70)', () => {
     ...extra,
   });
 
-  it('BR-17: crea un tercero, lo busca por razón social e identificación y no admite duplicados', async () => {
+  it('CA-CAT-03: crea un tercero (BR-17), queda activo y se busca por razón social e identificación', async () => {
     const datos = tercero({ razonSocial: 'Ferretería Gómez_100%' });
     const r = await llamar(admin.cookie, 'POST', '/terceros', datos);
     expect(r.status).toBe(201);
     const creado = (await r.json()).datos;
+    expect(creado.activo).toBe(true);
     expect((await eventos('tercero.crear')).at(-1)!.entidad_id).toBe(creado.id);
-
-    const duplicado = await llamar(admin.cookie, 'POST', '/terceros', {
-      ...tercero(),
-      identificacion: datos.identificacion,
-    });
-    expect(duplicado.status).toBe(409);
-    expect((await duplicado.json()).error.codigo).toBe('RECURSO_DUPLICADO');
 
     const porNombre = await (
       await llamar(admin.cookie, 'GET', `/terceros?q=${encodeURIComponent('gómez_100%')}`)
@@ -172,6 +166,24 @@ describe('terceros (BR-17, BR-70)', () => {
     ).json();
     expect(porId.datos).toHaveLength(1);
     expect((await llamar(admin.cookie, 'GET', `/terceros/${creado.id}`)).status).toBe(200);
+  });
+
+  it('CA-CAT-04: no se admiten dos terceros con la misma identificación (409, sin crear el segundo)', async () => {
+    const datos = tercero();
+    expect((await llamar(admin.cookie, 'POST', '/terceros', datos)).status).toBe(201);
+
+    const duplicado = await llamar(admin.cookie, 'POST', '/terceros', {
+      ...tercero({ razonSocial: 'Otra razón social' }),
+      identificacion: datos.identificacion,
+    });
+
+    expect(duplicado.status).toBe(409);
+    expect((await duplicado.json()).error.codigo).toBe('RECURSO_DUPLICADO');
+    const filas = await consultar(
+      base.urlApp,
+      `SELECT 1 FROM tercero WHERE identificacion = '${datos.identificacion.toUpperCase()}'`,
+    );
+    expect(filas).toHaveLength(1);
   });
 
   it('BR-17: el registrador crea y busca terceros de valor, pero no los edita', async () => {

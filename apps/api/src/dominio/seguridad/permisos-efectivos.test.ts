@@ -95,12 +95,10 @@ describe('PermisosEfectivos.cubre (BR-60, BR-61)', () => {
     expect(tipo.cubre([permiso({ categoria: 'VALOR' })])).toBe(false);
   });
 
-  it('BR-65: PROPIA no cubre TODAS; cubre PROPIA solo si es la misma oficina', () => {
+  it('BR-65: solo «todas las oficinas» cubre; «propia» no cubre ni a otra «propia»', () => {
     const propia = new PermisosEfectivos([permiso({ alcanceOficina: 'PROPIA' })]);
-    expect(propia.cubre([permiso({ alcanceOficina: 'TODAS' })], true)).toBe(false);
-    expect(propia.cubre([permiso({ alcanceOficina: 'PROPIA' })], true)).toBe(true);
+    expect(propia.cubre([permiso({ alcanceOficina: 'TODAS' })])).toBe(false);
     expect(propia.cubre([permiso({ alcanceOficina: 'PROPIA' })])).toBe(false);
-    expect(propia.cubre([permiso({ alcanceOficina: 'PROPIA' })], false)).toBe(false);
     expect(
       new PermisosEfectivos([permiso({})]).cubre([permiso({ alcanceOficina: 'PROPIA' })]),
     ).toBe(true);

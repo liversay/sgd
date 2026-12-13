@@ -215,6 +215,15 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
       return unidadDeTrabajo.ejecutar(async (tx) => {
         await seguridad.tomarCandado(tx);
         const actual = await cargar(tx, id);
+        // La oficina define el alcance de los permisos «propia»: nadie se la cambia a sí mismo.
+        if (
+          cambios.areaId !== undefined &&
+          cambios.areaId !== actual.areaId &&
+          id === actor.usuarioId &&
+          !(await puedeConfigurar(actor.usuarioId))
+        ) {
+          throw new ErrorSinPermiso('No puede cambiar su propia oficina.');
+        }
         const nuevo: UsuarioFila = {
           ...actual,
           nombreCompleto: nombre ?? actual.nombreCompleto,
@@ -311,14 +320,12 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
       const { contrasena, hash } = await credenciales.temporal();
       await unidadDeTrabajo.ejecutar(async (tx) => {
         await seguridad.tomarCandado(tx);
-        const objetivo = await cargar(tx, id);
+        await cargar(tx, id);
         // Restablecer da acceso a la cuenta. Quien configura la seguridad ya puede darse cualquier
         // rol; el resto no puede tomar la cuenta de alguien con más permisos que él.
         if (!(await puedeConfigurar(actor.usuarioId))) {
-          const quien = await cargar(tx, actor.usuarioId);
-          const mismaOficina = quien.areaId !== null && quien.areaId === objetivo.areaId;
           const delObjetivo = (await deps.permisos.efectivosDe(id)).permisos;
-          if (!(await permisosVigentes(actor.usuarioId)).cubre(delObjetivo, mismaOficina)) {
+          if (!(await permisosVigentes(actor.usuarioId)).cubre(delObjetivo)) {
             throw new ErrorSinPermiso(
               'No puede restablecer la contraseña de un usuario con más permisos que usted.',
             );

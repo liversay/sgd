@@ -72,7 +72,7 @@ async function altaDeUsuario(extra: Record<string, unknown> = {}) {
 }
 
 describe('alta de usuarios (BR-64)', () => {
-  it('BR-64: el administrador da de alta un usuario con contraseña temporal y roles', async () => {
+  it('CA-CAT-02: el administrador da de alta un usuario con contraseña temporal y roles (BR-60, BR-63, BR-64)', async () => {
     const { correo, respuesta, datos } = await altaDeUsuario();
 
     expect(respuesta.status).toBe(201);
@@ -272,7 +272,7 @@ describe('edición, desactivación y desbloqueo (BR-42, BR-61)', () => {
       await llamar(admin.cookie, 'PATCH', `/usuarios/${admin.id}`, { activo: true });
   });
 
-  it('BR-61: desbloquear limpia el bloqueo y deja el evento', async () => {
+  it('CA-AUT-08: desbloquear limpia el bloqueo, deja el evento con el bloqueo en «antes» y permite entrar (BR-63, BR-64)', async () => {
     const bloqueado = await entrar();
     await consultar(
       base.urlApp,
@@ -284,6 +284,8 @@ describe('edición, desactivación y desbloqueo (BR-42, BR-61)', () => {
       ),
     ).toContain(bloqueado.id);
 
+    expect((await iniciarSesion(api.app, bloqueado.email, CONTRASENA)).status).toBe(401);
+
     expect(
       (await llamar(admin.cookie, 'POST', `/usuarios/${bloqueado.id}/desbloquear`)).status,
     ).toBe(204);
@@ -292,7 +294,11 @@ describe('edición, desactivación y desbloqueo (BR-42, BR-61)', () => {
       intentos_fallidos: 0,
       bloqueado_hasta: null,
     });
-    expect((await eventos('usuario.desbloquear')).at(-1)!.entidad_id).toBe(bloqueado.id);
+    const evento = (await eventos('usuario.desbloquear')).at(-1)!;
+    expect(evento).toMatchObject({ entidad_id: bloqueado.id, usuario_id: admin.id });
+    expect(evento.antes).toMatchObject({ intentos_fallidos: 5 });
+    expect((evento.antes as { bloqueado_hasta: string }).bloqueado_hasta).toBeTruthy();
+    expect((await iniciarSesion(api.app, bloqueado.email, CONTRASENA)).status).toBe(200);
     expect(
       (await (await llamar(admin.cookie, 'GET', '/usuarios?bloqueado=true')).json()).datos.map(
         (u: { id: string }) => u.id,

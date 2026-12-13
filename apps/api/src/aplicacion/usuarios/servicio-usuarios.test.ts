@@ -314,7 +314,7 @@ describe('desbloqueo, restablecimiento y cambio de contraseña (BR-64)', () => {
 });
 
 /** El usuario que actúa tiene que existir en el repositorio, con su oficina. */
-const existe = (id: string, areaId: string | null = null) =>
+const existe = (id: string, areaId: string | null = null) => {
   repo.filas.push({
     id,
     correo: `${id}@sgd.test`,
@@ -327,6 +327,8 @@ const existe = (id: string, areaId: string | null = null) =>
     bloqueadoHasta: null,
     hash: 'hash:x',
   });
+  seg.usuarios.push({ id, nombreCompleto: id, activo: true });
+};
 
 describe('no dar ni tomar lo que no se tiene (BR-60, BR-61)', () => {
   it('BR-60: sin SEGURIDAD · CONFIGURAR no se crean usuarios con roles, pero sí sin roles', async () => {
@@ -376,21 +378,30 @@ describe('permisos de la oficina propia (BR-65)', () => {
     alcanceOficina: 'PROPIA' as const,
   };
 
-  it('BR-65: un permiso PROPIA cubre a otro PROPIA solo si ambos son de la misma oficina', async () => {
+  it('BR-65: un permiso PROPIA no cubre a otro PROPIA, ni siendo de la misma oficina', async () => {
     porUsuario!.rrhh = { roles: [], permisos: [propia] };
     const { usuario: mismo } = await servicio.crear(nuevo({ areaId: 'area-1', rolIds: [] }), actor);
-    const { usuario: otro } = await servicio.crear(
-      nuevo({ correo: 'o@sgd.test', areaId: null, rolIds: [] }),
-      actor,
-    );
     porUsuario![mismo.id] = { roles: [], permisos: [propia] };
-    porUsuario![otro.id] = { roles: [], permisos: [propia] };
-
     existe('rrhh', 'area-1');
-    await servicio.restablecerContrasena(mismo.id, soloCrear);
-    await expect(servicio.restablecerContrasena(otro.id, soloCrear)).rejects.toBeInstanceOf(
+
+    await expect(servicio.restablecerContrasena(mismo.id, soloCrear)).rejects.toBeInstanceOf(
       ErrorSinPermiso,
     );
+  });
+
+  it('BR-65: quien no configura la seguridad no se cambia su propia oficina; el administrador sí', async () => {
+    existe('rrhh', null);
+    repo.areasActivas.add('area-2');
+
+    await expect(servicio.editar('rrhh', { areaId: 'area-1' }, soloCrear)).rejects.toBeInstanceOf(
+      ErrorSinPermiso,
+    );
+    expect(repo.filas.find((f) => f.id === 'rrhh')!.areaId).toBeNull();
+    // Cambiar la de otra persona es edición de datos; los administradores también la propia.
+    await servicio.editar('rrhh', { areaId: 'area-2' }, actor);
+    existe('admin', null);
+    await servicio.editar('admin', { areaId: 'area-1' }, actor);
+    expect(repo.filas.find((f) => f.id === 'admin')!.areaId).toBe('area-1');
   });
 });
 
