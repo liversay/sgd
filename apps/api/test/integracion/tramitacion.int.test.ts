@@ -104,7 +104,7 @@ beforeAll(async () => {
   u.conRosaOtra = await entrar({ roles: [ids.rolRegistrador], area: ids.MESA });
   u.revLuis = await entrar({ roles: [ids.rolRevisor], area: ids.LEG });
   u.revTomas = await entrar({ roles: [ids.rolRevisor, ids.rolAprobador], area: ids.LEG });
-  u.aprMarta = await entrar({ roles: [ids.rolAprobador], area: ids.LEG });
+  u.aprMarta = await entrar({ roles: [ids.rolAprobador!], area: ids.LEG });
   await jefeDe('LEG', u.aprMarta);
   u.aprJorge = await entrar({ roles: [ids.rolAprobador, ids.rolRegistrador], area: ids.FIN });
   await jefeDe('FIN', u.aprJorge);
@@ -527,6 +527,13 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
     const id = await memo();
     const base = { motivoId: ids.FALTA_INFO, comentario: 'Algo' };
     // Desde la etapa 1, devolver a la propia etapa 1 no es posible.
+    // Desde la etapa 1 no hay etapas anteriores: el formulario solo ofrece la oficina de origen.
+    const destinos = await llamar(
+      u.revLuis.cookie,
+      'GET',
+      `/documentos/administrativos/${id}/destinos-devolucion`,
+    );
+    expect((await destinos.json()).datos).toEqual([]);
     const e1 = await hacer(u.revLuis, 'administrativos', id, 'devolver', {
       ...base,
       etapaDestinoId: await etapaId(id, 1),
@@ -971,5 +978,55 @@ describe('asignar, archivar y estados terminales (BR-36, BR-37, BR-40, BR-41, BR
         })
       ).status,
     ).toBe(403);
+  });
+});
+
+describe('seguridad de las bandejas (BR-08, BR-41, BR-62, BR-65)', () => {
+  it('TEC: la vista de oficina es solo para el jefe, aunque otro tenga el permiso de reasignar (BR-41, BR-65)', async () => {
+    const id = await memo();
+    const jefe = await llamar(u.aprMarta.cookie, 'GET', '/bandejas/administrativos?vista=oficina');
+    expect(jefe.status).toBe(200);
+    expect((await jefe.json()).datos.map((x: { id: string }) => x.id)).toContain(id);
+    // Tener TRAMITACION · REASIGNAR no basta: hay que jefaturar la oficina.
+    const sinJefatura = await entrar({ roles: [ids.rolAprobador!], area: ids.LEG });
+    for (const quien of [sinJefatura, u.multiRaul]) {
+      const r = await llamar(quien.cookie, 'GET', '/bandejas/administrativos?vista=oficina');
+      expect(r.status).toBe(403);
+    }
+  });
+
+  it('TEC: las bandejas no listan un documento confidencial que el usuario no podría abrir (BR-08, BR-62)', async () => {
+    reloj.fijar(LUNES);
+    const r = await llamar(u.regAna.cookie, 'POST', '/documentos/administrativos', {
+      tipoDocumentoId: ids.MEMO,
+      remitente: 'Oficina A',
+      destinatario: 'Oficina B',
+      asunto: 'Asunto reservado',
+      descripcion: 'Reservado',
+      confidencial: true,
+    });
+    expect(r.status).toBe(201);
+    const id = (await r.json()).datos.id as string;
+    expect(
+      (
+        await hacer(u.revLuis, 'administrativos', id, 'devolver', {
+          motivoId: ids.FALTA_INFO,
+          comentario: 'Falta',
+          etapaDestinoId: null,
+        })
+      ).status,
+    ).toBe(200);
+    // Sin responsable, el documento pasaría a todos los de MESA con REGISTRO · EDITAR.
+    await sql(`UPDATE documento SET responsable_usuario_id = NULL WHERE id = '${id}'`);
+    const rosa = await (
+      await llamar(u.conRosa.cookie, 'GET', '/bandejas/administrativos/devueltos')
+    ).json();
+    expect(rosa.datos.map((x: { id: string }) => x.id)).not.toContain(id);
+    // A quien lo registró sí se le muestra en el detalle y, con él a cargo, en su bandeja.
+    await sql(`UPDATE documento SET responsable_usuario_id = '${u.regAna.id}' WHERE id = '${id}'`);
+    const ana = await (
+      await llamar(u.regAna.cookie, 'GET', '/bandejas/administrativos/devueltos')
+    ).json();
+    expect(ana.datos.map((x: { id: string }) => x.id)).toContain(id);
   });
 });
