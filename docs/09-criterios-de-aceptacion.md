@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.13"
+version: "0.14"
 date: 2026-12-13
 ---
 
@@ -3155,3 +3155,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.11 | 2026-12-13 | CA-EXT-05: el archivo que no es PDF responde `415` y el que supera `pdf_max_mb`, `413`, como en docs/05 §2.1; CA-EXT-08 (advertencia de duplicado por hash) se completa con #19 (issue #32) |
 | 0.12 | 2026-12-13 | CA-RADM-01 a 14 y las filas de #19 de CA-INF-02 se exigen; CA-EXT-08 se completa; CA-RADM-04 incluye el esquema del formulario y la lista de tipos para quien registra; CA-RADM-12 y 14 se prueban con documentos devueltos que la prueba deja en `DEVUELTO` hasta que exista #22 (issue #19) |
 | 0.13 | 2026-12-13 | CA-RVAL-01 a 09 se exigen; CA-RVAL-03 se prueba con el esquema del formulario (sin `de`, `para` ni `asunto`) y la lista de tipos por categoría, y CA-RVAL-06 acepta el monto como cadena o número (issue #20) |
+| 0.14 | 2026-12-13 | CA-FLU-01 a 05 se exigen; de CA-FLU-06 se prueban las advertencias al configurar y al desactivar una oficina, y las notificaciones `CONFIG_FLUJO` del job de plazos se completan con #23 (issue #21) |
