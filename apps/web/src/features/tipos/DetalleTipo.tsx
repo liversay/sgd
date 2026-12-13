@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { editarTipo, type TipoDocumento } from '@/lib/tipos-api';
 import { SeccionCampos } from './SeccionCampos';
+import { SeccionReglas } from './SeccionReglas';
 import { SeccionSubtipos } from './SeccionSubtipos';
 
-/** Un tipo: su marca de confidencial, sus subtipos (solo de valor) y sus campos adicionales. */
+/** Un tipo: su marca de confidencial, sus subtipos (solo de valor), sus campos adicionales y sus reglas de extracción. */
 export function DetalleTipo({
   tipo,
   puedeCrear,
@@ -56,6 +57,12 @@ export function DetalleTipo({
         <SeccionSubtipos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
       )}
       <SeccionCampos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
+      <SeccionReglas
+        tipoId={tipo.id}
+        categoria={tipo.categoria}
+        puedeCrear={puedeCrear}
+        puedeEditar={puedeEditar}
+      />
     </section>
   );
 }
