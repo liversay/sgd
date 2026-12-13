@@ -5,11 +5,13 @@ import { EstadoSistema } from '@/features/salud/EstadoSistema';
 import { PantallaAdministracion } from '@/features/administracion/PantallaAdministracion';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { PantallaTipos } from '@/features/tipos/PantallaTipos';
+import { PantallaBandeja } from '@/features/tramitacion/PantallaBandeja';
 import { PantallaRegistro } from '@/features/documentos/PantallaRegistro';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
-type Vista = 'inicio' | 'administrativos' | 'valor' | 'administracion' | 'tipos' | 'seguridad';
+type Vista =
+  'inicio' | 'bandeja' | 'administrativos' | 'valor' | 'administracion' | 'tipos' | 'seguridad';
 
 export function App() {
   return (
@@ -29,6 +31,7 @@ function Vistas() {
     puede('SEGURIDAD', 'VER') ||
     puede('ADMINISTRACION', 'VER') ||
     puede('TIPOS_CAMPOS', 'VER') ||
+    puede('TRAMITACION', 'VER') ||
     puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO');
   return (
     <>
@@ -40,6 +43,14 @@ function Vistas() {
           >
             Inicio
           </Button>
+          <Puede modulo="TRAMITACION" accion="VER">
+            <Button
+              variant={vista === 'bandeja' ? 'default' : 'outline'}
+              onClick={() => setVista('bandeja')}
+            >
+              Bandeja
+            </Button>
+          </Puede>
           <Puede modulo="REGISTRO" accion="CREAR" categoria="ADMINISTRATIVO">
             <Button
               variant={vista === 'administrativos' ? 'default' : 'outline'}
@@ -80,7 +91,9 @@ function Vistas() {
           </Puede>
         </nav>
       )}
-      {vista === 'administrativos' ? (
+      {vista === 'bandeja' ? (
+        <PantallaBandeja />
+      ) : vista === 'administrativos' ? (
         <PantallaRegistro categoria="ADMINISTRATIVO" />
       ) : vista === 'valor' ? (
         <PantallaRegistro categoria="VALOR" />

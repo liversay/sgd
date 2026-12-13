@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.14"
+version: "0.15"
 date: 2026-12-13
 ---
 
@@ -337,6 +337,8 @@ Reglas comunes:
 - Cada movimiento guarda `duracion_oficina_seg` (tiempo en la oficina hasta la acción) y `vencido` (si la acción ocurrió después de `oficinaVenceEn`), que usa el SIG.
 - Las acciones generan los avisos de BR-48: `ASIGNADO` al nuevo responsable (el asignado o, si no hay, los usuarios de la oficina con el rol de la etapa), `DEVUELTO` a quien queda a cargo y `FINALIZADO`, `RECHAZADO` o `ANULADO` al registrador.
 
+> **Hoy (#22):** están las seis acciones de la tabla (`APROBAR`, `RECHAZAR`, `DEVOLVER`, `REENVIAR`, `REASIGNAR` y `ARCHIVAR`); `ANULAR` llega con #27. Responden `200` con `documento` y `movimiento`. Los errores de validación de la acción responden `422` con el mensaje de la regla (por ejemplo «La etapa exige un comentario», «El rechazo exige un motivo», «Debe elegir una etapa anterior o la oficina de origen»); no ser el responsable de la etapa o incumplir la segregación de funciones responde `403`, y un estado de origen distinto, `409`. Dos consultas de apoyo para los formularios: `GET /documentos/{cat}/:id/destinos-devolucion` (las etapas anteriores que recorrió el documento; la oficina de origen va aparte, `null`; `TRAMITACION · DEVOLVER`) y `GET /documentos/{cat}/:id/reasignables` (los usuarios activos a quienes el jefe puede asignar el documento; solo el jefe de la oficina actual). Al registrar se avisa `ASIGNADO` a los usuarios de la primera etapa, y al desactivar a un usuario sus documentos a cargo vuelven a la oficina (BR-41). Los avisos se guardan en `notificacion`; sus endpoints (§5.15) y el recálculo del semáforo llegan con #23.
+
 ### 5.7 Bandejas por categoría
 
 Las bandejas muestran los documentos que esperan una acción del usuario (BR-35, BR-36, BR-41):
@@ -353,6 +355,8 @@ Las bandejas muestran los documentos que esperan una acción del usuario (BR-35,
 | GET | `/bandejas/resumen` | Sesión | BR-47, BR-65 | Conteos por categoría y semáforo para los indicadores del menú (solo de las categorías, tipos y oficinas que el usuario puede ver) |
 
 Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` (adm.) o `tercero` y `monto` (valor), `estado`, `etapaActual`, `areaActual`, `responsable`, `oficinaIngresoEn`, `oficinaVenceEn`, `semaforo`.
+
+> **Hoy (#22):** están las cinco rutas de la tabla, con paginación en memoria sobre las primeras 500 filas permitidas. `vista=oficina` responde `403` a quien no es el jefe de su oficina aunque tenga `TRAMITACION · REASIGNAR`. Un documento confidencial solo aparece a quien podría abrir su detalle (BR-08, BR-62). El `semaforo` es el que guarda el documento: el job que lo recalcula llega con #23.
 
 ### 5.8 Seguimiento y línea de tiempo
 
@@ -1101,3 +1105,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.12 | 2026-12-13 | Registro, detalle y edición de documentos administrativos (issue #19): `advertencias` de `/extraer` junto a `datos` y por el hash del PDF; `esquema-formulario`; `GET /tipos-documento` también para `REGISTRO · CREAR`; `ETag` sin `If-Match` todavía; sin consulta ni valor hasta #23 y #20 |
 | 0.13 | 2026-12-13 | Registro, detalle y edición de documentos de valor (issue #20): subtipo, monto en B/., proveedor/acreedor (existente o creado en línea con `ADMINISTRACION · CREAR · VALOR`), fecha de vencimiento opcional, aviso de duplicado por tipo, tercero y monto, y etapa inicial por umbral de monto (BR-38) |
 | 0.14 | 2026-12-13 | Configuración de flujos (issue #21): validaciones con ruta del campo, `etapaOrden` en los umbrales, registro sin flujo vigente responde `409`, advertencias de BR-43 también al desactivar una oficina, y `GET /roles` abierto a `ADMINISTRACION · CONFIGURAR` para elegir el rol de cada etapa |
+| 0.15 | 2026-12-13 | Motor de tramitación y bandejas (issue #22): seis acciones de §5.6, `destinos-devolucion` y `reasignables` para los formularios, avisos `ASIGNADO`, `DEVUELTO`, `FINALIZADO` y `RECHAZADO`, liberación de los documentos de un usuario que se desactiva, y vista de oficina solo para el jefe |

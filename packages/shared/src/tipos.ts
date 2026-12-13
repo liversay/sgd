@@ -50,6 +50,20 @@ export type EstadoDocumento = (typeof ESTADOS_DOCUMENTO)[number];
 export const SEMAFOROS = ['EN_TIEMPO', 'POR_VENCER', 'VENCIDO'] as const;
 export type Semaforo = (typeof SEMAFOROS)[number];
 
+/** Tipos de aviso que recibe un usuario (BR-48, BR-75). */
+export const TIPOS_NOTIFICACION = [
+  'ASIGNADO',
+  'POR_VENCER',
+  'VENCIDO',
+  'DEVUELTO',
+  'FINALIZADO',
+  'RECHAZADO',
+  'ANULADO',
+  'SELLO_BITACORA',
+  'CONFIG_FLUJO',
+] as const;
+export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
+
 /** Acciones de tramitación que genera un movimiento (BR-39). */
 export const ACCIONES_TRAMITE = [
   'REGISTRAR',

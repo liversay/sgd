@@ -6,8 +6,10 @@ import type {
   ActorDocumento,
   ServicioDocumentos,
 } from '../../aplicacion/documentos/servicio-documentos.js';
+import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import { sinAlcance, type AlcanceResolver, type Rbac } from '../middleware/rbac.js';
 import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
+import type { ServicioTramitacion } from '../../aplicacion/tramitacion/servicio-tramitacion.js';
 import { actorDe, cuerpoDe, idDeRuta } from './http.js';
 import '../contexto-usuario.js';
 
@@ -78,8 +80,19 @@ export function crearRutasDocumentos(
   { requierePermiso, requiereAlguno }: Rbac,
   servicio: ServicioDocumentos,
   tipos: Pick<RepositorioTipos, 'tipoPorId'>,
+  tramitacion: Pick<ServicioTramitacion, 'accionesDisponibles'>,
 ): Hono {
   const rutas = new Hono();
+
+  /** Edición y trámite que el usuario puede hacer hoy sobre el documento (docs/05 §4.1). */
+  const accionesDe = async (
+    documento: DocumentoDetalle,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ) => [
+    ...servicio.accionesDisponibles(documento, actor, permisos),
+    ...(await tramitacion.accionesDisponibles(documento, actor, permisos)),
+  ];
 
   const actorDocumento = (c: Context): ActorDocumento => ({
     ...actorDe(c),
@@ -173,7 +186,7 @@ export function crearRutasDocumentos(
       return c.json({
         datos: presentar(
           documento,
-          servicio.accionesDisponibles(documento, actorDocumento(c), c.get('permisos')),
+          await accionesDe(documento, actorDocumento(c), c.get('permisos')),
         ),
       });
     });
@@ -185,10 +198,7 @@ export function crearRutasDocumentos(
       const documento = await servicio.editar(id, categoria, entrada, actor, c.get('permisos'));
       c.header('ETag', etag(documento));
       return c.json({
-        datos: presentar(
-          documento,
-          servicio.accionesDisponibles(documento, actor, c.get('permisos')),
-        ),
+        datos: presentar(documento, await accionesDe(documento, actor, c.get('permisos'))),
       });
     });
   }

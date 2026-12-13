@@ -1,3 +1,6 @@
+import { crearServicioTramitacion } from './aplicacion/tramitacion/servicio-tramitacion.js';
+import { crearAvisoDeEtapa } from './aplicacion/tramitacion/avisos.js';
+import { RepositorioTramitacionPg } from './infraestructura/db/tramitacion-pg.js';
 import { crearServicioFlujos } from './aplicacion/flujos/servicio-flujos.js';
 import { RepositorioFlujosPg } from './infraestructura/db/flujos-pg.js';
 import { crearServicioDocumentos } from './aplicacion/documentos/servicio-documentos.js';
@@ -60,10 +63,14 @@ try {
     nuevoId: uuidV7,
   });
   const repositorioTipos = new RepositorioTiposPg(conexion);
+  const repositorioTramitacion = new RepositorioTramitacionPg(conexion);
+  const repositorioConfiguracion = new RepositorioConfiguracionPg(conexion);
+  const repositorioDocumentos = new RepositorioDocumentosPg(conexion);
   const firmador = new FirmadorHmac(secretoDeFirma(process.env, configAuth.secreto));
   const documentos = crearServicioDocumentos({
     ...auditoria,
-    documentos: new RepositorioDocumentosPg(conexion),
+    documentos: repositorioDocumentos,
+    avisarEtapaTx: crearAvisoDeEtapa(repositorioTramitacion, uuidV7),
     tipos: repositorioTipos,
     terceros: new RepositorioCatalogosPg(conexion),
     firmador,
@@ -73,6 +80,21 @@ try {
       new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha)),
     plazoOficinaDias: async () =>
       Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor),
+    nuevoId: uuidV7,
+  });
+  const feriadosActivos = async () =>
+    new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha));
+  const plazoOficinaDias = async () =>
+    Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor);
+  const tramitacion = crearServicioTramitacion({
+    ...auditoria,
+    documentos: repositorioDocumentos,
+    tramitacion: repositorioTramitacion,
+    motivos: repositorioConfiguracion,
+    detalleVisible: documentos.detalle,
+    reloj,
+    feriadosActivos,
+    plazoOficinaDias,
     nuevoId: uuidV7,
   });
   const flujos = crearServicioFlujos({
@@ -96,6 +118,7 @@ try {
   });
   const app = crearApp({
     flujos,
+    tramitacion,
     verificadorBd,
     auth,
     perfiles: new RepositorioUsuariosDrizzle(conexion),
@@ -126,6 +149,8 @@ try {
       },
       reloj,
       nuevoId: uuidV7,
+      alDesactivar: (tx, usuarioId, actor) =>
+        tramitacion.liberarDeUsuario(tx, usuarioId, actor.usuarioId, actor.contexto),
     }),
     seguridad: crearServicioSeguridad({
       ...auditoria,

@@ -1,4 +1,5 @@
 import type { ServicioFlujos } from '../../src/aplicacion/flujos/servicio-flujos.js';
+import type { ServicioTramitacion } from '../../src/aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
 import type { ServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
 import type { ServicioUsuarios } from '../../src/aplicacion/usuarios/servicio-usuarios.js';
@@ -38,6 +39,7 @@ const deSesion = {
   extraccion: {} as ServicioExtraccion,
   documentos: {} as ServicioDocumentos,
   flujos: {} as ServicioFlujos,
+  tramitacion: {} as ServicioTramitacion,
   repositorioTipos: { tipoPorId: async () => null },
   configuracion: {} as ServicioConfiguracion,
   usuarios: {} as ServicioUsuarios,

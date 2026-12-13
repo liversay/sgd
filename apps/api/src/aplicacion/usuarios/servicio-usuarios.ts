@@ -43,6 +43,8 @@ export type DependenciasUsuarios = {
   acceso: { usuarios: RepositorioUsuarios; parametros: Parametros };
   reloj: Reloj;
   nuevoId: () => string;
+  /** Un usuario se desactiva: sus documentos a cargo vuelven a la oficina (BR-41). */
+  alDesactivar?: (tx: Transaccion, usuarioId: string, actor: Actor) => Promise<void>;
 };
 
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -286,7 +288,10 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
         if (antes > 0 && (await seguridad.contarAdministradores(tx)) === 0)
           throw new ErrorDeRegla('BR-63', SIN_ADMIN);
         // Un usuario inactivo no conserva sesiones abiertas (docs/06 §2.3).
-        if (desactiva) await repo.revocarSesiones(tx, id);
+        if (desactiva) {
+          await repo.revocarSesiones(tx, id);
+          await deps.alDesactivar?.(tx, id, actor);
+        }
 
         if (edita)
           await registrar(

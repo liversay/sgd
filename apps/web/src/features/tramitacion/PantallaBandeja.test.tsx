@@ -1,0 +1,198 @@
+import type { PermisoEfectivo } from '@sgd/shared';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { montar, perfil, responderSesion } from '../../../test/api';
+import { servidor } from '../../../test/setup';
+import { PantallaBandeja } from './PantallaBandeja';
+
+const permiso = (
+  modulo: PermisoEfectivo['modulo'],
+  accion: PermisoEfectivo['accion'],
+): PermisoEfectivo => ({
+  modulo,
+  accion,
+  categoria: null,
+  tipoDocumentoId: null,
+  alcanceOficina: 'TODAS',
+});
+
+const ELEMENTO = {
+  id: 'd1',
+  numero: 'SGD-2026-000101',
+  categoria: 'ADMINISTRATIVO',
+  tipo: { id: 't1', codigo: 'MEMO', nombre: 'Memorando' },
+  asunto: 'Solicitud de revisión',
+  estado: 'EN_TRAMITE',
+  etapaActual: { id: 'e1', orden: 1, nombre: 'Revisión' },
+  areaActual: { codigo: 'LEG', nombre: 'Legal' },
+  responsable: null,
+  oficinaIngresoEn: '2026-12-14T14:00:00Z',
+  oficinaVenceEn: '2027-01-28T04:59:59Z',
+  semaforo: 'POR_VENCER',
+};
+const detalle = (acciones: string[]) => ({
+  ...ELEMENTO,
+  descripcion: 'Texto del documento',
+  accionesDisponibles: acciones,
+});
+
+function servir(acciones: string[], enviados: { ruta: string; cuerpo: unknown }[] = []) {
+  responderSesion(() =>
+    HttpResponse.json({
+      datos: {
+        ...perfil,
+        permisos: [
+          permiso('TRAMITACION', 'VER'),
+          permiso('REGISTRO', 'VER'),
+          permiso('TRAMITACION', 'REASIGNAR'),
+        ],
+      },
+    }),
+  );
+  servidor.use(
+    http.get('*/api/v1/bandejas/administrativos', ({ request }) =>
+      HttpResponse.json({
+        datos: new URL(request.url).searchParams.get('vista') === 'oficina' ? [] : [ELEMENTO],
+      }),
+    ),
+    http.get('*/api/v1/bandejas/administrativos/devueltos', () => HttpResponse.json({ datos: [] })),
+    http.get('*/api/v1/bandejas/valor', () => HttpResponse.json({ datos: [] })),
+    http.get('*/api/v1/documentos/administrativos/d1', () =>
+      HttpResponse.json({ datos: detalle(acciones) }),
+    ),
+    http.get('*/api/v1/motivos', ({ request }) =>
+      HttpResponse.json({
+        datos: [
+          {
+            id: 'm1',
+            codigo: new URL(request.url).searchParams.get('tipo') ?? '',
+            descripcion: 'Falta información',
+          },
+        ],
+      }),
+    ),
+    http.get('*/api/v1/documentos/administrativos/d1/destinos-devolucion', () =>
+      HttpResponse.json({ datos: [{ id: 'e1', orden: 1, nombre: 'Revisión' }] }),
+    ),
+    http.get('*/api/v1/documentos/administrativos/d1/reasignables', () =>
+      HttpResponse.json({
+        datos: [{ id: 'u2', nombreCompleto: 'Tomás Rey', areaCodigo: 'LEG' }],
+      }),
+    ),
+    http.post(
+      '*/api/v1/documentos/administrativos/d1/acciones/:accion',
+      async ({ request, params }) => {
+        enviados.push({ ruta: String(params.accion), cuerpo: await request.json() });
+        return HttpResponse.json({ datos: { documento: detalle([]), movimiento: {} } });
+      },
+    ),
+  );
+  return enviados;
+}
+
+const abrir = async () => {
+  montar(<PantallaBandeja />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrir SGD-2026-000101' }));
+  await screen.findByRole('group', { name: 'Acciones' });
+};
+
+describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
+  it('TEC: lista lo pendiente con su etapa y su semáforo (BR-36)', async () => {
+    servir(['APROBAR']);
+    montar(<PantallaBandeja />);
+    expect(await screen.findByText('SGD-2026-000101')).toBeTruthy();
+    expect(screen.getByText(/Etapa 1: Revisión/)).toBeTruthy();
+    expect(screen.getByText('Por vencer')).toBeTruthy();
+  });
+
+  it('TEC: la bandeja de la oficina vacía lo avisa', async () => {
+    servir(['APROBAR']);
+    montar(<PantallaBandeja />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mi oficina' }));
+    expect(await screen.findByText('No hay documentos en esta bandeja.')).toBeTruthy();
+  });
+
+  it('TEC: solo ofrece las acciones que la API dice que el usuario puede hacer (BR-36)', async () => {
+    servir(['APROBAR', 'DEVOLVER']);
+    await abrir();
+    expect(screen.getByRole('button', { name: 'Aprobar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Devolver' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Rechazar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Archivar' })).toBeNull();
+  });
+
+  it('TEC: aprobar envía el comentario y cierra el formulario', async () => {
+    const enviados = servir(['APROBAR']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Conforme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect(enviados[0]).toEqual({ ruta: 'aprobar', cuerpo: { comentario: 'Conforme' } });
+    await screen.findByRole('group', { name: 'Acciones' });
+  });
+
+  it('TEC: rechazar pide un motivo del catálogo y un comentario (BR-34)', async () => {
+    const enviados = servir(['RECHAZAR']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
+    await screen.findByRole('option', { name: 'Falta información' });
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'No procede' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect(enviados[0]).toEqual({
+      ruta: 'rechazar',
+      cuerpo: { comentario: 'No procede', motivoId: 'm1' },
+    });
+  });
+
+  it('TEC: devolver ofrece las etapas anteriores y la oficina de origen (BR-35)', async () => {
+    const enviados = servir(['DEVOLVER']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Devolver' }));
+    const destino = await screen.findByLabelText('Destino de la devolución');
+    await screen.findByRole('option', { name: 'Etapa 1: Revisión' });
+    expect(screen.getByRole('option', { name: 'Oficina de origen (registrador)' })).toBeTruthy();
+    await screen.findByRole('option', { name: 'Falta información' });
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
+    fireEvent.change(destino, { target: { value: 'origen' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Falta el anexo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Devolver' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect(enviados[0]).toEqual({
+      ruta: 'devolver',
+      cuerpo: { comentario: 'Falta el anexo', motivoId: 'm1', etapaDestinoId: null },
+    });
+  });
+
+  it('TEC: asignar ofrece los usuarios que el jefe puede elegir (BR-41)', async () => {
+    const enviados = servir(['REASIGNAR']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    await screen.findByRole('option', { name: 'Tomás Rey (LEG)' });
+    fireEvent.change(screen.getByLabelText('Usuario de destino'), { target: { value: 'u2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect(enviados[0]).toEqual({ ruta: 'reasignar', cuerpo: { usuarioDestinoId: 'u2' } });
+  });
+
+  it('TEC: el error de la API se muestra y el formulario sigue abierto', async () => {
+    servir(['APROBAR']);
+    servidor.use(
+      http.post('*/api/v1/documentos/administrativos/d1/acciones/aprobar', () =>
+        HttpResponse.json(
+          { error: { codigo: 'SIN_PERMISO', mensaje: 'Segregación de funciones', traceId: 't' } },
+          { status: 403 },
+        ),
+      ),
+    );
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Segregación de funciones')).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Formulario para aprobar' })).toBeTruthy();
+  });
+});

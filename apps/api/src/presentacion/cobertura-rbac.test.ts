@@ -1,4 +1,5 @@
 import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
+import type { ServicioTramitacion } from '../aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioDocumentos } from '../aplicacion/documentos/servicio-documentos.js';
 import type { ServicioExtraccion } from '../aplicacion/extraccion/servicio-extraccion.js';
 import type { ServicioUsuarios } from '../aplicacion/usuarios/servicio-usuarios.js';
@@ -29,6 +30,7 @@ describe('cobertura de autorización (docs/06 §6.1)', () => {
       extraccion: {} as ServicioExtraccion,
       documentos: {} as ServicioDocumentos,
       flujos: {} as ServicioFlujos,
+      tramitacion: {} as ServicioTramitacion,
       repositorioTipos: { tipoPorId: async () => null },
       configuracion: {} as ServicioConfiguracion,
       usuarios: {} as ServicioUsuarios,
