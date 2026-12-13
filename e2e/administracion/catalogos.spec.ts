@@ -87,7 +87,10 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
     await page.getByLabel('Código del motivo').fill(`E2E${sufijo}`);
     await page.getByLabel('Descripción del motivo').fill('Motivo de prueba E2E');
     await page.getByRole('button', { name: 'Crear motivo' }).click();
-    await expect(page.locator('strong', { hasText: `E2E${sufijo}` })).toBeVisible();
+    // El código del motivo y el de la oficina creada arriba son el mismo texto: se acota a su sección.
+    await expect(
+      page.getByRole('region', { name: 'Motivos' }).locator('strong', { hasText: `E2E${sufijo}` }),
+    ).toBeVisible();
 
     await expect(page.locator('code', { hasText: 'plazo_oficina_dias' })).toBeVisible();
   });
