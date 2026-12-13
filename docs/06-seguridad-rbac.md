@@ -1,7 +1,7 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.6"
-date: 2026-12-12
+version: "0.7"
+date: 2026-12-13
 ---
 
 # Seguridad y RBAC
@@ -64,16 +64,16 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 
 ### 2.4 Política de contraseñas
 
-**Estado (#15):** se aplican la longitud y el hash. La lista de contraseñas comunes, la comprobación contra el email y el nombre, el cambio en el primer acceso, el cambio y el restablecimiento todavía no existen (#17).
+**Estado (#17):** implementada por completo: longitud, lista de contraseñas comunes (de 12 o más caracteres, sin mayúsculas ni separadores), comprobación contra el correo y el nombre (fragmentos de 4 o más letras), cambio obligatorio en el primer acceso, cambio y restablecimiento.
 
 | Regla | Valor por defecto |
 | --- | --- |
 | Longitud | Mínimo 12 y máximo 128 caracteres (`minPasswordLength`, `maxPasswordLength`) |
 | Composición | Sin reglas de composición forzada. Se rechazan contraseñas de una lista de contraseñas comunes y las que contienen el email o el nombre del usuario |
 | Almacenamiento | Hash con el algoritmo de Better Auth (scrypt). Nunca se guarda ni se registra en texto plano, tampoco en la bitácora |
-| Primer acceso | La contraseña temporal del alta obliga a cambiarla antes de continuar |
-| Cambio | `POST /api/auth/change-password`. Exige la contraseña actual. Al cambiarla se revocan las demás sesiones del usuario |
-| Restablecimiento | Lo inicia el administrador, que genera una nueva contraseña temporal (`POST /usuarios/:id/restablecer-contrasena`). El MVP no envía correos de recuperación |
+| Primer acceso | La contraseña temporal del alta (16 caracteres aleatorios, sin los que se confunden) obliga a cambiarla: `usuario.debe_cambiar_contrasena` deja pasar solo `GET /sesion` y `POST /sesion/contrasena` (`403 CAMBIO_CONTRASENA_REQUERIDO` en el resto) |
+| Cambio | `POST /api/v1/sesion/contrasena` (la ruta de Better Auth sigue cerrada). Exige la contraseña actual, que cuenta como intento del inicio de sesión (BR-64: al llegar al máximo bloquea la cuenta y cierra sus sesiones). Al cambiarla se revocan las demás sesiones del usuario |
+| Restablecimiento | Lo inicia el administrador, que genera una nueva contraseña temporal (`POST /usuarios/:id/restablecer-contrasena`), cierra las sesiones y obliga a cambiarla. Restablecer da acceso a la cuenta, así que quien no tiene `SEGURIDAD · CONFIGURAR` solo puede hacerlo con usuarios cuyos permisos cubre con alcance `TODAS` (la oficina propia no sirve para comparar: se puede cambiar). Los permisos se leen con el candado de seguridad ya tomado. El MVP no envía correos de recuperación |
 
 ### 2.5 Sesiones
 
@@ -673,3 +673,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.4 | 2026-12-09 | Autenticación (issue #15): rutas de Better Auth cerradas (§2.1) y esquema generado ajustado a 04 (§2.1); *seed* del administrador (§2.3, §8.6); sesiones sin caché de cookie, `rememberMe` ignorado, inactividad también al recargar y revocación al bloquear (§2.5); intento reservado antes de verificar (§2.6); CSRF con middleware propio (§8.1); tabla `rate_limit` en la matriz de privilegios (§8.7); se indica lo que aún no está implementado (§2.4, §2.5, §2.6, §8.4) |
 | 0.5 | 2026-12-10 | Bitácora (issue #34): §2.6 eventos de bloqueo y log de intentos fallidos implementados; §8.7 el *trigger* cubre `TRUNCATE`; §8.8 `sesion.iniciar` y `sesion.cerrar`, eventos del sistema y qué acciones existen hoy |
 | 0.6 | 2026-12-12 | RBAC (issue #16): §6.3 pasa a calcular los permisos en cada petición, sin caché ni invalidación; el *seed* asigna `ADMIN` al administrador y lo restablece si no queda ninguno (§2.3); `requierePermiso`, `soloSesion` y `publica` con prueba de cobertura de rutas; el alcance por tipo de documento se rechaza hasta #18 |
+| 0.7 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): §2.4 política de contraseñas completa, cambio por `POST /sesion/contrasena` con el contador de intentos del inicio de sesión, restablecimiento acotado a quien tiene menos poder que quien lo hace; dar roles al crear un usuario exige `CONFIGURAR`; nadie se cambia su propia oficina sin `CONFIGURAR` |
