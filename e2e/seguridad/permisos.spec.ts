@@ -15,7 +15,7 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await page.getByLabel('Código del rol').fill(codigo);
   await page.getByLabel('Nombre del rol').fill('Rol de prueba E2E');
   await page.getByRole('button', { name: 'Crear rol' }).click();
-  await expect(page.getByText(codigo, { exact: true })).toBeVisible();
+  await expect(page.locator('strong', { hasText: codigo })).toBeVisible();
 
   await page
     .getByLabel('Rol', { exact: true })
