@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.6"
-date: 2026-12-10
+version: "0.7"
+date: 2026-12-12
 ---
 
 # Contrato de la API REST
@@ -226,7 +226,7 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | **Hoy** (#15) entrega `id`, `nombreCompleto`, `cargo`, `area: null` y `roles` y `permisos` vacíos; el resto llega con #16, #17 y #29. Contrato completo: usuario actual con `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
+| GET | `/sesion` | Sesión | BR-60, BR-61, BR-65, BR-90 | **Hoy** (#16) entrega `id`, `nombreCompleto`, `cargo`, `area: null`, `roles[]` (`id`, `codigo`, `nombre`) y `permisos[]` efectivos; la oficina y `esJefeDe[]` llegan con #17 y `configuracion` con #29. Contrato completo: usuario actual con `id`, `nombreCompleto`, `cargo`, `area` (su oficina), `esJefeDe[]` (oficinas en las que es `jefe_usuario_id`), `roles[]` y `permisos[]` efectivos y activos (`modulo`, `accion`, `categoria`, `tipoDocumentoId`, `alcanceOficina`). Incluye `configuracion` con los parámetros que usa la SPA: `zonaHoraria`, `plazoOficinaDias`, `semaforoPorcentajeAviso`, `pdfMaxMb`. La SPA lo usa para armar los menús *Administrativos* y *De valor* (BR-10) |
 | GET | `/salud` | Público (sin sesión) | — | Comprobación de salud para Compose, el balanceador y la SPA. `200` con `{ "datos": { "estado": "ok", "baseDatos": "ok" } }` si la base responde a `select 1`; la comprobación espera como máximo 2 s. `503` con el formato de error de §2 (`SERVICIO_NO_DISPONIBLE`, mensaje «La base de datos no responde.» y `traceId`) si no responde o se agota el tiempo, sin detalles internos: la causa solo va al log |
 
 ### 5.2 Documentos administrativos — `/documentos/administrativos`
@@ -465,7 +465,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 
 | Método | Ruta | Permiso | Reglas | Descripción |
 | --- | --- | --- | --- | --- |
-| GET | `/usuarios` | `SEGURIDAD · VER · todos` | — | Filtros: `areaId`, `rolId`, `activo`, `bloqueado`, `q` |
+| GET | `/usuarios` | `SEGURIDAD · VER · todos` | — | Filtros: `areaId`, `rolId`, `activo`, `bloqueado`, `q`. **Hoy** (#16) devuelve sin filtros ni paginación `id`, `nombreCompleto`, `cargo`, `activo` y `rolIds[]` (roles activos); #17 agrega el resto |
 | POST | `/usuarios` | `SEGURIDAD · CREAR · todos` | BR-63, BR-64, BR-70 | Crea el usuario en Better Auth (API de servidor) y su perfil `usuario`: `{ correo, nombreCompleto, cargo, areaId, rolIds[] }`. No hay registro público |
 | GET | `/usuarios/:id` | `SEGURIDAD · VER · todos` | BR-64 | Detalle con roles activos, `intentosFallidos` y `bloqueadoHasta` |
 | PATCH | `/usuarios/:id` | `SEGURIDAD · EDITAR · todos` | BR-41, BR-42, BR-50, BR-63, BR-70 | `nombreCompleto`, `cargo`, `areaId`, `activo`. Desactivar revoca sus sesiones; sus documentos asignados vuelven a la bandeja de la oficina, y los que le estaban devueltos como registrador pasan a los usuarios de la oficina de origen con `REGISTRO · EDITAR` (`responsable` en `null`, BR-41). No se puede desactivar al jefe de una oficina activa sin nombrar antes otro jefe (`422`, BR-42) |
@@ -476,7 +476,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | POST | `/roles` | `SEGURIDAD · CREAR · todos` | BR-63 | Rol personalizado `{ codigo, nombre }` |
 | PATCH | `/roles/:id` | `SEGURIDAD · EDITAR · todos` | BR-50, BR-63 | `nombre`, `activo` |
 | GET | `/roles/:id/permisos` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Permisos del rol con su `alcanceOficina`; con `activo=todos` incluye los revocados |
-| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-65, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId?, alcanceOficina } ] }` (`alcanceOficina` ∈ `TODAS`, `PROPIA`). Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo), uno quitado se **desactiva** (`activo = false`) y uno que solo cambia de `alcanceOficina` se actualiza; nunca se borra. La bitácora registra `permiso.otorgar`, `permiso.revocar` y `permiso.editar`. Enviar `categoria` y `tipoDocumentoId` a la vez, o una combinación de módulo, acción y alcance no válida (por ejemplo `PROPIA` en un módulo de configuración, [06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
+| PUT | `/roles/:id/permisos` | `SEGURIDAD · CONFIGURAR · todos` | BR-50, BR-60, BR-61, BR-63, BR-65, BR-70 | Reemplaza la matriz del rol: `{ "permisos": [ { modulo, accion, categoria?, tipoDocumentoId?, alcanceOficina } ] }` (`alcanceOficina` ∈ `TODAS`, `PROPIA`). Por cada diferencia, un permiso nuevo se inserta (o se reactiva si ya existía inactivo), uno quitado se **desactiva** (`activo = false`) y uno que solo cambia de `alcanceOficina` se actualiza; nunca se borra. La bitácora registra `permiso.otorgar`, `permiso.revocar` y `permiso.editar`. Enviar `categoria` y `tipoDocumentoId` a la vez, un `tipoDocumentoId` (**hoy** se rechaza con `422 REGLA_NEGOCIO`: el alcance por tipo llega con #18), o una combinación de módulo, acción y alcance no válida (por ejemplo `PROPIA` en un módulo de configuración, [06-seguridad-rbac.md §3.1](06-seguridad-rbac.md)) → `422 REGLA_NEGOCIO` (`BR-60`) |
 | GET | `/permisos/catalogo` | `SEGURIDAD · VER · todos` | BR-60, BR-65 | Valores de `modulo`, `accion_permiso` y `alcance_oficina` y las combinaciones válidas con sus alcances admitidos, para la pantalla de permisos |
 
 ### 5.14 Bitácora (auditoría)
@@ -1080,3 +1080,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.4 | 2026-12-09 | Agrega `GET /api/v1/salud` (§5.1 y §7), público, con `200` y `503` `SERVICIO_NO_DISPONIBLE` en el formato de error de §2 (issue #14) |
 | 0.5 | 2026-12-09 | Autenticación (issue #15): §1.2 solo quedan abiertas `sign-in/email`, `sign-out` y `get-session` (el resto responde `404`; `change-password` se abrirá con #17) y el token no viaja en el cuerpo; §1.3 CSRF con un middleware propio en `/api/v1` y `/api/auth` en lugar de `csrf()` de Hono; §2.1 respuestas del inicio de sesión (`401` genérico para cualquier rechazo, `429` con `Retry-After`); §5.1 campos que `/sesion` entrega hoy |
 | 0.6 | 2026-12-10 | Bitácora (issue #34): §1.1 aclara el alcance de `X-Request-Id`; §1.2 el inicio y el cierre de sesión quedan en la bitácora |
+| 0.7 | 2026-12-12 | RBAC (issue #16): `GET /sesion` entrega `roles` y `permisos` efectivos; `GET /usuarios` mínimo (`rolIds`); el alcance por tipo se rechaza hasta #18; `rolIds` repetidos o con roles inexistentes o inactivos → `422 VALIDACION`; usuario o rol inexistente → `404`; código de rol repetido → `409 RECURSO_DUPLICADO`; un `PUT` idéntico al estado actual responde `200` sin eventos; la salvaguarda del último administrador responde `422 REGLA_NEGOCIO` (`BR-63`) |
