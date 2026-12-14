@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaTipos } from './PantallaTipos';
 
@@ -143,6 +143,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     fireEvent.change(screen.getByLabelText('Código del tipo'), { target: { value: 'CIRC' } });
     fireEvent.change(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Circular' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear tipo' }));
+    await confirmarDialogo();
 
     await waitFor(() =>
       expect(enviados).toContainEqual({
@@ -166,6 +167,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     fireEvent.change(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Cobro' } });
     fireEvent.change(screen.getByLabelText('Clase de valor'), { target: { value: 'COBRO' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear tipo' }));
+    await confirmarDialogo();
 
     await waitFor(() =>
       expect(enviados.find((e) => e.metodo === 'POST')?.cuerpo).toEqual({
@@ -191,6 +193,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     montar(<PantallaTipos />);
     fireEvent.click(await screen.findByRole('button', { name: /Ver MEMO/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar como confidencial' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -214,6 +217,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       target: { value: 'Consumibles' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear subtipo' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'POST',
@@ -222,6 +226,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: /Desactivar el subtipo SERV/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -247,6 +252,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     });
     fireEvent.click(screen.getByLabelText('Obligatorio'));
     fireEvent.click(screen.getByRole('button', { name: 'Crear campo' }));
+    await confirmarDialogo();
 
     await waitFor(() =>
       expect(enviados).toContainEqual({
@@ -275,6 +281,8 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Desactivar el campo prioridad/ }));
+
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -283,6 +291,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: /Bajar el campo prioridad/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PUT',
@@ -317,6 +326,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       target: { value: 'Prioridad' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear campo' }));
+    await confirmarDialogo();
     expect((await screen.findByRole('alert')).textContent).toContain('Ya existe un campo');
   });
 
@@ -338,6 +348,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       target: { value: 'De:' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'POST',
@@ -351,6 +362,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       target: { value: 'Descripción:\\s*(.+)' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'POST',
@@ -365,6 +377,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
     montar(<PantallaTipos />);
     fireEvent.click(await screen.findByRole('button', { name: /Ver MEMO/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Desactivar la regla de asunto/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -395,6 +408,7 @@ describe('PantallaTipos (docs/05 §5.10)', () => {
       target: { value: 'x' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));
+    await confirmarDialogo();
     expect((await screen.findByRole('alert')).textContent).toContain('no son válidos');
   });
 

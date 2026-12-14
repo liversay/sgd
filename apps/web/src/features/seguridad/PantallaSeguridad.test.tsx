@@ -2,7 +2,7 @@ import { COMBINACIONES_VALIDAS, type PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { App } from '../../App';
 import { PantallaSeguridad } from './PantallaSeguridad';
@@ -105,7 +105,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-63: con solo VER lista roles y permisos pero sin controles de cambio', async () => {
     servir(VER);
     montar(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Seguridad' }));
+    const menu = await screen.findByRole('navigation', { name: 'Secciones' });
+    fireEvent.click(within(menu).getByRole('link', { name: 'Seguridad' }));
 
     expect(await screen.findByText('REVISOR')).toBeTruthy();
     expect(screen.getByText('inactivo')).toBeTruthy();
@@ -121,7 +122,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     servir([]);
     montar(<App />);
     await screen.findByRole('button', { name: 'Cerrar sesión' });
-    expect(screen.queryByRole('button', { name: 'Seguridad' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Seguridad' })).toBeNull();
   });
 
   it('BR-60: añade un permiso con alcance de categoría y lo guarda completo', async () => {
@@ -135,6 +136,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     fireEvent.change(screen.getByLabelText('Oficina'), { target: { value: 'PROPIA' } });
     fireEvent.click(screen.getByRole('button', { name: 'Añadir' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+    await confirmarDialogo();
 
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toMatchObject({
@@ -165,6 +167,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Añadir' }));
     expect(await screen.findByText('Tipo MEMO')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+    await confirmarDialogo();
 
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect((enviados[0]!.cuerpo as { permisos: unknown[] }).permisos.at(-1)).toMatchObject({
@@ -188,6 +191,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     expect(await screen.findByText('Tipo MEMO')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /Quitar/ })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect((enviados[0]!.cuerpo as { permisos: unknown[] }).permisos).toEqual([
       expect.objectContaining({ tipoDocumentoId: MEMO.id }),
@@ -212,6 +216,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quitar REGISTRO · VER' }));
     expect(screen.getByText(/todo está denegado/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+    await confirmarDialogo();
 
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]!.cuerpo).toEqual({ permisos: [] });
@@ -225,6 +230,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     fireEvent.change(screen.getByLabelText('Código del rol'), { target: { value: 'PASANTE' } });
     fireEvent.change(screen.getByLabelText('Nombre del rol'), { target: { value: 'Pasante' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear rol' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toMatchObject({
       metodo: 'POST',
@@ -252,6 +258,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
       ),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Crear rol' }));
+    await confirmarDialogo();
     expect((await screen.findByRole('alert')).textContent).toContain('Ya existe un rol');
   });
 
@@ -264,6 +271,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     expect((marca as HTMLInputElement).checked).toBe(true);
     fireEvent.click(marca);
     fireEvent.click(screen.getByRole('button', { name: /Guardar roles de Luis Gómez/ }));
+    await confirmarDialogo();
 
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toMatchObject({ metodo: 'PUT', cuerpo: { rolIds: [] } });

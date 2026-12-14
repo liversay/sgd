@@ -1,20 +1,23 @@
 import { TIPOS_MOTIVO } from '@sgd/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { FormEvent } from 'react';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
+import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Campo } from '@/components/ui/campo';
+import { EstadosConsulta } from '@/components/ui/estados';
+import { Input, Select } from '@/components/ui/input';
+import { ResumenErrores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { crearMotivo, editarMotivo, listarMotivos, type Motivo } from '@/lib/administracion-api';
+import { maximo, requerido, valoresDe } from '@/lib/validacion';
 
 const ETIQUETA: Record<Motivo['tipo'], string> = {
   RECHAZO: 'Rechazo',
   DEVOLUCION: 'Devolución',
   ANULACION: 'Anulación',
 };
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
 
 /** Motivos de rechazo, devolución y anulación (BR-34, BR-35, BR-51). */
 export function SeccionMotivos({
@@ -26,115 +29,166 @@ export function SeccionMotivos({
 }) {
   const cliente = useQueryClient();
   const motivos = useQuery({ queryKey: ['administracion', 'motivos'], queryFn: listarMotivos });
-  const [error, setError] = useState('');
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['administracion', 'motivos'] });
+  const formulario = useFormulario();
 
-  const crear = useMutation({
-    mutationFn: crearMotivo,
-    onSuccess: async () => {
-      setError('');
+  const crear = useAccion({
+    fn: (m: { tipo: Motivo['tipo']; codigo: string; descripcion: string; form: HTMLFormElement }) =>
+      crearMotivo(sinFormulario(m)),
+    confirmacion: (v) => ({
+      titulo: '¿Crear el motivo?',
+      mensaje: `${ETIQUETA[v.tipo]} · ${v.codigo}: ${v.descripcion}`,
+      confirmar: 'Crear motivo',
+    }),
+    exito: (_, v) => `Se creó el motivo ${v.codigo}.`,
+    alExito: async (_, v) => {
+      v.form.reset();
       await refrescar();
     },
-    onError: (e) => setError(e.message),
   });
-  const cambiar = useMutation({
-    mutationFn: ({ id, activo }: { id: string; activo: boolean }) => editarMotivo(id, { activo }),
-    onSuccess: async () => {
-      setError('');
-      await refrescar();
-    },
-    onError: (e) => setError(e.message),
+  const cambiar = useAccion({
+    fn: (v: { id: string; codigo: string; activo: boolean }) =>
+      editarMotivo(v.id, { activo: v.activo }),
+    confirmacion: (v) => ({
+      titulo: v.activo ? `¿Activar el motivo ${v.codigo}?` : `¿Desactivar el motivo ${v.codigo}?`,
+      mensaje: v.activo
+        ? 'Se podrá volver a elegir al rechazar, devolver o anular.'
+        : 'Dejará de ofrecerse. Los documentos que ya lo usan no cambian.',
+      confirmar: v.activo ? 'Activar motivo' : 'Desactivar motivo',
+      peligro: !v.activo,
+    }),
+    exito: (_, v) => `Se ${v.activo ? 'activó' : 'desactivó'} el motivo ${v.codigo}.`,
+    alExito: refrescar,
   });
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const d = new FormData(formulario);
-    crear.mutate(
+    const form = evento.currentTarget;
+    const v = valoresDe(form);
+    const ok = formulario.revisar(
+      { 'motivo-codigo': v.codigo!, 'motivo-descripcion': v.descripcion! },
       {
-        tipo: String(d.get('tipo')) as Motivo['tipo'],
-        codigo: String(d.get('codigo')),
-        descripcion: String(d.get('descripcion')),
+        'motivo-codigo': [
+          requerido('Escriba el código del motivo'),
+          maximo(40, 'El código no puede pasar de 40 caracteres'),
+        ],
+        'motivo-descripcion': [
+          requerido('Escriba la descripción del motivo'),
+          maximo(200, 'La descripción no puede pasar de 200 caracteres'),
+        ],
       },
-      { onSuccess: () => formulario.reset() },
     );
+    if (ok) {
+      void crear.pedir({
+        tipo: v.tipo as Motivo['tipo'],
+        codigo: v.codigo!.trim(),
+        descripcion: v.descripcion!.trim(),
+        form,
+      });
+    }
   }
 
   return (
-    <section aria-labelledby="titulo-motivos" className="flex flex-col gap-3">
-      <h3 id="titulo-motivos" className="text-lg font-semibold">
-        Motivos
-      </h3>
-      {motivos.isPending && <p role="status">Cargando motivos…</p>}
-      {motivos.isError && (
-        <p role="alert" className="text-destructive">
-          No se pudieron cargar los motivos.
-        </p>
-      )}
-      {motivos.data && (
-        <Card>
-          <CardContent>
-            {motivos.data.length === 0 && (
-              <p className="text-muted-foreground text-sm">Todavía no hay motivos.</p>
-            )}
-            <ul className="flex flex-col gap-2">
-              {motivos.data.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-3">
-                  <span>
-                    <Badge variant="secondary">{ETIQUETA[m.tipo]}</Badge>{' '}
-                    <strong>{m.codigo}</strong> · {m.descripcion}{' '}
-                    {!m.activo && <Badge variant="secondary">inactivo</Badge>}
-                  </span>
-                  {puedeEditar && (
-                    <Button
-                      variant="outline"
-                      disabled={cambiar.isPending}
-                      onClick={() => cambiar.mutate({ id: m.id, activo: !m.activo })}
-                    >
-                      {m.activo ? 'Desactivar' : 'Activar'}{' '}
-                      <span className="sr-only">el motivo {m.codigo}</span>
-                    </Button>
-                  )}
-                </li>
+    <Seccion2
+      id="titulo-motivos"
+      titulo="Motivos"
+      descripcion="Los que se eligen al rechazar, devolver o anular un documento."
+    >
+      <EstadosConsulta
+        consulta={motivos}
+        textoVacio="Todavía no hay motivos."
+        textoCarga="Cargando motivos…"
+        textoError="No se pudieron cargar los motivos."
+      >
+        {(filas) => (
+          <Tabla titulo="Motivos">
+            <thead>
+              <tr>
+                <Th>Tipo</Th>
+                <Th>Código</Th>
+                <Th>Descripción</Th>
+                <Th>Estado</Th>
+                <Th>
+                  <span className="sr-only">Acciones</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((m) => (
+                <tr key={m.id}>
+                  <Td>{ETIQUETA[m.tipo]}</Td>
+                  <Td>
+                    <strong>{m.codigo}</strong>
+                  </Td>
+                  <Td>{m.descripcion}</Td>
+                  <Td>
+                    <Badge variant={m.activo ? 'success' : 'secondary'}>
+                      {m.activo ? 'activo' : 'inactivo'}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    {puedeEditar && (
+                      <Button
+                        variant={m.activo ? 'warning' : 'secondary'}
+                        tamano="compacto"
+                        disabled={cambiar.pendiente}
+                        onClick={() =>
+                          void cambiar.pedir({ id: m.id, codigo: m.codigo, activo: !m.activo })
+                        }
+                      >
+                        {m.activo ? 'Desactivar' : 'Activar'}{' '}
+                        <span className="sr-only">el motivo {m.codigo}</span>
+                      </Button>
+                    )}
+                  </Td>
+                </tr>
               ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+            </tbody>
+          </Tabla>
+        )}
+      </EstadosConsulta>
       {puedeCrear && (
-        <form
-          onSubmit={enviar}
-          className="flex flex-wrap items-end gap-3"
-          aria-label="Nuevo motivo"
-        >
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="motivo-tipo">Tipo de motivo</Label>
-            <select id="motivo-tipo" name="tipo" className={selector}>
-              {TIPOS_MOTIVO.map((t) => (
-                <option key={t} value={t}>
-                  {ETIQUETA[t]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="motivo-codigo">Código del motivo</Label>
-            <Input id="motivo-codigo" name="codigo" required maxLength={40} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="motivo-descripcion">Descripción del motivo</Label>
-            <Input id="motivo-descripcion" name="descripcion" required maxLength={200} />
-          </div>
-          <Button type="submit" disabled={crear.isPending}>
-            Crear motivo
-          </Button>
-        </form>
+        <div className="flex max-w-xl flex-col gap-4">
+          <h3 className="text-xl">Nuevo motivo</h3>
+          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
+          <form
+            onSubmit={enviar}
+            noValidate
+            className="flex flex-col gap-4"
+            aria-label="Nuevo motivo"
+          >
+            <Campo id="motivo-tipo" etiqueta="Tipo de motivo">
+              {(p) => (
+                <Select {...p} name="tipo">
+                  {TIPOS_MOTIVO.map((t) => (
+                    <option key={t} value={t}>
+                      {ETIQUETA[t]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <Campo
+              id="motivo-codigo"
+              etiqueta="Código del motivo"
+              ayuda="Corto y sin espacios, por ejemplo DUPLICADO."
+              error={formulario.errores['motivo-codigo']}
+            >
+              {(p) => <Input {...p} name="codigo" />}
+            </Campo>
+            <Campo
+              id="motivo-descripcion"
+              etiqueta="Descripción del motivo"
+              error={formulario.errores['motivo-descripcion']}
+            >
+              {(p) => <Input {...p} name="descripcion" />}
+            </Campo>
+            <Button type="submit" className="self-start" disabled={crear.pendiente}>
+              Crear motivo
+            </Button>
+          </form>
+        </div>
       )}
-    </section>
+    </Seccion2>
   );
 }

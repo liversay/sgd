@@ -1,11 +1,15 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useAccion, useFormulario } from '@/components/acciones';
+import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Campo } from '@/components/ui/campo';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { ResumenErrores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { crearRol, editarRol, type Rol } from '@/lib/seguridad-api';
+import { maximo, requerido } from '@/lib/validacion';
 
 /** Lista de roles; con `SEGURIDAD · CREAR` y `EDITAR`, crea roles y los activa o desactiva. */
 export function SeccionRoles({
@@ -20,79 +24,126 @@ export function SeccionRoles({
   const cliente = useQueryClient();
   const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
+  const formulario = useFormulario();
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['seguridad', 'roles'] });
 
-  const crear = useMutation({
-    mutationFn: crearRol,
-    onSuccess: async () => {
+  const crear = useAccion({
+    fn: crearRol,
+    confirmacion: (r) => ({
+      titulo: '¿Crear el rol?',
+      mensaje: `${r.codigo} · ${r.nombre}. Nace sin permisos.`,
+      confirmar: 'Crear rol',
+    }),
+    exito: (_, r) => `Se creó el rol ${r.codigo}.`,
+    alExito: async () => {
       setCodigo('');
       setNombre('');
       await refrescar();
     },
   });
-  const cambiar = useMutation({
-    mutationFn: ({ id, activo }: { id: string; activo: boolean }) => editarRol(id, { activo }),
-    onSuccess: refrescar,
+  const cambiar = useAccion({
+    fn: (v: { id: string; codigo: string; activo: boolean }) =>
+      editarRol(v.id, { activo: v.activo }),
+    confirmacion: (v) => ({
+      titulo: v.activo ? `¿Activar el rol ${v.codigo}?` : `¿Desactivar el rol ${v.codigo}?`,
+      mensaje: v.activo
+        ? 'Sus permisos volverán a aplicarse.'
+        : 'Quienes lo tienen dejan de recibir sus permisos. No se borra nada.',
+      confirmar: v.activo ? 'Activar rol' : 'Desactivar rol',
+      peligro: !v.activo,
+    }),
+    exito: (_, v) => `Se ${v.activo ? 'activó' : 'desactivó'} el rol ${v.codigo}.`,
+    alExito: refrescar,
   });
+
   const enviar = (evento: FormEvent) => {
     evento.preventDefault();
-    crear.mutate({ codigo, nombre });
+    const ok = formulario.revisar(
+      { 'rol-codigo': codigo, 'rol-nombre': nombre },
+      {
+        'rol-codigo': [
+          requerido('Escriba el código del rol'),
+          maximo(50, 'El código no puede pasar de 50 caracteres'),
+        ],
+        'rol-nombre': [
+          requerido('Escriba el nombre del rol'),
+          maximo(120, 'El nombre no puede pasar de 120 caracteres'),
+        ],
+      },
+    );
+    if (ok) void crear.pedir({ codigo: codigo.trim(), nombre: nombre.trim() });
   };
 
   return (
-    <section aria-labelledby="titulo-roles" className="flex flex-col gap-3">
-      <h3 id="titulo-roles" className="text-lg font-semibold">
-        Roles
-      </h3>
-      <Card>
-        <CardContent>
-          <ul className="flex flex-col gap-2">
-            {roles.map((rol) => (
-              <li key={rol.id} className="flex items-center justify-between gap-3">
-                <span>
-                  <strong>{rol.codigo}</strong> · {rol.nombre}{' '}
-                  {!rol.activo && <Badge variant="secondary">inactivo</Badge>}
-                </span>
+    <Seccion2 id="titulo-roles" titulo="Roles">
+      <Tabla titulo="Roles">
+        <thead>
+          <tr>
+            <Th>Código</Th>
+            <Th>Nombre</Th>
+            <Th>Estado</Th>
+            <Th>
+              <span className="sr-only">Acciones</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          {roles.map((rol) => (
+            <tr key={rol.id}>
+              <Td>
+                <strong>{rol.codigo}</strong>
+              </Td>
+              <Td>{rol.nombre}</Td>
+              <Td>
+                <Badge variant={rol.activo ? 'success' : 'secondary'}>
+                  {rol.activo ? 'activo' : 'inactivo'}
+                </Badge>
+              </Td>
+              <Td>
                 {puedeEditar && (
                   <Button
-                    variant="outline"
-                    disabled={cambiar.isPending}
-                    onClick={() => cambiar.mutate({ id: rol.id, activo: !rol.activo })}
+                    variant={rol.activo ? 'warning' : 'secondary'}
+                    tamano="compacto"
+                    disabled={cambiar.pendiente}
+                    onClick={() =>
+                      void cambiar.pedir({ id: rol.id, codigo: rol.codigo, activo: !rol.activo })
+                    }
                   >
                     {rol.activo ? 'Desactivar' : 'Activar'}{' '}
                     <span className="sr-only">{rol.codigo}</span>
                   </Button>
                 )}
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-      {cambiar.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {cambiar.error.message}
-        </p>
-      )}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </Tabla>
       {puedeCrear && (
-        <form onSubmit={enviar} className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="rol-codigo">Código del rol</Label>
-            <Input id="rol-codigo" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="rol-nombre">Nombre del rol</Label>
-            <Input id="rol-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-          </div>
-          <Button type="submit" disabled={crear.isPending}>
-            Crear rol
-          </Button>
-          {crear.isError && (
-            <p role="alert" className="text-destructive w-full text-sm">
-              {crear.error.message}
-            </p>
-          )}
-        </form>
+        <div className="flex max-w-xl flex-col gap-4">
+          <h3 className="text-xl">Nuevo rol</h3>
+          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
+          <form onSubmit={enviar} noValidate className="flex flex-col gap-4" aria-label="Nuevo rol">
+            <Campo
+              id="rol-codigo"
+              etiqueta="Código del rol"
+              ayuda="Corto y sin espacios, por ejemplo REVISOR."
+              error={formulario.errores['rol-codigo']}
+            >
+              {(p) => <Input {...p} value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
+            </Campo>
+            <Campo
+              id="rol-nombre"
+              etiqueta="Nombre del rol"
+              error={formulario.errores['rol-nombre']}
+            >
+              {(p) => <Input {...p} value={nombre} onChange={(e) => setNombre(e.target.value)} />}
+            </Campo>
+            <Button type="submit" className="self-start" disabled={crear.pendiente}>
+              Crear rol
+            </Button>
+          </form>
+        </div>
       )}
-    </section>
+    </Seccion2>
   );
 }

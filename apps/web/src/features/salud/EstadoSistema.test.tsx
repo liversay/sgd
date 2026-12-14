@@ -95,7 +95,7 @@ describe('EstadoSistema', () => {
     responderSalud(conectada);
     servidor.use(http.get('*/api/v1/sesion', () => HttpResponse.json({ datos: perfil })));
     montar(<App />);
-    expect(screen.getByRole('heading', { name: 'Sistema de Gestión Documental' })).toBeDefined();
+    expect(screen.getByRole('banner').textContent).toContain('Sistema de Gestión Documental');
     expect(await screen.findByText('Base de datos: conectada')).toBeDefined();
   });
 });

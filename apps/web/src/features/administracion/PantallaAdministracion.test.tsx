@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaAdministracion } from './PantallaAdministracion';
 
@@ -156,6 +156,9 @@ function servir(permisos: PermisoEfectivo[]) {
   return enviados;
 }
 
+const pestana = async (nombre: string) =>
+  fireEvent.click(await screen.findByRole('tab', { name: nombre }));
+
 describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('BR-61: sin ADMINISTRACION · VER ni SEGURIDAD · VER avisa que no hay acceso', async () => {
     servir([]);
@@ -167,7 +170,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
     expect(await screen.findByText('LEG', { selector: 'strong' })).toBeTruthy();
-    expect(screen.getByText(/jefe: Luis Gómez/)).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Luis Gómez' })).toBeTruthy();
 
     fireEvent.change(await screen.findByLabelText('Código de la oficina'), {
       target: { value: 'FIN' },
@@ -177,6 +180,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     });
     fireEvent.change(screen.getByLabelText('Jefe de la oficina'), { target: { value: LUIS.id } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear oficina' }));
+    await confirmarDialogo();
 
     await waitFor(() =>
       expect(enviados).toContainEqual({
@@ -206,6 +210,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     );
     montar(<PantallaAdministracion />);
     fireEvent.click(await screen.findByRole('button', { name: /Desactivar la oficina LEG/ }));
+    await confirmarDialogo();
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Toda oficina activa tiene un jefe.',
     );
@@ -214,12 +219,14 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('BR-64: crear un usuario muestra la contraseña temporal una sola vez', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
+    await pestana('Usuarios');
     fireEvent.change(await screen.findByLabelText('Correo del usuario'), {
       target: { value: 'luis@sgd.test' },
     });
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Luis Gómez' } });
     fireEvent.click(screen.getByLabelText(/REGISTRADOR/));
     fireEvent.click(screen.getByRole('button', { name: 'Crear usuario' }));
+    await confirmarDialogo();
 
     expect(await screen.findByText('Temporal-Abc-123')).toBeTruthy();
     expect(enviados.find((e) => e.ruta === '/api/v1/usuarios')?.cuerpo).toEqual({
@@ -234,21 +241,29 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('BR-64: desbloquea a un usuario bloqueado y restablece su contraseña', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
+    await pestana('Usuarios');
     expect(await screen.findByText('bloqueado')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Desbloquear a Luis Gómez/ }));
+
+    await confirmarDialogo();
     await waitFor(() => expect(enviados.some((e) => e.ruta.endsWith('/desbloquear'))).toBe(true));
+    // Los botones de la fila siguen deshabilitados hasta que la acción termina.
+    await screen.findByText('Se desbloqueó a Luis Gómez.');
     fireEvent.click(screen.getByRole('button', { name: /Restablecer contraseña de Luis Gómez/ }));
+    await confirmarDialogo();
     expect(await screen.findByText('Otra-Temporal-456')).toBeTruthy();
   });
 
   it('BR-17: lista y crea terceros; sin ADMINISTRACION · CREAR de VALOR no hay formulario', async () => {
     const enviados = servir(TODOS);
     const { unmount } = montar(<PantallaAdministracion />);
+    await pestana('Terceros');
     expect(await screen.findByText('Ferretería Central')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Identificación'), { target: { value: '9-999' } });
     fireEvent.change(screen.getByLabelText('Razón social'), { target: { value: 'Papelería Sur' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear tercero' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados.find((e) => e.ruta === '/api/v1/terceros')?.cuerpo).toMatchObject({
         tipoIdentificacion: 'RUC',
@@ -264,6 +279,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       permiso('ADMINISTRACION', 'CREAR', 'ADMINISTRATIVO'),
     ]);
     montar(<PantallaAdministracion />);
+    await pestana('Terceros');
     expect(await screen.findByText('Ferretería Central')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Crear tercero' })).toBeNull();
   });
@@ -272,6 +288,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     servir([permiso('ADMINISTRACION', 'VER'), permiso('SEGURIDAD', 'VER')]);
     montar(<PantallaAdministracion />);
     expect(await screen.findByText('LEG', { selector: 'strong' })).toBeTruthy();
+    await pestana('Usuarios');
     await screen.findByText('Luis Gómez');
     expect(screen.queryByRole('button', { name: /Desactivar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Restablecer/ })).toBeNull();
@@ -282,6 +299,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('CA-CFG-01: lista y crea feriados y los desactiva sin borrarlos', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
+    await pestana('Feriados');
     expect(await screen.findByText('2026-12-08', { selector: 'strong' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
 
@@ -292,6 +310,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       target: { value: 'Nochebuena' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear feriado' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'POST',
@@ -300,6 +319,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: /Desactivar el feriado 2026-12-08/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -326,11 +346,13 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       ),
     );
     montar(<PantallaAdministracion />);
+    await pestana('Feriados');
     fireEvent.change(await screen.findByLabelText('Fecha del feriado'), {
       target: { value: '2026-12-08' },
     });
     fireEvent.change(screen.getByLabelText('Descripción del feriado'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear feriado' }));
+    await confirmarDialogo();
     expect(
       (await screen.findByText('Ya existe un feriado en esa fecha.')).textContent,
     ).toBeTruthy();
@@ -339,6 +361,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('CA-CFG-03: crea un motivo de un tipo y lo desactiva', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
+    await pestana('Motivos');
     expect(await screen.findByText('NO_CORRESPONDE', { selector: 'strong' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Tipo de motivo'), { target: { value: 'ANULACION' } });
     fireEvent.change(screen.getByLabelText('Código del motivo'), {
@@ -348,6 +371,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       target: { value: 'Documento duplicado' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear motivo' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'POST',
@@ -356,6 +380,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: /Desactivar el motivo NO_CORRESPONDE/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -368,11 +393,13 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('CA-CFG-05: cambia un parámetro numérico; la zona horaria es fija', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaAdministracion />);
+    await pestana('Parámetros');
     const campo = await screen.findByLabelText('Valor de semaforo_porcentaje_aviso');
     expect(screen.queryByLabelText('Valor de zona_horaria')).toBeNull();
     expect(screen.getByText('America/Panama')).toBeTruthy();
     fireEvent.change(campo, { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar semaforo_porcentaje_aviso/ }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         metodo: 'PATCH',
@@ -385,6 +412,7 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
   it('CA-CFG-05: sin ADMINISTRACION · CONFIGURAR los parámetros son de solo lectura', async () => {
     servir(TODOS.filter((p) => p.accion !== 'CONFIGURAR'));
     montar(<PantallaAdministracion />);
+    await pestana('Parámetros');
     expect(await screen.findByText('semaforo_porcentaje_aviso', { selector: 'code' })).toBeTruthy();
     expect(screen.queryByLabelText('Valor de semaforo_porcentaje_aviso')).toBeNull();
   });

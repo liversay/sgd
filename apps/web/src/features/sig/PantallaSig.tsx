@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CATEGORIAS } from '@sgd/shared';
+import { Pagina } from '@/components/marco';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Campo } from '@/components/ui/campo';
+import { EstadosConsulta } from '@/components/ui/estados';
+import { Input, Select } from '@/components/ui/input';
+import { TarjetaResumen } from '@/components/ui/paneles';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
+import { irAInicio } from '@/lib/formato';
 import {
   INDICADORES_SIG,
   consultarIndicador,
@@ -13,9 +19,6 @@ import {
   type FiltroSig,
   type IndicadorSig,
 } from '@/lib/sig-api';
-
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
 
 const separar = (clave: string) => {
   const t = clave.replace(
@@ -28,7 +31,7 @@ const texto = (v: unknown): string =>
   v === null || v === undefined ? '—' : typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v);
 
 /** Muestra el valor de un indicador: escalares como tarjetas, listas como tablas. */
-function Datos({ valor }: { valor: unknown }) {
+function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
   if (Array.isArray(valor)) {
     if (valor.length === 0) return <p className="text-muted-foreground text-sm">Sin datos.</p>;
     if (typeof valor[0] !== 'object' || valor[0] === null) {
@@ -39,37 +42,33 @@ function Datos({ valor }: { valor: unknown }) {
         typeof (valor[0] as Record<string, unknown>)[c] !== 'object' || c in (valor[0] as object),
     );
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr>
-              {columnas.map((c) => (
-                <th key={c} className="px-2 py-1 font-medium">
-                  {separar(c)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {valor.map((f, i) => (
-              <tr key={i} className="border-t">
-                {columnas.map((c) => {
-                  const celda = (f as Record<string, unknown>)[c];
-                  return (
-                    <td key={c} className="px-2 py-1">
-                      {typeof celda === 'object' && celda !== null ? (
-                        <Datos valor={celda} />
-                      ) : (
-                        texto(celda)
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+      <Tabla titulo={nombre ?? 'Datos del indicador'}>
+        <thead>
+          <tr>
+            {columnas.map((c) => (
+              <Th key={c}>{separar(c)}</Th>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </thead>
+        <tbody>
+          {valor.map((f, i) => (
+            <tr key={i}>
+              {columnas.map((c) => {
+                const celda = (f as Record<string, unknown>)[c];
+                return (
+                  <Td key={c}>
+                    {typeof celda === 'object' && celda !== null ? (
+                      <Datos valor={celda} />
+                    ) : (
+                      texto(celda)
+                    )}
+                  </Td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </Tabla>
     );
   }
   if (typeof valor === 'object' && valor !== null) {
@@ -79,19 +78,16 @@ function Datos({ valor }: { valor: unknown }) {
     return (
       <div className="flex flex-col gap-3">
         {simples.length > 0 && (
-          <dl className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
+          <dl className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
             {simples.map(([k, v]) => (
-              <div key={k} className="rounded-md border p-2">
-                <dt className="text-muted-foreground text-xs">{separar(k)}</dt>
-                <dd className="text-lg font-semibold">{texto(v)}</dd>
-              </div>
+              <TarjetaResumen key={k} etiqueta={separar(k)} valor={texto(v)} />
             ))}
           </dl>
         )}
         {compuestas.map(([k, v]) => (
           <div key={k} className="flex flex-col gap-1">
-            <h4 className="text-sm font-medium">{separar(k)}</h4>
-            <Datos valor={v} />
+            <h3 className="text-xl">{separar(k)}</h3>
+            <Datos valor={v} nombre={separar(k)} />
           </div>
         ))}
       </div>
@@ -106,6 +102,8 @@ export function PantallaSig() {
   const [indicador, setIndicador] = useState<IndicadorSig>('resumen');
   const [borrador, setBorrador] = useState<FiltroSig>({ agrupacion: 'mes' });
   const [filtro, setFiltro] = useState<FiltroSig>({ agrupacion: 'mes' });
+  const [errores, setErrores] = useState<Errores>({});
+  const [intento, setIntento] = useState(0);
 
   const datos = useQuery({
     queryKey: ['sig', indicador, filtro],
@@ -114,117 +112,132 @@ export function PantallaSig() {
   });
   const oficinas = useQuery({ queryKey: ['sig-oficinas'], queryFn: oficinasSig, retry: false });
   const campo = (k: keyof FiltroSig, valor: string) => setBorrador({ ...borrador, [k]: valor });
+  const actual = INDICADORES_SIG.find(([id]) => id === indicador)![1];
 
   return (
-    <section aria-labelledby="titulo-sig" className="flex flex-col gap-4">
-      <h2 id="titulo-sig" className="text-xl font-semibold">
-        Indicadores
-      </h2>
+    <Pagina
+      titulo="Indicadores"
+      descripcion="Volumen, tiempos y cumplimiento de plazos. Son de solo lectura."
+      migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Indicadores' }]}
+    >
       <div className="flex flex-wrap gap-2" role="group" aria-label="Indicador">
         {INDICADORES_SIG.map(([id, nombre]) => (
           <Button
             key={id}
-            variant={indicador === id ? 'default' : 'outline'}
+            variant={indicador === id ? 'primary' : 'secondary'}
+            aria-pressed={indicador === id}
             onClick={() => setIndicador(id)}
           >
             {nombre}
           </Button>
         ))}
       </div>
+      <ResumenErrores errores={errores} version={intento} />
       <form
         aria-label="Filtros"
-        className="flex flex-wrap items-end gap-2"
+        noValidate
+        className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-3 lg:grid-cols-5"
         onSubmit={(e) => {
           e.preventDefault();
-          setFiltro(borrador);
+          const { desde, hasta } = borrador;
+          const encontrados: Errores =
+            desde && hasta && desde > hasta
+              ? { 'sig-hasta': 'La fecha «Hasta» no puede ser anterior a «Desde»' }
+              : {};
+          setErrores(encontrados);
+          setIntento((n) => n + 1);
+          if (Object.keys(encontrados).length === 0) setFiltro(borrador);
         }}
       >
-        <label className="flex flex-col gap-1 text-sm">
-          Desde
-          <Input
-            type="date"
-            aria-label="Desde"
-            value={borrador.desde ?? ''}
-            onChange={(e) => campo('desde', e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Hasta
-          <Input
-            type="date"
-            aria-label="Hasta"
-            value={borrador.hasta ?? ''}
-            onChange={(e) => campo('hasta', e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Categoría
-          <select
-            className={selector}
-            aria-label="Categoría"
-            value={borrador.categoria ?? ''}
-            onChange={(e) => campo('categoria', e.target.value)}
-          >
-            <option value="">Todas</option>
-            {CATEGORIAS.map((c) => (
-              <option key={c} value={c}>
-                {c === 'VALOR' ? 'De valor' : 'Administrativos'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Agrupar por
-          <select
-            className={selector}
-            aria-label="Agrupar por"
-            value={borrador.agrupacion ?? 'mes'}
-            onChange={(e) => campo('agrupacion', e.target.value)}
-          >
-            <option value="dia">Día</option>
-            <option value="semana">Semana</option>
-            <option value="mes">Mes</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Oficina
-          <select
-            className={selector}
-            aria-label="Oficina"
-            value={borrador.areaId ?? ''}
-            onChange={(e) => campo('areaId', e.target.value)}
-          >
-            <option value="">Todas las que puedo ver</option>
-            {oficinas.data?.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button type="submit">Aplicar</Button>
-        {puede('SIG', 'EXPORTAR') && (
-          <Button
-            variant="outline"
-            onClick={() => window.open(rutaExportacionSig(indicador, filtro))}
-          >
-            Exportar CSV
-          </Button>
-        )}
+        <Campo id="sig-desde" etiqueta="Desde">
+          {(p) => (
+            <Input
+              {...p}
+              type="date"
+              value={borrador.desde ?? ''}
+              onChange={(e) => campo('desde', e.target.value)}
+            />
+          )}
+        </Campo>
+        <Campo id="sig-hasta" etiqueta="Hasta" error={errores['sig-hasta']}>
+          {(p) => (
+            <Input
+              {...p}
+              type="date"
+              value={borrador.hasta ?? ''}
+              onChange={(e) => campo('hasta', e.target.value)}
+            />
+          )}
+        </Campo>
+        <Campo id="sig-categoria" etiqueta="Categoría">
+          {(p) => (
+            <Select
+              {...p}
+              value={borrador.categoria ?? ''}
+              onChange={(e) => campo('categoria', e.target.value)}
+            >
+              <option value="">Todas</option>
+              {CATEGORIAS.map((c) => (
+                <option key={c} value={c}>
+                  {c === 'VALOR' ? 'De valor' : 'Administrativos'}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Campo>
+        <Campo id="sig-agrupacion" etiqueta="Agrupar por">
+          {(p) => (
+            <Select
+              {...p}
+              value={borrador.agrupacion ?? 'mes'}
+              onChange={(e) => campo('agrupacion', e.target.value)}
+            >
+              <option value="dia">Día</option>
+              <option value="semana">Semana</option>
+              <option value="mes">Mes</option>
+            </Select>
+          )}
+        </Campo>
+        <Campo id="sig-oficina" etiqueta="Oficina">
+          {(p) => (
+            <Select
+              {...p}
+              value={borrador.areaId ?? ''}
+              onChange={(e) => campo('areaId', e.target.value)}
+            >
+              <option value="">Todas las que puedo ver</option>
+              {oficinas.data?.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nombre}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Campo>
+        <div className="flex flex-wrap gap-3 sm:col-span-3 lg:col-span-5">
+          <Button type="submit">Aplicar filtros</Button>
+          {puede('SIG', 'EXPORTAR') && (
+            <Button
+              variant="secondary"
+              onClick={() => window.open(rutaExportacionSig(indicador, filtro))}
+            >
+              Exportar CSV
+            </Button>
+          )}
+        </div>
       </form>
 
-      {datos.isError && (
-        <p role="alert" className="text-destructive">
-          {datos.error.message}
-        </p>
-      )}
-      {datos.data !== undefined && (
-        <Card aria-label={`Indicador ${indicador}`}>
-          <CardContent>
-            <Datos valor={datos.data} />
-          </CardContent>
-        </Card>
-      )}
-    </section>
+      <section aria-label={`Indicador ${indicador}`} className="flex flex-col gap-4">
+        <h2 className="text-2xl">{actual}</h2>
+        <EstadosConsulta
+          consulta={datos}
+          vacio={() => false}
+          textoVacio="Sin datos."
+          textoCarga="Calculando el indicador…"
+        >
+          {(d) => <Datos valor={d} nombre={actual} />}
+        </EstadosConsulta>
+      </section>
+    </Pagina>
   );
 }

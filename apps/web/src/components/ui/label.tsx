@@ -5,7 +5,7 @@ export function Label({ className, ...props }: ComponentProps<'label'>) {
   return (
     <label
       data-slot="label"
-      className={cn('text-sm leading-none font-medium select-none', className)}
+      className={cn('block text-base leading-tight font-bold', className)}
       {...props}
     />
   );

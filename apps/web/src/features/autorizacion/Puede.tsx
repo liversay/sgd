@@ -22,8 +22,9 @@ export function Puede({
 
 export function SinAcceso() {
   return (
-    <p role="alert" className="text-muted-foreground">
-      Sin acceso: su usuario no tiene permiso para ver esta sección.
+    <p role="alert" className="border-border border-2 p-5">
+      Sin acceso: su usuario no tiene permiso para ver esta sección. Si lo necesita, pida acceso al
+      administrador del sistema.
     </p>
   );
 }

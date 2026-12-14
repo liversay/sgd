@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import { consultarSalud } from '@/lib/api';
 
 export function EstadoSistema({ tiempoMaximoMs }: { tiempoMaximoMs?: number }) {
@@ -17,13 +16,7 @@ export function EstadoSistema({ tiempoMaximoMs }: { tiempoMaximoMs?: number }) {
     ? ({ texto: 'comprobando…', variante: 'secondary' } as const)
     : isError
       ? ({ texto: 'sin conexión', variante: 'destructive' } as const)
-      : ({ texto: 'conectada', variante: 'default' } as const);
+      : ({ texto: 'conectada', variante: 'success' } as const);
 
-  return (
-    <Card>
-      <CardContent>
-        <Badge role="status" variant={variante}>{`Base de datos: ${texto}`}</Badge>
-      </CardContent>
-    </Card>
-  );
+  return <Badge role="status" variant={variante}>{`Base de datos: ${texto}`}</Badge>;
 }

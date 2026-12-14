@@ -1,6 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useAccion } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
+import { Casilla } from '@/components/ui/campo';
+import { EstadoCarga, EstadoError, EstadoVacio } from '@/components/ui/estados';
 import { asignarRoles, listarUsuarios, type Rol, type UsuarioListado } from '@/lib/seguridad-api';
 
 /** Roles de cada usuario (`PUT /usuarios/:id/roles`). Solo lectura sin `SEGURIDAD · CONFIGURAR`. */
@@ -12,14 +15,9 @@ export function AsignacionRoles({
   puedeConfigurar: boolean;
 }) {
   const usuarios = useQuery({ queryKey: ['seguridad', 'usuarios'], queryFn: listarUsuarios });
-  if (usuarios.isPending) return <p role="status">Cargando usuarios…</p>;
-  if (usuarios.isError) {
-    return (
-      <p role="alert" className="text-destructive">
-        No se pudieron cargar los usuarios.
-      </p>
-    );
-  }
+  if (usuarios.isPending) return <EstadoCarga texto="Cargando usuarios…" />;
+  if (usuarios.isError) return <EstadoError mensaje="No se pudieron cargar los usuarios." />;
+  if (usuarios.data.length === 0) return <EstadoVacio texto="Todavía no hay usuarios." />;
   return (
     <ul className="flex flex-col gap-4">
       {usuarios.data.map((u) => (
@@ -40,9 +38,15 @@ function FilaUsuario({
 }) {
   const cliente = useQueryClient();
   const [elegidos, setElegidos] = useState(new Set(usuario.rolIds));
-  const guardar = useMutation({
-    mutationFn: () => asignarRoles(usuario.id, [...elegidos]),
-    onSuccess: async () => {
+  const guardar = useAccion({
+    fn: () => asignarRoles(usuario.id, [...elegidos]),
+    confirmacion: () => ({
+      titulo: `¿Guardar los roles de ${usuario.nombreCompleto}?`,
+      mensaje: 'Sus permisos cambian de inmediato.',
+      confirmar: 'Guardar roles',
+    }),
+    exito: () => `Se guardaron los roles de ${usuario.nombreCompleto}.`,
+    alExito: async () => {
       await cliente.invalidateQueries({ queryKey: ['seguridad', 'usuarios'] });
       await cliente.invalidateQueries({ queryKey: ['sesion'] });
     },
@@ -58,36 +62,36 @@ function FilaUsuario({
   const visibles = roles.filter((r) => r.activo || elegidos.has(r.id));
 
   return (
-    <li>
-      <fieldset className="flex flex-wrap items-center gap-3">
-        <legend className="mb-1 font-medium">
+    <li className="border-border border-b pb-4">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-lg font-bold">
           {usuario.nombreCompleto}
           {!usuario.activo && ' (inactivo)'}
         </legend>
-        {visibles.map((r) => (
-          <label key={r.id} className="flex items-center gap-1 text-sm">
-            <input
-              type="checkbox"
+        <div className="flex flex-wrap items-center gap-6">
+          {visibles.map((r) => (
+            <Casilla
+              key={r.id}
               checked={elegidos.has(r.id)}
               disabled={!puedeConfigurar}
               onChange={() => alternar(r.id)}
+              etiqueta={
+                <>
+                  {r.codigo} <span className="sr-only">de {usuario.nombreCompleto}</span>
+                </>
+              }
             />
-            {r.codigo} <span className="sr-only">de {usuario.nombreCompleto}</span>
-          </label>
-        ))}
+          ))}
+        </div>
         {puedeConfigurar && (
           <Button
-            variant="outline"
-            disabled={!modificado || guardar.isPending}
-            onClick={() => guardar.mutate()}
+            variant="secondary"
+            className="self-start"
+            disabled={!modificado || guardar.pendiente}
+            onClick={() => void guardar.pedir(undefined)}
           >
             Guardar roles <span className="sr-only">de {usuario.nombreCompleto}</span>
           </Button>
-        )}
-        {guardar.isError && (
-          <span role="alert" className="text-destructive text-sm">
-            {guardar.error.message}
-          </span>
         )}
       </fieldset>
     </li>

@@ -8,7 +8,12 @@ export function BotonCerrarSesion({
   pendiente: boolean;
 }) {
   return (
-    <Button variant="outline" className="self-start" onClick={alCerrar} disabled={pendiente}>
+    <Button
+      variant="link"
+      className="text-white hover:text-white focus-visible:text-foreground"
+      onClick={alCerrar}
+      disabled={pendiente}
+    >
       Cerrar sesión
     </Button>
   );

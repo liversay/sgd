@@ -1,15 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useAccion, useFormulario } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Campo, Casilla } from '@/components/ui/campo';
+import { EstadoCarga, EstadoError } from '@/components/ui/estados';
+import { Input, Select } from '@/components/ui/input';
+import { Nota } from '@/components/ui/paneles';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import { listarAreas } from '@/lib/administracion-api';
 import { flujoVigente, publicarFlujo, type AdvertenciaFlujo, type Flujo } from '@/lib/flujos-api';
 import { listarRoles } from '@/lib/seguridad-api';
 import type { CategoriaDocumento } from '@sgd/shared';
-
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
 
 type Fila = {
   nombre: string;
@@ -58,11 +59,16 @@ export function SeccionFlujo({
   const oficinas = useQuery({ queryKey: ['areas'], queryFn: listarAreas });
   const roles = useQuery({ queryKey: ['roles'], queryFn: listarRoles, enabled: puedeConfigurar });
   const [filas, setFilas] = useState<Fila[] | null>(null);
-  const [error, setError] = useState('');
+  const formulario = useFormulario();
   const [avisos, setAvisos] = useState<AdvertenciaFlujo[] | null>(null);
 
-  const publicar = useMutation({
-    mutationFn: (f: Fila[]) =>
+  const publicar = useAccion({
+    confirmacion: (f: Fila[]) => ({
+      titulo: '¿Publicar esta versión del flujo?',
+      mensaje: `Los documentos nuevos seguirán ${f.length === 1 ? 'esta etapa' : `estas ${f.length} etapas`}. Los que ya están en trámite conservan su versión.`,
+      confirmar: 'Publicar el flujo',
+    }),
+    fn: (f: Fila[]) =>
       publicarFlujo(tipoId, {
         etapas: f.map((e, i) => ({
           orden: i + 1,
@@ -81,13 +87,12 @@ export function SeccionFlujo({
           .filter(({ e }) => e.esAdicional)
           .map(({ e, orden }) => ({ montoDesde: e.montoDesde, etapaOrden: orden })),
       }),
-    onSuccess: async (r) => {
-      setError('');
+    exito: () => 'Se publicó la versión nueva del flujo.',
+    alExito: async (r) => {
       setAvisos(r.advertencias);
       setFilas(null);
       await cliente.invalidateQueries({ queryKey: clave });
     },
-    onError: (e) => setError(e.message),
   });
 
   const nombreDe = (lista: { id: string; codigo: string }[] | undefined, id: string) =>
@@ -106,186 +111,218 @@ export function SeccionFlujo({
   }
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (filas) publicar.mutate(filas);
+    if (!filas) return;
+    const extra: Errores = {};
+    filas.forEach((f, i) => {
+      const n = i + 1;
+      if (!f.nombre.trim()) extra[`etapa-${i}-nombre`] = `Escriba el nombre de la etapa ${n}`;
+      if (!f.areaId) extra[`etapa-${i}-area`] = `Elija la oficina de la etapa ${n}`;
+      if (!f.rolId) extra[`etapa-${i}-rol`] = `Elija el rol de la etapa ${n}`;
+      if (f.esAdicional && !/^\d+(\.\d{1,2})?$/.test(f.montoDesde.trim()))
+        extra[`etapa-${i}-monto`] = `Escriba el monto desde el que aplica la etapa ${n}`;
+    });
+    if (formulario.revisar({}, {}, extra)) void publicar.pedir(filas);
   }
 
   return (
     <section aria-labelledby="titulo-flujo" className="flex flex-col gap-3">
-      <h4 id="titulo-flujo" className="font-medium">
+      <h4 id="titulo-flujo" className="text-xl">
         Flujo
       </h4>
-      {vigente.isPending && <p role="status">Cargando flujo…</p>}
-      {vigente.isError && (
-        <p role="alert" className="text-destructive">
-          No se pudo cargar el flujo.
-        </p>
-      )}
+      {vigente.isPending && <EstadoCarga texto="Cargando flujo…" />}
+      {vigente.isError && <EstadoError mensaje="No se pudo cargar el flujo." />}
       {vigente.isSuccess && !vigente.data && (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground">
           Este tipo no tiene un flujo vigente: no se pueden registrar documentos.
         </p>
       )}
       {vigente.data && (
-        <Card>
-          <CardContent className="flex flex-col gap-2">
-            <p className="text-sm">
-              Versión vigente: <strong>{vigente.data.flujo.version}</strong>
-            </p>
-            <ol className="flex flex-col gap-1 text-sm">
-              {vigente.data.flujo.etapas.map((e) => (
-                <li key={e.id}>
-                  {e.orden}. {e.nombre} · {nombreDe(oficinas.data, e.areaId)} ·{' '}
-                  {roles.data ? nombreDe(roles.data, e.rolId) : 'rol'}
-                  {e.requiereComentario && ' · exige comentario'}
-                  {e.esAdicional &&
-                    ` · adicional desde B/. ${
-                      vigente.data!.flujo.umbrales.find((u) => u.etapaId === e.id)?.montoDesde ?? ''
-                    }`}
-                </li>
-              ))}
-            </ol>
-            {vigente.data.advertencias.map((a) => (
-              <p key={`${a.codigo}-${a.etapaOrden}`} role="status" className="text-sm">
-                Advertencia: {a.mensaje}
-              </p>
+        <div className="border-border flex flex-col gap-3 border-2 p-4">
+          <p>
+            Versión vigente: <strong>{vigente.data.flujo.version}</strong>
+          </p>
+          <ol className="border-border flex flex-col border-l-4">
+            {vigente.data.flujo.etapas.map((e) => (
+              <li key={e.id} className="py-1 pl-3">
+                {e.orden}. {e.nombre} · {nombreDe(oficinas.data, e.areaId)} ·{' '}
+                {roles.data ? nombreDe(roles.data, e.rolId) : 'rol'}
+                {e.requiereComentario && ' · exige comentario'}
+                {e.esAdicional &&
+                  ` · adicional desde B/. ${
+                    vigente.data!.flujo.umbrales.find((u) => u.etapaId === e.id)?.montoDesde ?? ''
+                  }`}
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ol>
+          {vigente.data.advertencias.map((a) => (
+            <Nota key={`${a.codigo}-${a.etapaOrden}`}>
+              <p role="status">Advertencia: {a.mensaje}</p>
+            </Nota>
+          ))}
+        </div>
       )}
       {avisos?.map((a) => (
-        <p key={`${a.codigo}-${a.etapaOrden}`} role="status" className="text-sm font-medium">
-          {a.mensaje}
-        </p>
+        <Nota key={`${a.codigo}-${a.etapaOrden}`}>
+          <p role="status" className="font-bold">
+            {a.mensaje}
+          </p>
+        </Nota>
       ))}
       {puedeConfigurar && !filas && (
         <Button
-          variant="outline"
+          variant="secondary"
           className="self-start"
-          onClick={() => setFilas(vigente.data ? filasDe(vigente.data.flujo) : [filaVacia()])}
+          onClick={() => {
+            formulario.limpiar();
+            setFilas(vigente.data ? filasDe(vigente.data.flujo) : [filaVacia()]);
+          }}
         >
           {vigente.data ? 'Publicar una versión nueva' : 'Configurar el flujo'}
         </Button>
       )}
       {filas && (
-        <form onSubmit={enviar} className="flex flex-col gap-3" aria-label="Editor de flujo">
+        <form
+          onSubmit={enviar}
+          noValidate
+          className="flex flex-col gap-4"
+          aria-label="Editor de flujo"
+        >
+          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
           {filas.map((f, i) => (
-            <Card key={i}>
-              <CardContent className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">Etapa {i + 1}</span>
-                  <Input
-                    aria-label={`Nombre de la etapa ${i + 1}`}
-                    required
-                    className="w-56"
-                    value={f.nombre}
-                    onChange={(e) => cambiar(i, { nombre: e.target.value })}
-                  />
-                  <select
-                    aria-label={`Oficina de la etapa ${i + 1}`}
-                    className={selector}
-                    required
-                    value={f.areaId}
-                    onChange={(e) => cambiar(i, { areaId: e.target.value })}
-                  >
-                    <option value="">Oficina…</option>
-                    {oficinas.data?.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.codigo} · {o.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Rol de la etapa ${i + 1}`}
-                    className={selector}
-                    required
-                    value={f.rolId}
-                    onChange={(e) => cambiar(i, { rolId: e.target.value })}
-                  >
-                    <option value="">Rol…</option>
-                    {roles.data?.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.codigo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-sm">
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={f.requiereComentario}
-                      onChange={(e) => cambiar(i, { requiereComentario: e.target.checked })}
-                    />
-                    Exige comentario
-                  </label>
-                  {categoria === 'VALOR' && (
-                    <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={f.esAdicional}
-                        onChange={(e) => cambiar(i, { esAdicional: e.target.checked })}
-                      />
-                      Adicional por monto
-                    </label>
-                  )}
-                  {f.esAdicional && (
+            <fieldset key={i} className="border-border flex flex-col gap-4 border-2 p-4">
+              <legend className="px-1 text-lg font-bold">Etapa {i + 1}</legend>
+              <div className="grid gap-4 lg:grid-cols-3">
+                <Campo
+                  id={`etapa-${i}-nombre`}
+                  etiqueta={`Nombre de la etapa ${i + 1}`}
+                  error={formulario.errores[`etapa-${i}-nombre`]}
+                >
+                  {(p) => (
                     <Input
-                      aria-label={`Monto desde de la etapa ${i + 1}`}
-                      required
-                      inputMode="decimal"
-                      className="w-36"
-                      placeholder="Monto desde (B/.)"
-                      value={f.montoDesde}
-                      onChange={(e) => cambiar(i, { montoDesde: e.target.value })}
+                      {...p}
+                      value={f.nombre}
+                      onChange={(e) => cambiar(i, { nombre: e.target.value })}
                     />
                   )}
-                  <Input
-                    aria-label={`Campos requeridos de la etapa ${i + 1}`}
-                    className="w-64"
-                    placeholder="Campos requeridos (separados por coma)"
-                    value={f.camposRequeridos}
-                    onChange={(e) => cambiar(i, { camposRequeridos: e.target.value })}
+                </Campo>
+                <Campo
+                  id={`etapa-${i}-area`}
+                  etiqueta={`Oficina de la etapa ${i + 1}`}
+                  error={formulario.errores[`etapa-${i}-area`]}
+                >
+                  {(p) => (
+                    <Select
+                      {...p}
+                      value={f.areaId}
+                      onChange={(e) => cambiar(i, { areaId: e.target.value })}
+                    >
+                      <option value="">Oficina…</option>
+                      {oficinas.data?.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.codigo} · {o.nombre}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Campo>
+                <Campo
+                  id={`etapa-${i}-rol`}
+                  etiqueta={`Rol de la etapa ${i + 1}`}
+                  error={formulario.errores[`etapa-${i}-rol`]}
+                >
+                  {(p) => (
+                    <Select
+                      {...p}
+                      value={f.rolId}
+                      onChange={(e) => cambiar(i, { rolId: e.target.value })}
+                    >
+                      <option value="">Rol…</option>
+                      {roles.data?.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.codigo}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Campo>
+              </div>
+              <div className="flex flex-wrap items-center gap-6">
+                <Casilla
+                  checked={f.requiereComentario}
+                  onChange={(e) => cambiar(i, { requiereComentario: e.target.checked })}
+                  etiqueta="Exige comentario"
+                />
+                {categoria === 'VALOR' && (
+                  <Casilla
+                    checked={f.esAdicional}
+                    onChange={(e) => cambiar(i, { esAdicional: e.target.checked })}
+                    etiqueta="Adicional por monto"
                   />
-                  <Button type="button" variant="outline" onClick={() => mover(i, -1)}>
-                    Subir
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => mover(i, 1)}>
-                    Bajar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-
-                    disabled={filas.length === 1}
-                    onClick={() => setFilas(filas.filter((_, j) => j !== i))}
+                )}
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {f.esAdicional && (
+                  <Campo
+                    id={`etapa-${i}-monto`}
+                    etiqueta={`Monto desde de la etapa ${i + 1}`}
+                    ayuda="En balboas (B/.). La etapa aplica a partir de este monto."
+                    error={formulario.errores[`etapa-${i}-monto`]}
                   >
-                    Quitar
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                    {(p) => (
+                      <Input
+                        {...p}
+                        inputMode="decimal"
+                        value={f.montoDesde}
+                        onChange={(e) => cambiar(i, { montoDesde: e.target.value })}
+                      />
+                    )}
+                  </Campo>
+                )}
+                <Campo
+                  id={`etapa-${i}-campos`}
+                  etiqueta={`Campos requeridos de la etapa ${i + 1}`}
+                  opcional
+                  ayuda="Claves separadas por coma."
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={f.camposRequeridos}
+                      onChange={(e) => cambiar(i, { camposRequeridos: e.target.value })}
+                    />
+                  )}
+                </Campo>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" tamano="compacto" onClick={() => mover(i, -1)}>
+                  Subir
+                </Button>
+                <Button variant="secondary" tamano="compacto" onClick={() => mover(i, 1)}>
+                  Bajar
+                </Button>
+                <Button
+                  variant="warning"
+                  tamano="compacto"
+                  disabled={filas.length === 1}
+                  onClick={() => setFilas(filas.filter((_, j) => j !== i))}
+                >
+                  Quitar
+                </Button>
+              </div>
+            </fieldset>
           ))}
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setFilas([...filas, filaVacia()])}
-            >
+          <div className="flex flex-wrap gap-4">
+            <Button variant="secondary" onClick={() => setFilas([...filas, filaVacia()])}>
               Agregar etapa
             </Button>
-            <Button type="submit" disabled={publicar.isPending}>
+            <Button type="submit" disabled={publicar.pendiente}>
               Publicar versión
             </Button>
-            <Button type="button" variant="outline" onClick={() => setFilas(null)}>
+            <Button variant="secondary" onClick={() => setFilas(null)}>
               Cancelar
             </Button>
           </div>
         </form>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
       )}
     </section>
   );

@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import type { CategoriaDocumento } from '@sgd/shared';
+import { useInterfaz } from '@/components/interfaz';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Campo } from '@/components/ui/campo';
+import { Input, Select } from '@/components/ui/input';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import {
   destinosDeDevolucion,
   hacerAccion,
@@ -10,9 +13,7 @@ import {
   reasignables,
   type AccionTramite,
 } from '@/lib/tramitacion-api';
-
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
+import { maximo, requerido, validar } from '@/lib/validacion';
 
 const ETIQUETAS: Record<AccionTramite, string> = {
   aprobar: 'Aprobar',
@@ -23,25 +24,50 @@ const ETIQUETAS: Record<AccionTramite, string> = {
   archivar: 'Archivar',
   anular: 'Anular',
 };
+/** Qué pasa al confirmar, en lenguaje claro: lo que la persona lee antes de decidir. */
+const EFECTO: Record<AccionTramite, string> = {
+  aprobar: 'pasará a la siguiente etapa o se finalizará si era la última.',
+  rechazar: 'quedará rechazado y se avisará a quien lo registró.',
+  devolver: 'volverá a la etapa o a la oficina de origen que elija.',
+  reenviar: 'volverá a tramitarse desde el principio del flujo.',
+  reasignar: 'quedará a cargo de la persona que elija.',
+  archivar: 'quedará archivado y ya no se tramitará.',
+  anular: 'quedará anulado. Esta acción no se puede deshacer.',
+};
+const PARTICIPIO: Record<AccionTramite, string> = {
+  aprobar: 'aprobó',
+  rechazar: 'rechazó',
+  devolver: 'devolvió',
+  reenviar: 'reenvió',
+  reasignar: 'asignó',
+  archivar: 'archivó',
+  anular: 'anuló',
+};
+const CRITICAS: AccionTramite[] = ['rechazar', 'anular', 'archivar'];
 const ORIGEN = 'origen';
 
 /** El formulario de una acción de trámite sobre un documento (docs/05 §5.6). */
 export function PanelAccion({
   categoria,
   documentoId,
+  numero,
   accion,
   onCerrar,
 }: {
   categoria: CategoriaDocumento;
   documentoId: string;
+  numero?: string;
   accion: AccionTramite;
   onCerrar: () => void;
 }) {
   const cliente = useQueryClient();
+  const { confirmar, avisar } = useInterfaz();
   const [comentario, setComentario] = useState('');
   const [motivoId, setMotivoId] = useState('');
   const [destino, setDestino] = useState('');
   const [usuarioId, setUsuarioId] = useState('');
+  const [errores, setErrores] = useState<Errores>({});
+  const [intento, setIntento] = useState(0);
 
   const pideMotivo = accion === 'rechazar' || accion === 'devolver' || accion === 'anular';
   const motivos = useQuery({
@@ -63,6 +89,8 @@ export function PanelAccion({
     enabled: accion === 'reasignar',
   });
 
+  const etiqueta = ETIQUETAS[accion];
+  const nombre = numero ?? 'el documento';
   const enviar = useMutation({
     mutationFn: () =>
       hacerAccion(categoria, documentoId, accion, {
@@ -75,102 +103,137 @@ export function PanelAccion({
       }),
     onSuccess: async () => {
       await cliente.invalidateQueries({ queryKey: ['bandeja'] });
+      await cliente.invalidateQueries({ queryKey: ['bandejas'] });
       await cliente.invalidateQueries({ queryKey: ['documento-tramite', documentoId] });
+      avisar('exito', `Se ${PARTICIPIO[accion]} ${nombre}.`);
       onCerrar();
     },
+    onError: (e) => avisar('error', e.message),
   });
 
-  const onSubmit = (e: FormEvent) => {
+  const comentarioObligatorio = pideMotivo;
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    enviar.mutate();
-  };
-  const etiqueta = ETIQUETAS[accion];
-  const comentarioObligatorio =
-    accion === 'rechazar' || accion === 'devolver' || accion === 'anular';
+    const encontrados = validar(
+      { motivo: motivoId, destino, usuario: usuarioId, comentario },
+      {
+        ...(pideMotivo && { motivo: [requerido('Elija un motivo')] }),
+        ...(accion === 'devolver' && { destino: [requerido('Elija a dónde se devuelve')] }),
+        ...(accion === 'reasignar' && { usuario: [requerido('Elija a quién se asigna')] }),
+        comentario: [
+          ...(comentarioObligatorio
+            ? [requerido('Escriba un comentario que explique la decisión')]
+            : []),
+          maximo(500, 'El comentario no puede pasar de 500 caracteres'),
+        ],
+      },
+    );
+    setErrores(encontrados);
+    setIntento((n) => n + 1);
+    if (Object.keys(encontrados).length > 0) return;
+    const ok = await confirmar({
+      titulo: `¿${etiqueta} ${nombre}?`,
+      mensaje: `El documento ${EFECTO[accion]}`,
+      confirmar: `${etiqueta} documento`,
+      peligro: CRITICAS.includes(accion),
+    });
+    if (ok) enviar.mutate();
+  }
 
   return (
     <form
       onSubmit={onSubmit}
+      noValidate
       aria-label={`Formulario para ${etiqueta.toLowerCase()}`}
-      className="flex flex-col gap-3"
+      className="flex max-w-xl flex-col gap-5"
     >
+      <h4 className="text-xl">
+        {etiqueta} {nombre}
+      </h4>
+      <ResumenErrores errores={errores} version={intento} />
       {pideMotivo && (
-        <label className="flex flex-col gap-1 text-sm">
-          Motivo
-          <select
-            className={selector}
-            value={motivoId}
-            required
-            onChange={(e) => setMotivoId(e.target.value)}
-            aria-label="Motivo"
-          >
-            <option value="">Elija un motivo</option>
-            {motivos.data?.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.descripcion}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Campo id="motivo" etiqueta="Motivo" error={errores.motivo}>
+          {(p) => (
+            <Select
+              {...p}
+              value={motivoId}
+              onChange={(e) => setMotivoId(e.target.value)}
+              aria-label="Motivo"
+            >
+              <option value="">Elija un motivo</option>
+              {motivos.data?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.descripcion}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Campo>
       )}
       {accion === 'devolver' && (
-        <label className="flex flex-col gap-1 text-sm">
-          Devolver a
-          <select
-            className={selector}
-            value={destino}
-            required
-            onChange={(e) => setDestino(e.target.value)}
-            aria-label="Destino de la devolución"
-          >
-            <option value="">Elija el destino</option>
-            {destinos.data?.map((d) => (
-              <option key={d.id} value={d.id}>
-                {`Etapa ${d.orden}: ${d.nombre}`}
-              </option>
-            ))}
-            <option value={ORIGEN}>Oficina de origen (registrador)</option>
-          </select>
-        </label>
+        <Campo id="destino" etiqueta="Devolver a" error={errores.destino}>
+          {(p) => (
+            <Select
+              {...p}
+              value={destino}
+              onChange={(e) => setDestino(e.target.value)}
+              aria-label="Destino de la devolución"
+            >
+              <option value="">Elija el destino</option>
+              {destinos.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {`Etapa ${d.orden}: ${d.nombre}`}
+                </option>
+              ))}
+              <option value={ORIGEN}>Oficina de origen (registrador)</option>
+            </Select>
+          )}
+        </Campo>
       )}
       {accion === 'reasignar' && (
-        <label className="flex flex-col gap-1 text-sm">
-          Asignar a
-          <select
-            className={selector}
-            value={usuarioId}
-            required
-            onChange={(e) => setUsuarioId(e.target.value)}
-            aria-label="Usuario de destino"
-          >
-            <option value="">Elija un usuario</option>
-            {candidatos.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.areaCodigo ? `${c.nombreCompleto} (${c.areaCodigo})` : c.nombreCompleto}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Campo id="usuario" etiqueta="Asignar a" error={errores.usuario}>
+          {(p) => (
+            <Select
+              {...p}
+              value={usuarioId}
+              onChange={(e) => setUsuarioId(e.target.value)}
+              aria-label="Usuario de destino"
+            >
+              <option value="">Elija un usuario</option>
+              {candidatos.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.areaCodigo ? `${c.nombreCompleto} (${c.areaCodigo})` : c.nombreCompleto}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Campo>
       )}
-      <label className="flex flex-col gap-1 text-sm">
-        {comentarioObligatorio ? 'Comentario (obligatorio)' : 'Comentario (opcional)'}
-        <Input
-          value={comentario}
-          required={comentarioObligatorio}
-          onChange={(e) => setComentario(e.target.value)}
-          aria-label="Comentario"
-        />
-      </label>
-      {enviar.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {enviar.error.message}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={enviar.isPending}>
+      <Campo
+        id="comentario"
+        etiqueta={comentarioObligatorio ? 'Comentario' : 'Comentario'}
+        opcional={!comentarioObligatorio}
+        ayuda={comentarioObligatorio ? 'Quedará en el historial del documento.' : undefined}
+        error={errores.comentario}
+      >
+        {(p) => (
+          <Input
+            {...p}
+            value={comentario}
+            onChange={(e) => setComentario(e.target.value)}
+            aria-label="Comentario"
+          />
+        )}
+      </Campo>
+      <div className="flex flex-wrap gap-4">
+        <Button
+          type="submit"
+          variant={CRITICAS.includes(accion) ? 'warning' : 'primary'}
+          disabled={enviar.isPending}
+        >
           {etiqueta}
         </Button>
-        <Button type="button" variant="outline" onClick={onCerrar}>
+        <Button type="button" variant="secondary" onClick={onCerrar}>
           Cancelar
         </Button>
       </div>

@@ -1,8 +1,12 @@
 import type { ClaseAlcance, PermisoEntrada } from '@sgd/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useAccion } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import { Campo } from '@/components/ui/campo';
+import { EstadoCarga, EstadoError } from '@/components/ui/estados';
+import { Select } from '@/components/ui/input';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { listarTipos } from '@/lib/tipos-api';
 import {
   catalogoDePermisos,
@@ -19,9 +23,6 @@ const ETIQUETA: Record<Alcance, string> = {
   VALOR: 'De valor',
   tipo: 'Un tipo',
 };
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
-
 const alcanceDe = (p: Pick<PermisoEntrada, 'categoria' | 'tipoDocumentoId'>): Alcance =>
   p.tipoDocumentoId ? 'tipo' : (p.categoria ?? 'todos');
 const clave = (p: PermisoEntrada) =>
@@ -80,21 +81,25 @@ export function EditorPermisos({
     if (guardados.data) setLista(guardados.data.map(aEntrada));
   }, [guardados.data]);
 
-  const guardar = useMutation({
-    mutationFn: () => guardarPermisos(rolId, lista),
-    onSuccess: (permisos) => {
+  const [guardado, setGuardado] = useState(false);
+  const guardar = useAccion({
+    fn: () => guardarPermisos(rolId, lista),
+    confirmacion: () => ({
+      titulo: '¿Guardar los permisos del rol?',
+      mensaje: `El rol quedará con ${lista.length} permiso(s). Se aplica de inmediato a quienes lo tienen.`,
+      confirmar: 'Guardar permisos',
+    }),
+    exito: () => 'Se guardaron los permisos del rol.',
+    alExito: (permisos) => {
+      setGuardado(true);
       cliente.setQueryData(['seguridad', 'permisos', rolId], permisos);
       return cliente.invalidateQueries({ queryKey: ['sesion'] });
     },
   });
 
-  if (catalogo.isPending || guardados.isPending) return <p role="status">Cargando permisos…</p>;
+  if (catalogo.isPending || guardados.isPending) return <EstadoCarga texto="Cargando permisos…" />;
   if (catalogo.isError || guardados.isError) {
-    return (
-      <p role="alert" className="text-destructive">
-        No se pudieron cargar los permisos.
-      </p>
-    );
+    return <EstadoError mensaje="No se pudieron cargar los permisos." />;
   }
 
   const cat = catalogo.data;
@@ -146,20 +151,20 @@ export function EditorPermisos({
     );
 
   return (
-    <div className="flex flex-col gap-3">
-      <table className="w-full text-left text-sm">
+    <div className="flex flex-col gap-4">
+      <Tabla titulo="Permisos del rol">
         <thead>
           <tr>
-            <th scope="col">Módulo · acción</th>
-            <th scope="col">Alcance</th>
-            <th scope="col">Oficina</th>
-            {puedeConfigurar && <th scope="col">Quitar</th>}
+            <Th>Módulo · acción</Th>
+            <Th>Alcance</Th>
+            <Th>Oficina</Th>
+            {puedeConfigurar && <Th>Quitar</Th>}
           </tr>
         </thead>
         <tbody>
           {lista.length === 0 && (
             <tr>
-              <td colSpan={4}>Este rol no tiene permisos: todo está denegado.</td>
+              <Td colSpan={4}>Este rol no tiene permisos: todo está denegado.</Td>
             </tr>
           )}
           {lista.map((p) => {
@@ -167,20 +172,19 @@ export function EditorPermisos({
             const oficinas = oficinasAdmitidas(cat, p.modulo, p.accion);
             return (
               <tr key={clave(p)}>
-                <th scope="row" className="font-normal">
+                <th scope="row" className="border-border border-b px-3 py-2.5 align-top font-bold">
                   {nombre}
                 </th>
-                <td>
+                <Td>
                   {p.tipoDocumentoId
                     ? `Tipo ${nombreDeTipo(p.tipoDocumentoId)}`
                     : ETIQUETA[alcanceDe(p)]}
                   {redundante(p) && <span className="text-muted-foreground"> (redundante)</span>}
-                </td>
-                <td>
+                </Td>
+                <Td>
                   {puedeConfigurar && oficinas.length > 1 ? (
-                    <select
+                    <Select
                       aria-label={`Oficina de ${nombre}`}
-                      className={selector}
                       value={p.alcanceOficina}
                       onChange={(e) =>
                         setLista(
@@ -194,123 +198,121 @@ export function EditorPermisos({
                     >
                       <option value="TODAS">Todas las oficinas</option>
                       <option value="PROPIA">Solo la propia</option>
-                    </select>
+                    </Select>
                   ) : p.alcanceOficina === 'PROPIA' ? (
                     'Solo la propia'
                   ) : (
                     'Todas las oficinas'
                   )}
-                </td>
+                </Td>
                 {puedeConfigurar && (
-                  <td>
+                  <Td>
                     <Button
-                      variant="outline"
+                      variant="secondary"
+                      tamano="compacto"
                       onClick={() => setLista(lista.filter((q) => q !== p))}
                     >
                       Quitar <span className="sr-only">{nombre}</span>
                     </Button>
-                  </td>
+                  </Td>
                 )}
               </tr>
             );
           })}
         </tbody>
-      </table>
+      </Tabla>
 
       {puedeConfigurar && (
         <>
-          <fieldset className="flex flex-wrap items-end gap-3">
-            <legend className="mb-1 text-sm font-medium">Añadir permiso</legend>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="nuevo-modulo">Módulo</Label>
-              <select
-                id="nuevo-modulo"
-                className={selector}
-                value={nuevo.modulo}
-                onChange={(e) => cambiarModulo(e.target.value as never)}
-              >
-                {modulos.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="nuevo-accion">Acción</Label>
-              <select
-                id="nuevo-accion"
-                className={selector}
-                value={nuevo.accion}
-                onChange={(e) => cambiarAccion(e.target.value as never)}
-              >
-                {acciones.map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="nuevo-alcance">Alcance</Label>
-              <select
-                id="nuevo-alcance"
-                className={selector}
-                value={alcanceNuevo}
-                onChange={(e) => setAlcanceNuevo(e.target.value as Alcance)}
-              >
-                {alcancesNuevo.map((a) => (
-                  <option key={a} value={a}>
-                    {ETIQUETA[a]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {alcanceNuevo === 'tipo' && (
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="nuevo-tipo">Tipo de documento</Label>
-                <select
-                  id="nuevo-tipo"
-                  className={selector}
-                  value={tipoNuevo}
-                  onChange={(e) => setTipoNuevo(e.target.value)}
+          <fieldset className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <legend className="mb-1 text-lg font-bold">Añadir permiso</legend>
+            <Campo id="nuevo-modulo" etiqueta="Módulo">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={nuevo.modulo}
+                  onChange={(e) => cambiarModulo(e.target.value as never)}
                 >
-                  <option value="">Elija un tipo…</option>
-                  {(tipos.data ?? []).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.codigo} · {t.nombre}
+                  {modulos.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <Campo id="nuevo-accion" etiqueta="Acción">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={nuevo.accion}
+                  onChange={(e) => cambiarAccion(e.target.value as never)}
+                >
+                  {acciones.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <Campo id="nuevo-alcance" etiqueta="Alcance">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={alcanceNuevo}
+                  onChange={(e) => setAlcanceNuevo(e.target.value as Alcance)}
+                >
+                  {alcancesNuevo.map((a) => (
+                    <option key={a} value={a}>
+                      {ETIQUETA[a]}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              )}
+            </Campo>
+            {alcanceNuevo === 'tipo' && (
+              <Campo id="nuevo-tipo" etiqueta="Tipo de documento">
+                {(p) => (
+                  <Select {...p} value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value)}>
+                    <option value="">Elija un tipo…</option>
+                    {(tipos.data ?? []).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.codigo} · {t.nombre}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Campo>
             )}
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="nuevo-oficina">Oficina</Label>
-              <select
-                id="nuevo-oficina"
-                className={selector}
-                value={nuevo.alcanceOficina}
-                onChange={(e) =>
-                  setNuevo({ ...nuevo, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' })
-                }
-              >
-                {oficinasNuevo.map((o) => (
-                  <option key={o} value={o}>
-                    {o === 'TODAS' ? 'Todas las oficinas' : 'Solo la propia'}
-                  </option>
-                ))}
-              </select>
+            <Campo id="nuevo-oficina" etiqueta="Oficina">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={nuevo.alcanceOficina}
+                  onChange={(e) =>
+                    setNuevo({ ...nuevo, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' })
+                  }
+                >
+                  {oficinasNuevo.map((o) => (
+                    <option key={o} value={o}>
+                      {o === 'TODAS' ? 'Todas las oficinas' : 'Solo la propia'}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <div>
+              <Button variant="secondary" onClick={anadir}>
+                Añadir
+              </Button>
             </div>
-            <Button variant="outline" onClick={anadir}>
-              Añadir
-            </Button>
           </fieldset>
-          <div className="flex items-center gap-3">
-            <Button disabled={!modificado || guardar.isPending} onClick={() => guardar.mutate()}>
+          <div className="flex flex-wrap items-center gap-4">
+            <Button
+              disabled={!modificado || guardar.pendiente}
+              onClick={() => void guardar.pedir(undefined)}
+            >
               Guardar permisos
             </Button>
-            {guardar.isSuccess && !modificado && <span role="status">Permisos guardados.</span>}
-            {guardar.isError && (
-              <span role="alert" className="text-destructive text-sm">
-                {guardar.error.message}
-              </span>
-            )}
+            {guardado && !modificado && <span role="status">Permisos guardados.</span>}
+            {modificado && <span className="text-muted-foreground">Hay cambios sin guardar.</span>}
           </div>
         </>
       )}
