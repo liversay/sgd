@@ -78,6 +78,13 @@
       "when": 1797196174880,
       "tag": "0010_notificacion_config_flujo",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797213072020,
+      "tag": "0011_sello_bitacora",
+      "breakpoints": true
     }
   ]
 }

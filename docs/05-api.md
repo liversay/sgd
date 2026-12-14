@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.17"
+version: "0.18"
 date: 2026-12-13
 ---
 
@@ -1108,3 +1108,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.15 | 2026-12-13 | Motor de tramitación y bandejas (issue #22): seis acciones de §5.6, `destinos-devolucion` y `reasignables` para los formularios, avisos `ASIGNADO`, `DEVUELTO`, `FINALIZADO` y `RECHAZADO`, liberación de los documentos de un usuario que se desactiva, y vista de oficina solo para el jefe |
 | 0.16 | 2026-12-13 | Seguimiento, job de plazos y notificaciones (issue #23): `GET …/:id/seguimiento`, los cuatro endpoints de §5.15 y el recálculo por feriados y parámetros. `/movimientos` y `/linea-tiempo` siguen en #24 |
 | 0.17 | 2026-12-13 | Consulta de documentos (issue #24): `GET /documentos/{cat}` con filtros y paginación en memoria sobre las primeras 1000 filas visibles, `…/exportar` (CSV con BOM, sin fórmulas ejecutables, evento `documento.exportar`), `…/:id/movimientos` y `…/:id/linea-tiempo` (movimientos y ediciones; los vínculos con expedientes llegan con #30) |
+| 0.18 | 2026-12-13 | Verificación de integridad y sellos diarios (issue #25): `POST /auditoria/bitacora/verificaciones`, `GET /auditoria/sellos`, `…/:id` y `…/:id/descarga`; el sello se genera a las 23:59 de Panamá, avisa con `SELLO_BITACORA` (con `selloId`) y no deja evento propio. La consulta y la exportación siguen en #26 |

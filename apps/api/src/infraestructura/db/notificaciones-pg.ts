@@ -16,6 +16,7 @@ export class RepositorioNotificacionesPg implements RepositorioNotificaciones {
         id: notificacion.id,
         tipo: notificacion.tipo,
         leida: notificacion.leida,
+        selloId: notificacion.selloId,
         creadaEn: notificacion.creadaEn,
         documentoId: documento.id,
         numero: documento.numero,
@@ -37,6 +38,7 @@ export class RepositorioNotificacionesPg implements RepositorioNotificaciones {
       id: f.id,
       tipo: f.tipo,
       leida: f.leida,
+      selloId: f.selloId,
       creadaEn: f.creadaEn,
       documento:
         f.documentoId && f.numero && f.categoria

@@ -17,6 +17,8 @@ import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configu
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import { crearServicioNotificaciones } from '../../src/aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from '../../src/aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioAuditoria } from '../../src/aplicacion/auditoria/servicio-auditoria.js';
+import { RepositorioAuditoriaPg } from '../../src/infraestructura/db/auditoria-pg.js';
 import { crearServicioConsulta } from '../../src/aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from '../../src/aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from '../../src/infraestructura/db/notificaciones-pg.js';
@@ -136,6 +138,12 @@ export function prepararApi({
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
   });
+  const integridad = crearServicioAuditoria({
+    ...auditoria,
+    repositorio: new RepositorioAuditoriaPg(db),
+    reloj,
+    nuevoId: uuidV7,
+  });
   const notificaciones = crearServicioNotificaciones({
     repositorio: new RepositorioNotificacionesPg(db),
     detalleVisible: documentos.detalle,
@@ -175,6 +183,7 @@ export function prepararApi({
     tramitacion,
     seguimiento,
     consulta,
+    integridad,
     notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
@@ -215,7 +224,7 @@ export function prepararApi({
     origenesConfiables: [ORIGEN],
     confiarEnProxy,
   });
-  return { app, auth, plazos, recalculosPedidos, cerrar: () => db.$client.end() };
+  return { app, auth, plazos, integridad, recalculosPedidos, cerrar: () => db.$client.end() };
 }
 
 /** Correo único: las pruebas de un archivo comparten la base del worker. */

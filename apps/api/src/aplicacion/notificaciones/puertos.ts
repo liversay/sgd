@@ -12,6 +12,8 @@ export type NotificacionFila = {
   leida: boolean;
   creadaEn: Date;
   documento: { id: string; numero: string; categoria: CategoriaDocumento } | null;
+  /** Solo en `SELLO_BITACORA`. */
+  selloId: number | null;
   /** Solo en `CONFIG_FLUJO`: la etapa afectada y el tipo de documento de su flujo. */
   etapa: { id: string; orden: number; nombre: string; tipoDocumentoCodigo: string } | null;
 };

@@ -24,6 +24,7 @@ const presentar = (n: NotificacionFila) => ({
   leida: n.leida,
   creadaEn: n.creadaEn.toISOString(),
   documento: n.documento,
+  ...(n.selloId !== null && { selloId: n.selloId }),
   // Solo `CONFIG_FLUJO`: la etapa y el tipo de documento afectados (BR-43).
   ...(n.etapa && { configuracion: { tipoDocumento: n.etapa.tipoDocumentoCodigo, etapa: n.etapa } }),
 });

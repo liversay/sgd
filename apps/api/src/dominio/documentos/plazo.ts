@@ -3,7 +3,7 @@ const DESFASE_PANAMA_MS = -5 * 60 * 60 * 1000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** Fecha local de Panamá en `AAAA-MM-DD`. */
-function fechaEnPanama(instante: Date): string {
+export function fechaEnPanama(instante: Date): string {
   return new Date(instante.getTime() + DESFASE_PANAMA_MS).toISOString().slice(0, 10);
 }
 
