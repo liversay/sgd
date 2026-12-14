@@ -1,12 +1,12 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.9"
-date: 2026-12-13
+version: "0.10"
+date: 2026-12-14
 ---
 
 # Seguridad y RBAC
 
-Este documento explica cómo el SGD autentica a los usuarios, cómo decide qué puede ver y hacer cada uno, y qué controles lo protegen de las amenazas más comunes. Desarrolla las reglas BR-60 a BR-65 de [03-reglas-de-negocio.md](03-reglas-de-negocio.md), junto con las que dependen de ellas (BR-06, BR-08, BR-17, BR-36, BR-37, BR-41, BR-42, BR-50, BR-51, BR-52, BR-73, BR-74, BR-75, BR-90), y usa las tablas `user`, `usuario`, `area`, `rol`, `usuario_rol`, `permiso`, `parametro` y `bitacora` de [04-modelo-de-datos.md](04-modelo-de-datos.md). Corresponde al elemento 6 (*RBAC y auditoría*) y al 10 (*Better Auth*) de [02-arquitectura.md](02-arquitectura.md). Las rutas y los códigos de error están en [05-api.md](05-api.md), el recorrido de los documentos en [07-flujos-tramitacion.md](07-flujos-tramitacion.md), la seguridad del SIG en [08-indicadores-sig.md §9](08-indicadores-sig.md), los escenarios de aceptación en [09-criterios-de-aceptacion.md §4 y §5](09-criterios-de-aceptacion.md) y las pruebas en [10-estrategia-de-pruebas.md](10-estrategia-de-pruebas.md).
+Este documento explica cómo el SGD autentica a los usuarios, cómo decide qué puede ver y hacer cada uno, y qué controles lo protegen de las amenazas más comunes. Desarrolla las reglas BR-60 a BR-65 de [03-reglas-de-negocio.md](03-reglas-de-negocio.md), junto con las que dependen de ellas (BR-06, BR-08, BR-17, BR-36, BR-41, BR-42, BR-50, BR-51, BR-52, BR-73, BR-74, BR-75, BR-90), y usa las tablas `user`, `usuario`, `area`, `rol`, `usuario_rol`, `permiso`, `parametro` y `bitacora` de [04-modelo-de-datos.md](04-modelo-de-datos.md). Corresponde al elemento 6 (*RBAC y auditoría*) y al 10 (*Better Auth*) de [02-arquitectura.md](02-arquitectura.md). Las rutas y los códigos de error están en [05-api.md](05-api.md), el recorrido de los documentos en [07-flujos-tramitacion.md](07-flujos-tramitacion.md), la seguridad del SIG en [08-indicadores-sig.md §9](08-indicadores-sig.md), los escenarios de aceptación en [09-criterios-de-aceptacion.md §4 y §5](09-criterios-de-aceptacion.md) y las pruebas en [10-estrategia-de-pruebas.md](10-estrategia-de-pruebas.md).
 
 ## 1. Principios
 
@@ -183,7 +183,7 @@ Cuando la ruta exige alcance *todos* (catálogos generales, seguridad, auditorí
 
 Un usuario puede tener varios roles (`usuario_rol` activos). Sus **permisos efectivos** son la **unión** de los permisos activos de todos sus roles activos (BR-60: «alguno de sus roles»). Si el mismo permiso le llega con `PROPIA` por un rol y con `TODAS` por otro, prevalece `TODAS`.
 
-> Ejemplo: Ana tiene `REGISTRADOR` y `REVISOR` con alcance `ADMINISTRATIVO`. Puede registrar documentos de ambas categorías (permiso de `REGISTRADOR`) y aprobar etapas solo de documentos administrativos (permiso de `REVISOR`). La unión de permisos **no anula** la segregación de funciones: si Ana aprueba la etapa 1 de un memorando, no puede aprobar la etapa 2 del mismo memorando en esa pasada (BR-37).
+> Ejemplo: Ana tiene `REGISTRADOR` y `REVISOR` con alcance `ADMINISTRATIVO`. Puede registrar documentos de ambas categorías (permiso de `REGISTRADOR`) y aprobar etapas solo de documentos administrativos (permiso de `REVISOR`). No hay segregación de funciones (BR-37): si Ana aprueba la etapa 1 de un memorando, también puede aprobar la etapa 2 del mismo memorando, siempre que tenga el rol y la oficina de esa etapa.
 
 ### 3.5 Alcance de oficina (BR-65)
 
@@ -199,15 +199,14 @@ Los jefes de oficina solo ven los datos de su oficina: **bandejas, seguimiento, 
 
 ### 4.1 Las verificaciones de una acción de tramitación
 
-Tener el permiso no basta para actuar sobre una etapa. Para aprobar, rechazar o devolver, se deben cumplir **las tres** condiciones:
+Tener el permiso no basta para actuar sobre una etapa. Para aprobar, rechazar o devolver, se deben cumplir **las dos** condiciones:
 
 | # | Verificación | Dónde se hace | Regla | Error |
 | --- | --- | --- | --- | --- |
 | 1 | El usuario tiene `TRAMITACION · APROBAR` (o `RECHAZAR`, `DEVOLVER`) con un alcance que cubre el tipo del documento y un alcance de oficina que cubre el documento | Middleware `requierePermiso` | BR-60, BR-61, BR-65 | `403 SIN_PERMISO` (o `404` si el documento no es visible) |
 | 2 | El usuario es **responsable** de la etapa actual: si el documento tiene un asignado (`documento.responsable_usuario_id`), es ese usuario, aunque sea de otra oficina; si no, tiene el rol de la etapa (`etapa.rol_id`) y pertenece a su oficina (`etapa.area_id = usuario.area_id`) | Entidad del dominio, dentro del caso de uso | BR-36, BR-41 | `403 SIN_PERMISO`, `regla: "BR-36"` |
-| 3 | La acción no viola la **segregación de funciones**: en la misma pasada no aprobó la etapa anterior y, si el documento es de valor, no es quien lo registró (`documento.creado_por`) | Entidad del dominio, a partir de los `movimiento` | BR-37 | `422 REGLA_NEGOCIO`, `regla: "BR-37"` |
 
-Una **pasada** empieza con el registro (movimiento `REGISTRAR`) y con cada `REENVIAR`. Reenviar no cuenta como aprobación (BR-37). Si no queda ningún usuario habilitado, el jefe reasigna el documento (BR-41). Además, el dominio aplica las validaciones de la etapa (BR-33), el motivo obligatorio (BR-34, BR-35, BR-51), el destino de la devolución (BR-35) y la etapa adicional por umbral (BR-38). Los códigos de error están en [05-api.md §2.1](05-api.md).
+No hay segregación de funciones (BR-37): quien registró o aprobó antes puede aprobar. Si no queda ningún usuario habilitado, el jefe reasigna el documento (BR-41). Además, el dominio exige un comentario de al menos 20 caracteres en toda acción (BR-33) y aplica las validaciones de la etapa, el motivo obligatorio (BR-34, BR-35, BR-51), el destino de la devolución (BR-35) y la etapa adicional por umbral (BR-38). Los códigos de error están en [05-api.md §2.1](05-api.md).
 
 **Correspondencia de las acciones de trámite.** Cada valor de `accion_tramite` tiene su acción de permiso:
 
@@ -217,8 +216,8 @@ Una **pasada** empieza con el registro (movimiento `REGISTRAR`) y con cada `REEN
 | `APROBAR` | `TRAMITACION · APROBAR · <tipo>` | Verificaciones 2 y 3; BR-33, BR-38 |
 | `RECHAZAR` | `TRAMITACION · RECHAZAR · <tipo>` | Verificación 2; motivo y comentario (BR-34) |
 | `DEVOLVER` | `TRAMITACION · DEVOLVER · <tipo>` | Verificación 2; motivo, comentario y destino: etapa anterior u oficina de origen (BR-35) |
-| `REENVIAR` | `TRAMITACION · REENVIAR · <tipo>` | Documento en `DEVUELTO` y tenerlo a cargo según BR-35 (§4.3); reevalúa el umbral (BR-38); empieza una pasada nueva (BR-37) |
-| `REASIGNAR` | `TRAMITACION · REASIGNAR · <tipo>` | Documento en `EN_TRAMITE` o `DEVUELTO`; ser el jefe de la oficina actual del documento (`area.jefe_usuario_id` de `area_actual_id`); el destino está activo, tiene el rol de la etapa y no está impedido por BR-37 (BR-41) |
+| `REENVIAR` | `TRAMITACION · REENVIAR · <tipo>` | Documento en `DEVUELTO` y tenerlo a cargo según BR-35 (§4.3); reevalúa el umbral (BR-38) |
+| `REASIGNAR` | `TRAMITACION · REASIGNAR · <tipo>` | Documento en `EN_TRAMITE` o `DEVUELTO`; ser el jefe de la oficina actual del documento (`area.jefe_usuario_id` de `area_actual_id`); el destino está activo y tiene el rol de la etapa (BR-41) |
 | `ARCHIVAR` | `TRAMITACION · ARCHIVAR · <tipo>` | Documento en `FINALIZADO` (BR-40). No exige rol ni oficina de una etapa |
 | `ANULAR` | `TRAMITACION · ANULAR · <tipo>` | Documento en `EN_TRAMITE` o `DEVUELTO`; motivo de tipo `ANULACION` y comentario, que quedan en el movimiento (BR-51). No depende del rol ni de la categoría por sí misma: quién anula documentos de valor lo decide el alcance del permiso |
 
@@ -262,7 +261,7 @@ La migración inicial crea los 7 roles con estos permisos. El administrador pued
 
 - **T** = alcance *todos* con alcance de oficina `TODAS`. **P** = alcance *todos* con alcance de oficina `PROPIA` (solo los datos de la oficina del usuario, BR-65). **ADM** = categoría `ADMINISTRATIVO`. **VAL** = categoría `VALOR` (ambas con `TODAS`). **—** = sin permiso.
 - `APROBADOR` es el rol del **jefe de oficina**: todos sus permisos tienen alcance `PROPIA`. `GERENCIA` tiene `TODAS` y ve todas las oficinas.
-- La matriz otorga permisos (verificación 1 de §4.1). Las reglas de rol de etapa, oficina, asignación, jefatura y segregación se aplican aparte.
+- La matriz otorga permisos (verificación 1 de §4.1). Las reglas de rol de etapa, oficina, asignación y jefatura se aplican aparte.
 
 ### 5.1 Documentos
 
@@ -500,7 +499,7 @@ La SPA consulta `GET /api/v1/sesion` al iniciar sesión y lo guarda con TanStack
 | Botón **Registrar** | `REGISTRO · CREAR` sobre la categoría del menú. El selector de tipo ofrece solo los tipos cubiertos |
 | Botón **Cargar PDF** en el registro | `REGISTRO · CREAR` sobre el tipo elegido y que el tipo tenga reglas de extracción activas (`tieneReglasExtraccion`) |
 | Botón **Nuevo tercero** en el registro de valor | `ADMINISTRACION · CREAR` con alcance `VALOR` o *todos* |
-| Botones **Editar / Aprobar / Rechazar / Devolver / Reenviar / Reasignar / Archivar / Anular** | La lista `accionesDisponibles` que la API calcula para cada documento (§4: permiso con su alcance de oficina, responsable y asignación, jefatura, segregación y estado) |
+| Botones **Editar / Aprobar / Rechazar / Devolver / Reenviar / Reasignar / Archivar / Anular** | La lista `accionesDisponibles` que la API calcula para cada documento (§4: permiso con su alcance de oficina, responsable y asignación, jefatura y estado) |
 | Vista **Bandeja de la oficina** | Ser jefe de alguna oficina y tener `TRAMITACION · REASIGNAR` |
 | Filtro de oficina en listados y SIG | Fijo en la oficina del usuario si todos sus permisos del módulo son `PROPIA`; libre si alguno es `TODAS` |
 | Menús Tipos y campos, Administración, Seguridad, Auditoría, SIG | `VER` en el módulo correspondiente |
@@ -508,7 +507,7 @@ La SPA consulta `GET /api/v1/sesion` al iniciar sesión y lo guarda con TanStack
 | Botones **Exportar** | `EXPORTAR` en el módulo |
 
 - Un componente `<Puede modulo="REGISTRO" accion="CREAR" categoria="VALOR">` y un hook `usePermiso()` envuelven esta lógica. Las rutas protegidas redirigen a una página «Sin acceso» si el usuario no tiene permiso.
-- Los botones de tramitación no se calculan en el cliente: la API devuelve `accionesDisponibles` porque solo el servidor conoce los `movimiento` necesarios para aplicar BR-37, la asignación vigente y si el documento es de la oficina del usuario.
+- Los botones de tramitación no se calculan en el cliente: la API devuelve `accionesDisponibles` porque solo el servidor conoce la asignación vigente y si el documento es de la oficina del usuario.
 - Ante un `401`, la SPA lleva al login. Ante un `403`, muestra el mensaje e invalida `['sesion']`. Ante un `404` de un documento, muestra «Documento no encontrado», sin distinguir si existe.
 
 > **La UI no sustituye la verificación del servidor.** Ocultar un menú o un botón es una ayuda de usabilidad, no un control de seguridad. Cualquier petición se puede enviar sin pasar por la SPA, así que la API vuelve a verificar la sesión, el permiso, el alcance, el alcance de oficina y las reglas de negocio en **cada** petición.
@@ -642,9 +641,9 @@ Cada cambio de seguridad se registra en la bitácora, en la misma transacción q
 | 4 | CSRF | Otro sitio envía `POST /acciones/aprobar` con la cookie del usuario | `SameSite=Lax`, verificación de `Origin` (§8.1), `GET` sin efectos de negocio |
 | 5 | Escalada horizontal (IDOR) | Cambiar el `id` en la URL para ver un documento de otro tipo, de otra oficina o confidencial | `alcanceDeDocumento` con alcance de oficina + regla de confidencialidad en cada ruta, filtro en SQL de los listados, `404` para documentos no visibles (§3.5, §4.2, §6.1, §6.2) |
 | 6 | Escalada vertical | Llamar a la API de permisos sin ser administrador | `requierePermiso('SEGURIDAD', …)`, prueba que exige `requierePermiso` o `soloSesion` en todas las rutas (§6.1), denegado por defecto (BR-61) |
-| 7 | Saltarse la UI | Enviar la acción de aprobar aunque el botón esté oculto | El servidor verifica permiso, oficina, responsable, asignación y segregación en cada petición (§4.1, §7) |
-| 8 | Fraude por una sola persona | Registrar una orden de compra y aprobarla uno mismo | Segregación de funciones (BR-37), etapa adicional por umbral (BR-38), bitácora (BR-70) |
-| 9 | Reasignación abusiva | Un jefe asigna un documento a un cómplice para saltarse la segregación | Solo el jefe de la oficina actual reasigna; el destino debe tener el rol de la etapa y no estar impedido por BR-37; el movimiento `REASIGNAR` queda en el trámite y en la bitácora (BR-41) |
+| 7 | Saltarse la UI | Enviar la acción de aprobar aunque el botón esté oculto | El servidor verifica permiso, oficina, responsable y asignación en cada petición (§4.1, §7) |
+| 8 | Fraude por una sola persona | Registrar una orden de compra y aprobarla uno mismo | **Riesgo aceptado:** desde el 14 de diciembre de 2026 no hay segregación de funciones (BR-37), así que una persona puede registrar y aprobar el mismo documento. Lo acotan el rol, la oficina y el permiso de la etapa (BR-36), la etapa adicional por umbral (BR-38), el comentario obligatorio de 20 caracteres (BR-33) y la bitácora con hash (BR-70), que deja constancia de quién hizo cada acción |
+| 9 | Reasignación abusiva | Un jefe asigna un documento a un cómplice para que lo apruebe | Solo el jefe de la oficina actual reasigna; el destino debe tener el rol de la etapa; la reasignación exige un comentario de al menos 20 caracteres (BR-33) y el movimiento `REASIGNAR` queda en el trámite y en la bitácora (BR-41) |
 | 10 | Abuso del administrador | Otorgarse permisos de tramitación para aprobar un pago, o ampliar a `TODAS` el alcance de un jefe | Cada cambio de permisos queda en la bitácora (BR-63) y lo revisa el `AUDITOR`, que no depende del administrador (§5.3, §8.8) |
 | 11 | Alteración de la bitácora | Borrar el rastro de una aprobación directamente en la base de datos | Sin `UPDATE`/`DELETE` para `sgd_app`, *trigger* (§8.7), hash encadenado, verificación de integridad y sello diario guardado fuera del sistema (BR-71 a BR-75) |
 | 12 | Archivo malicioso | Subir un ejecutable como `.pdf` o un PDF diseñado para colgar el extractor | Firma `%PDF-`, límite de tamaño, procesamiento en memoria con límites de tiempo y páginas, el archivo nunca se guarda ni se sirve (§8.3) |
@@ -676,3 +675,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.7 | 2026-12-13 | Oficinas, usuarios y terceros (issue #17): §2.4 política de contraseñas completa, cambio por `POST /sesion/contrasena` con el contador de intentos del inicio de sesión, restablecimiento acotado a quien tiene menos poder que quien lo hace; dar roles al crear un usuario exige `CONFIGURAR`; nadie se cambia su propia oficina sin `CONFIGURAR`; desactivar o mover de oficina a otro usuario sigue la misma regla de «no actuar sobre quien tiene más permisos» |
 | 0.8 | 2026-12-13 | Tipos y campos (issue #18): el alcance por tipo de documento (`tipo_documento_id`) ya se puede otorgar a un rol; `TIPOS_CAMPOS · VER` filtra el listado a lo que el permiso alcanza |
 | 0.9 | 2026-12-13 | `PDF_FIRMA_SECRET` es opcional: sin ella la clave de firma se deriva de `BETTER_AUTH_SECRET` (issue #32) |
+| 0.10 | 2026-12-14 | Se retira la segregación de funciones (BR-37): fila 8 de amenazas como riesgo aceptado, verificación 3 de §4.1 y pasadas eliminadas, comentario obligatorio de 20 caracteres (BR-33) |
