@@ -1,3 +1,4 @@
+import { EdicionDeRegistro } from '@/components/edicion';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useAccion, useFormulario } from '@/components/acciones';
@@ -22,6 +23,7 @@ export function SeccionRoles({
   puedeEditar: boolean;
 }) {
   const cliente = useQueryClient();
+  const [editado, setEditado] = useState<Rol | null>(null);
   const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const formulario = useFormulario();
@@ -101,23 +103,39 @@ export function SeccionRoles({
               </Td>
               <Td>
                 {puedeEditar && (
-                  <Button
-                    variant={rol.activo ? 'warning' : 'secondary'}
-                    tamano="compacto"
-                    disabled={cambiar.pendiente}
-                    onClick={() =>
-                      void cambiar.pedir({ id: rol.id, codigo: rol.codigo, activo: !rol.activo })
-                    }
-                  >
-                    {rol.activo ? 'Desactivar' : 'Activar'}{' '}
-                    <span className="sr-only">{rol.codigo}</span>
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" tamano="compacto" onClick={() => setEditado(rol)}>
+                      Editar <span className="sr-only">el rol {rol.codigo}</span>
+                    </Button>
+                    <Button
+                      variant={rol.activo ? 'warning' : 'secondary'}
+                      tamano="compacto"
+                      disabled={cambiar.pendiente}
+                      onClick={() =>
+                        void cambiar.pedir({ id: rol.id, codigo: rol.codigo, activo: !rol.activo })
+                      }
+                    >
+                      {rol.activo ? 'Desactivar' : 'Activar'}{' '}
+                      <span className="sr-only">{rol.codigo}</span>
+                    </Button>
+                  </div>
                 )}
               </Td>
             </tr>
           ))}
         </tbody>
       </Tabla>
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={`el rol ${editado.codigo}`}
+          campos={[{ clave: 'nombre', etiqueta: 'Nombre', obligatorio: true, maximo: 120 }]}
+          inicial={{ nombre: editado.nombre }}
+          guardar={(c) => editarRol(editado.id, { nombre: c.nombre! })}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
+        />
+      )}
       {puedeCrear && (
         <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo rol</h3>

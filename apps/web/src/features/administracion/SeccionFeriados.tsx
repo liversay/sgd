@@ -1,5 +1,6 @@
+import { EdicionDeRegistro } from '@/components/edicion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useAccion, useFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,12 @@ import { EstadosConsulta } from '@/components/ui/estados';
 import { Input } from '@/components/ui/input';
 import { ResumenErrores } from '@/components/ui/resumen-errores';
 import { Tabla, Td, Th } from '@/components/ui/tabla';
-import { crearFeriado, editarFeriado, listarFeriados } from '@/lib/administracion-api';
+import {
+  crearFeriado,
+  editarFeriado,
+  listarFeriados,
+  type Feriado,
+} from '@/lib/administracion-api';
 import { fechaIso, maximo, requerido, valoresDe } from '@/lib/validacion';
 
 /** Días feriados (BR-46): se desactivan, nunca se borran (BR-50). */
@@ -21,6 +27,7 @@ export function SeccionFeriados({
   puedeEditar: boolean;
 }) {
   const cliente = useQueryClient();
+  const [editado, setEditado] = useState<Feriado | null>(null);
   const feriados = useQuery({ queryKey: ['administracion', 'feriados'], queryFn: listarFeriados });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['administracion', 'feriados'] });
   const formulario = useFormulario();
@@ -110,17 +117,22 @@ export function SeccionFeriados({
                   </Td>
                   <Td>
                     {puedeEditar && (
-                      <Button
-                        variant={f.activo ? 'warning' : 'secondary'}
-                        tamano="compacto"
-                        disabled={cambiar.pendiente}
-                        onClick={() =>
-                          void cambiar.pedir({ id: f.id, fecha: f.fecha, activo: !f.activo })
-                        }
-                      >
-                        {f.activo ? 'Desactivar' : 'Activar'}{' '}
-                        <span className="sr-only">el feriado {f.fecha}</span>
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" tamano="compacto" onClick={() => setEditado(f)}>
+                          Editar <span className="sr-only">el feriado {f.fecha}</span>
+                        </Button>
+                        <Button
+                          variant={f.activo ? 'warning' : 'secondary'}
+                          tamano="compacto"
+                          disabled={cambiar.pendiente}
+                          onClick={() =>
+                            void cambiar.pedir({ id: f.id, fecha: f.fecha, activo: !f.activo })
+                          }
+                        >
+                          {f.activo ? 'Desactivar' : 'Activar'}{' '}
+                          <span className="sr-only">el feriado {f.fecha}</span>
+                        </Button>
+                      </div>
                     )}
                   </Td>
                 </tr>
@@ -129,6 +141,19 @@ export function SeccionFeriados({
           </Tabla>
         )}
       </EstadosConsulta>
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={`el feriado ${editado.fecha}`}
+          campos={[
+            { clave: 'descripcion', etiqueta: 'Descripción', obligatorio: true, maximo: 200 },
+          ]}
+          inicial={{ descripcion: editado.descripcion }}
+          guardar={(c) => editarFeriado(editado.id, { descripcion: c.descripcion! })}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
+        />
+      )}
       {puedeCrear && (
         <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo feriado</h3>

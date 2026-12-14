@@ -1,3 +1,4 @@
+import { EdicionDeRegistro } from '@/components/edicion';
 import { CATEGORIAS, CLASES_VALOR, type CategoriaDocumento, type ClaseValor } from '@sgd/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
@@ -33,6 +34,7 @@ export function SeccionTipos({
   puedeEditar: boolean;
 }) {
   const cliente = useQueryClient();
+  const [editado, setEditado] = useState<TipoDocumento | null>(null);
   const [categoria, setCategoria] = useState<CategoriaDocumento>('ADMINISTRATIVO');
   const formulario = useFormulario();
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['tipos'] });
@@ -143,17 +145,30 @@ export function SeccionTipos({
                           Ver <span className="sr-only">{t.codigo}</span>
                         </Button>
                         {puedeEditar && (
-                          <Button
-                            variant={t.activo ? 'warning' : 'secondary'}
-                            tamano="compacto"
-                            disabled={cambiar.pendiente}
-                            onClick={() =>
-                              void cambiar.pedir({ id: t.id, codigo: t.codigo, activo: !t.activo })
-                            }
-                          >
-                            {t.activo ? 'Desactivar' : 'Activar'}{' '}
-                            <span className="sr-only">el tipo {t.codigo}</span>
-                          </Button>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="secondary"
+                              tamano="compacto"
+                              onClick={() => setEditado(t)}
+                            >
+                              Editar <span className="sr-only">el tipo {t.codigo}</span>
+                            </Button>
+                            <Button
+                              variant={t.activo ? 'warning' : 'secondary'}
+                              tamano="compacto"
+                              disabled={cambiar.pendiente}
+                              onClick={() =>
+                                void cambiar.pedir({
+                                  id: t.id,
+                                  codigo: t.codigo,
+                                  activo: !t.activo,
+                                })
+                              }
+                            >
+                              {t.activo ? 'Desactivar' : 'Activar'}{' '}
+                              <span className="sr-only">el tipo {t.codigo}</span>
+                            </Button>
+                          </div>
                         )}
                       </div>
                     </Td>
@@ -165,6 +180,17 @@ export function SeccionTipos({
         );
       })}
       {tipos.length === 0 && <EstadoVacio texto="Todavía no hay tipos de documento." />}
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={`el tipo ${editado.codigo}`}
+          campos={[{ clave: 'nombre', etiqueta: 'Nombre', obligatorio: true, maximo: 120 }]}
+          inicial={{ nombre: editado.nombre }}
+          guardar={(c) => editarTipo(editado.id, { nombre: c.nombre! })}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
+        />
+      )}
       {creables.length > 0 && (
         <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo tipo</h3>

@@ -19,6 +19,7 @@ import {
   type FiltroSig,
   type IndicadorSig,
 } from '@/lib/sig-api';
+import { Barras, serieDe } from './Barras';
 
 const separar = (clave: string) => {
   const t = clave.replace(
@@ -41,7 +42,8 @@ function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
       (c) =>
         typeof (valor[0] as Record<string, unknown>)[c] !== 'object' || c in (valor[0] as object),
     );
-    return (
+    const serie = serieDe(valor);
+    const tabla = (
       <Tabla titulo={nombre ?? 'Datos del indicador'}>
         <thead>
           <tr>
@@ -69,6 +71,16 @@ function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
           ))}
         </tbody>
       </Tabla>
+    );
+    if (!serie) return tabla;
+    return (
+      <div className="flex flex-col gap-3">
+        <Barras
+          titulo={`${nombre ?? 'Indicador'}: ${separar(serie.medida).toLowerCase()}`}
+          puntos={serie.puntos}
+        />
+        {tabla}
+      </div>
     );
   }
   if (typeof valor === 'object' && valor !== null) {
