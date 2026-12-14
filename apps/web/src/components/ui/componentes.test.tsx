@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { InterfazProvider, ZonaAvisos, useInterfaz } from '../interfaz';
 import { Campo } from './campo';
-import { Input } from './input';
+import { Input, InputMonto } from './input';
 import { Pestanas, Paginacion } from './navegacion';
 import { ResumenErrores } from './resumen-errores';
 import { Tabla, Td, ThOrdenable, useOrden } from './tabla';
@@ -241,5 +241,30 @@ describe('validación', () => {
         { a: [requerido('falta a'), maximo(1, 'larga')], b: [requerido('falta b')] },
       ),
     ).toEqual({ a: 'falta a' });
+  });
+});
+
+describe('InputMonto', () => {
+  function Monto() {
+    const [valor, setValor] = useState('');
+    return (
+      <>
+        <label htmlFor="m">Monto</label>
+        <InputMonto id="m" value={valor} onChange={setValor} />
+        <output aria-label="crudo">{valor}</output>
+      </>
+    );
+  }
+
+  it('muestra comas y dos decimales, y guarda el valor sin comas', () => {
+    render(<Monto />);
+    const campo = screen.getByLabelText('Monto') as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: '100000' } });
+    expect(campo.value).toBe('100,000');
+    fireEvent.blur(campo);
+    expect(campo.value).toBe('100,000.00');
+    expect(screen.getByLabelText('crudo').textContent).toBe('100000.00');
+    fireEvent.change(campo, { target: { value: '1,234.567' } });
+    expect(screen.getByLabelText('crudo').textContent).toBe('1234.56');
   });
 });

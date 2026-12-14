@@ -16,7 +16,7 @@ Este documento explica cómo el SGD autentica a los usuarios, cómo decide qué 
 | Defensa en el servidor | La API decide siempre. La SPA solo oculta lo que el usuario no puede usar (§7) |
 | Menor privilegio | Cada rol recibe lo mínimo para su trabajo (§5). Los jefes de oficina solo ven los datos de su oficina (BR-65). El usuario de la base de datos tampoco puede modificar la bitácora (§8.7) |
 | Solo permisos, nunca nombres de rol | Ninguna regla pregunta «¿es `ADMIN`?» o «¿es `AUDITOR`?»: todo se decide con módulo + acción + alcance + alcance de oficina (BR-60). Los roles son solo agrupaciones de permisos |
-| Segregación de funciones | En una misma pasada del flujo, quien aprobó la etapa anterior no aprueba la actual, y quien registra un documento de valor no lo aprueba en ninguna etapa (BR-37) |
+| Segregación de funciones | No se aplica: un mismo usuario puede registrar, revisar y aprobar un documento si tiene el rol, la oficina y el permiso de la etapa (BR-37, decisión del 14 de diciembre de 2026). Cada acción queda en los movimientos y en la bitácora |
 | Todo deja rastro | Los cambios de usuarios, roles, permisos, parámetros y configuración, los bloqueos y desbloqueos, las verificaciones y las exportaciones quedan en la bitácora (BR-63, BR-70, BR-73, BR-74) |
 | Nada se borra | Usuarios, roles, asignaciones de roles y permisos se desactivan; no se borran (BR-50) |
 | Configuración como datos | Los permisos se guardan en la tabla `permiso` y los parámetros en `parametro`; se editan desde una pantalla, sin cambiar código |

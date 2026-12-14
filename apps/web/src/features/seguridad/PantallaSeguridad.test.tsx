@@ -57,6 +57,13 @@ const MEMO = {
   activo: true,
 };
 
+const apartado = async (nombre: string) =>
+  fireEvent.click(await screen.findByRole('tab', { name: nombre }));
+/** Un usuario en la lista de la izquierda (no el botón de guardar de su panel). */
+const usuario = async (nombre: RegExp) =>
+  within(await screen.findByRole('navigation', { name: 'Usuarios' })).findByRole('button', {
+    name: nombre,
+  });
 const fila = (nombre: string) => screen.findByRole('rowheader', { name: nombre });
 
 function servir(permisos: PermisoEfectivo[]) {
@@ -110,8 +117,11 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
 
     expect(await screen.findByText('REVISOR')).toBeTruthy();
     expect(screen.getByText('inactivo')).toBeTruthy();
-    expect(await fila('REGISTRO · VER')).toBeTruthy();
-    expect(screen.getByText('Luis Gómez')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Nuevo rol' })).toBeNull();
+    await apartado('Permisos por rol');
+    expect(await fila('Registro · Ver')).toBeTruthy();
+    await apartado('Roles de los usuarios');
+    expect(await usuario(/Luis Gómez/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Crear rol' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Guardar permisos/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Guardar roles/ })).toBeNull();
@@ -128,7 +138,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-60: añade un permiso con alcance de categoría y lo guarda completo', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaSeguridad />);
-    await fila('REGISTRO · VER');
+    await apartado('Permisos por rol');
+    await fila('Registro · Ver');
 
     fireEvent.change(screen.getByLabelText('Módulo'), { target: { value: 'TRAMITACION' } });
     fireEvent.change(screen.getByLabelText('Acción'), { target: { value: 'ANULAR' } });
@@ -158,7 +169,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('CA-RBAC-03: añade un permiso de un solo tipo y lo guarda con su tipo', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaSeguridad />);
-    await fila('REGISTRO · VER');
+    await apartado('Permisos por rol');
+    await fila('Registro · Ver');
 
     fireEvent.change(screen.getByLabelText('Alcance'), { target: { value: 'tipo' } });
     fireEvent.change(await screen.findByLabelText('Tipo de documento'), {
@@ -188,6 +200,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
       ),
     );
     montar(<PantallaSeguridad />);
+    await apartado('Permisos por rol');
     expect(await screen.findByText('Tipo MEMO')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /Quitar/ })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
@@ -201,7 +214,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-65: el alcance de oficina solo se ofrece donde se admite', async () => {
     servir(TODOS);
     montar(<PantallaSeguridad />);
-    await fila('REGISTRO · VER');
+    await apartado('Permisos por rol');
+    await fila('Registro · Ver');
 
     fireEvent.change(screen.getByLabelText('Módulo'), { target: { value: 'SEGURIDAD' } });
     const oficinas = within(screen.getByLabelText('Oficina')).getAllByRole('option');
@@ -211,9 +225,10 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-50: quitar un permiso lo saca de la lista y el guardado no lo incluye', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaSeguridad />);
-    await fila('REGISTRO · VER');
+    await apartado('Permisos por rol');
+    await fila('Registro · Ver');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar REGISTRO · VER' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar Registro · Ver' }));
     expect(screen.getByText(/todo está denegado/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
     await confirmarDialogo();
@@ -225,7 +240,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-63: crea un rol y muestra el error de la API', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaSeguridad />);
-    await fila('REGISTRO · VER');
+    await apartado('Nuevo rol');
 
     fireEvent.change(screen.getByLabelText('Código del rol'), { target: { value: 'PASANTE' } });
     fireEvent.change(screen.getByLabelText('Nombre del rol'), { target: { value: 'Pasante' } });
@@ -265,7 +280,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-60: asigna roles a un usuario con los roles marcados', async () => {
     const enviados = servir(TODOS);
     montar(<PantallaSeguridad />);
-    await screen.findByText('Luis Gómez');
+    await apartado('Roles de los usuarios');
+    fireEvent.click(await usuario(/Luis Gómez/));
 
     const marca = screen.getByRole('checkbox', { name: /REVISOR/ });
     expect((marca as HTMLInputElement).checked).toBe(true);
@@ -277,5 +293,26 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     expect(enviados[0]).toMatchObject({ metodo: 'PUT', cuerpo: { rolIds: [] } });
     // El rol inactivo no se ofrece si el usuario no lo tiene.
     expect(screen.queryByRole('checkbox', { name: /AUDITOR/ })).toBeNull();
+  });
+
+  it('el menú ofrece los cuatro apartados y un buscador por nombre filtra a los usuarios', async () => {
+    servir(TODOS);
+    montar(<PantallaSeguridad />);
+    for (const nombre of ['Roles', 'Nuevo rol', 'Permisos por rol', 'Roles de los usuarios']) {
+      expect(await screen.findByRole('tab', { name: nombre })).toBeTruthy();
+    }
+    await apartado('Roles de los usuarios');
+    await usuario(/Luis Gómez/);
+    fireEvent.change(screen.getByLabelText('Buscar usuario por nombre'), {
+      target: { value: 'gomez' },
+    });
+    expect(await usuario(/Luis Gómez/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Rosa Quintero/ })).toBeNull();
+    // El panel de la derecha sigue a la lista: muestra a quien queda a la vista.
+    expect(screen.getByText('Roles de Luis Gómez')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Buscar usuario por nombre'), {
+      target: { value: 'zzz' },
+    });
+    expect(screen.getByText('Ningún usuario coincide.')).toBeTruthy();
   });
 });

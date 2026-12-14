@@ -66,7 +66,7 @@ export function ThOrdenable({
         )}
       >
         {children}
-        <span aria-hidden="true" className="text-[0.625rem]">
+        <span aria-hidden="true" className="text-xs">
           {activo === 'ascending' ? '▲' : activo === 'descending' ? '▼' : '↕'}
         </span>
       </button>

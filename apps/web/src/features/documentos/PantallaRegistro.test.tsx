@@ -411,7 +411,7 @@ describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
     const archivo = new File(['%PDF-1.4'], 'oc.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText(/Cargar un PDF/), { target: { files: [archivo] } });
     await waitFor(() =>
-      expect((screen.getByLabelText('Monto (B/.)') as HTMLInputElement).value).toBe('1500.00'),
+      expect((screen.getByLabelText('Monto (B/.)') as HTMLInputElement).value).toBe('1,500.00'),
     );
     expect(await screen.findByText(/No se encontró: subtipoDocumentoId/)).toBeTruthy();
     expect((screen.getByLabelText('Proveedor / acreedor') as HTMLSelectElement).value).toBe(

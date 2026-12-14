@@ -92,10 +92,31 @@ function servir(acciones: PermisoEfectivo['accion'][], consultas: string[] = [],
   );
 }
 
+/** La consulta no lista nada hasta que se busca con al menos un criterio. */
+const buscarPorNumero = (numero = '101') => {
+  fireEvent.change(screen.getByLabelText('Número'), { target: { value: numero } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+};
+
 describe('PantallaConsulta (BR-39, BR-62)', () => {
+  it('no muestra documentos por omisión y exige un criterio para buscar', async () => {
+    const consultas: string[] = [];
+    servir(['VER'], consultas);
+    montar(<PantallaConsulta />);
+    expect(await screen.findByText(/Indique un criterio y pulse «Buscar»/)).toBeTruthy();
+    expect(screen.queryByText('SGD-2026-000101')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect((await screen.findAllByText(/Indique al menos un criterio/)).length).toBeGreaterThan(0);
+    expect(consultas).toHaveLength(0);
+    buscarPorNumero();
+    expect(await screen.findByText('SGD-2026-000101')).toBeTruthy();
+    expect(consultas).toHaveLength(1);
+  });
+
   it('TEC: lista los documentos con su semáforo y avisa si no hay resultados', async () => {
     servir(['VER']);
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     expect(await screen.findByText('SGD-2026-000101')).toBeTruthy();
     expect(screen.getAllByText('Vencido').length).toBeGreaterThan(1);
     expect(screen.getByText('Página 1 de 3')).toBeTruthy();
@@ -104,6 +125,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
   it('TEC: sin resultados lo dice', async () => {
     servir(['VER'], [], []);
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     expect(await screen.findByText('No hay documentos que coincidan.')).toBeTruthy();
   });
 
@@ -111,6 +133,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
     const consultas: string[] = [];
     servir(['VER'], consultas);
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     await screen.findByText('SGD-2026-000101');
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     await waitFor(() => expect(consultas.at(-1)).toContain('pagina=2'));
@@ -125,6 +148,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
   it('TEC: el seguimiento muestra el recorrido, quién responde y la línea de tiempo con los vínculos', async () => {
     servir(['VER']);
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     fireEvent.click(
       await screen.findByRole('button', { name: 'Ver seguimiento de SGD-2026-000101' }),
     );
@@ -138,6 +162,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
   it('TEC: el botón de exportar exige SEGUIMIENTO · EXPORTAR', async () => {
     servir(['VER']);
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     await screen.findByText('SGD-2026-000101');
     expect(screen.queryByRole('button', { name: 'Exportar CSV' })).toBeNull();
   });
@@ -159,6 +184,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
       ),
     );
     montar(<PantallaConsulta />);
+    buscarPorNumero();
     expect(await screen.findByText('Sin permiso')).toBeTruthy();
   });
 });

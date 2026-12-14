@@ -8,7 +8,7 @@ export type Errores = Record<string, string>;
  */
 export function ResumenErrores({
   errores,
-  titulo = 'Hay un problema',
+  titulo,
   version,
 }: {
   errores: Errores;
@@ -39,7 +39,7 @@ export function ResumenErrores({
       className="border-destructive/25 bg-destructive-suave entrar rounded-lg border p-4 outline-none"
     >
       <h2 id="resumen-errores-titulo" className="text-destructive text-base">
-        {titulo}
+        {titulo ?? (claves.length === 1 ? 'Hay un problema' : `Hay ${claves.length} problemas`)}
       </h2>
       <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm">
         {claves.map((id) => (

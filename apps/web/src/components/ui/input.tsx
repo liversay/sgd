@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { formatoMonto, montoConComas, montoEscrito } from '@/lib/formato';
 import { cn } from '@/lib/utils';
 
 /** Campo de texto: borde fino, radio suave y halo del color de acción al enfocar. */
@@ -26,6 +27,42 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<'text
   return <textarea data-slot="textarea" rows={rows} className={cn(campo, className)} {...props} />;
 }
 
+/** Selector: la flecha y su espacio al borde los pone `index.css` (`select[data-slot='select']`). */
 export function Select({ className, ...props }: ComponentProps<'select'>) {
-  return <select data-slot="select" className={cn(campo, 'pr-8', className)} {...props} />;
+  return (
+    <select data-slot="select" className={cn(campo, 'cursor-pointer', className)} {...props} />
+  );
+}
+
+/**
+ * Campo de monto en balboas: se muestra como `100,000.00` (comas en los miles y dos decimales al
+ * salir del campo). `value` y `onChange` manejan el valor sin comas (`100000.00`), que es el que se
+ * valida y se envía.
+ */
+export function InputMonto({
+  value,
+  onChange,
+  onBlur,
+  className,
+  ...props
+}: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & {
+  value: string;
+  onChange: (crudo: string) => void;
+}) {
+  return (
+    <input
+      data-slot="input"
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      className={cn(campo, 'tabular-nums', className)}
+      value={montoConComas(value)}
+      onChange={(e) => onChange(montoEscrito(e.target.value))}
+      onBlur={(e) => {
+        if (value && value !== '.') onChange(formatoMonto(value).replace(/,/g, ''));
+        onBlur?.(e);
+      }}
+      {...props}
+    />
+  );
 }

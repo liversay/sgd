@@ -123,6 +123,49 @@ export function Pestanas({
   );
 }
 
+/** Selector de una opción entre pocas (vistas, indicadores): una sola barra con la opción actual resaltada. */
+export function Segmentos<T extends string>({
+  opciones,
+  valor,
+  alCambiar,
+  etiqueta,
+}: {
+  opciones: { id: T; etiqueta: string }[];
+  valor: T;
+  alCambiar: (id: T) => void;
+  etiqueta: string;
+}) {
+  return (
+    <div>
+      <div
+        role="group"
+        aria-label={etiqueta}
+        className="bg-muted border-border inline-flex max-w-full flex-wrap gap-1 rounded-lg border p-1"
+      >
+        {opciones.map((o) => {
+          const activa = o.id === valor;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={activa}
+              onClick={() => alCambiar(o.id)}
+              className={cn(
+                'cursor-pointer rounded-md px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                activa
+                  ? 'text-foreground bg-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {o.etiqueta}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Paginación con texto claro: «Página 2 de 7» y botones para ir y volver. */
 export function Paginacion({
   pagina,

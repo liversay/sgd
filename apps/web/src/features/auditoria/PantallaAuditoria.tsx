@@ -6,10 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
 import { EstadoCarga, EstadoError, EstadoVacio, EstadosConsulta } from '@/components/ui/estados';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { PanelDetalle } from '@/components/ui/paneles';
 import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import { Tabla, Td, Th } from '@/components/ui/tabla';
+import { EVENTOS_AUTOMATICOS, EVENTOS_BITACORA, eventoEs } from '@/lib/etiquetas';
 import { fechaHora, irAInicio } from '@/lib/formato';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
@@ -31,6 +32,7 @@ export function PantallaAuditoria() {
   const [errores, setErrores] = useState<Errores>({});
   const [intento, setIntento] = useState(0);
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
+  const [verAutomaticos, setVerAutomaticos] = useState(false);
 
   const bitacora = useInfiniteQuery({
     queryKey: ['bitacora', filtro],
@@ -93,7 +95,12 @@ export function PantallaAuditoria() {
     </Campo>
   );
   const v = verificar.data;
-  const eventos = bitacora.data?.pages.flatMap((p) => p.datos) ?? [];
+  const todos = bitacora.data?.pages.flatMap((p) => p.datos) ?? [];
+  // Los recálculos de plazo los hace el sistema solo: se ocultan salvo que se pidan o se filtre por ellos.
+  const esAutomatico = (accion: string) => EVENTOS_AUTOMATICOS.includes(accion);
+  const eventos =
+    verAutomaticos || filtro.accion ? todos : todos.filter((e) => !esAutomatico(e.accion));
+  const ocultos = todos.length - eventos.length;
 
   return (
     <Pagina
@@ -124,6 +131,43 @@ export function PantallaAuditoria() {
         </Seccion2>
       )}
 
+      <Seccion2
+        id="titulo-sellos"
+        titulo="Sellos diarios"
+        descripcion="Guarde un sello fuera del sistema para poder detectar una cadena recalculada."
+      >
+        <EstadosConsulta
+          consulta={sellos}
+          textoVacio="Todavía no hay sellos."
+          textoCarga="Cargando los sellos…"
+        >
+          {(filas) => (
+            <ul className="flex flex-col" aria-label="Sellos diarios">
+              {filas.map((s) => (
+                <li
+                  key={s.id}
+                  className="border-border flex flex-wrap items-center justify-between gap-3 border-b py-2"
+                >
+                  <span>
+                    {fechaHora(s.generadoEn)} · hasta el evento {s.ultimoBitacoraId} ·{' '}
+                    {s.notificados} avisados
+                  </span>
+                  {puede('AUDITORIA', 'VERIFICAR') && (
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      onClick={() => window.open(rutaDescargaSello(s.id))}
+                    >
+                      Descargar sello {s.id}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </EstadosConsulta>
+      </Seccion2>
+
       <Seccion2 id="titulo-eventos" titulo="Eventos">
         <ResumenErrores errores={errores} version={intento} />
         <form
@@ -132,7 +176,24 @@ export function PantallaAuditoria() {
           aria-label="Filtros"
           className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3"
         >
-          {campo('accion', 'Acción')}
+          <Campo id="f-accion" etiqueta="Acción">
+            {(p) => (
+              <Select
+                {...p}
+                value={borrador.accion ?? ''}
+                onChange={(e) => setBorrador({ ...borrador, accion: e.target.value })}
+              >
+                <option value="">Todas</option>
+                {Object.entries(EVENTOS_BITACORA)
+                  .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+                  .map(([codigo, texto]) => (
+                    <option key={codigo} value={codigo}>
+                      {texto}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Campo>
           {campo('entidad', 'Entidad')}
           {campo('numeroDocumento', 'Número de documento')}
           {campo('ocurridoDesde', 'Desde', 'date')}
@@ -157,6 +218,20 @@ export function PantallaAuditoria() {
             alReintentar={() => void bitacora.refetch()}
           />
         )}
+        {bitacora.data && !filtro.accion && (
+          <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary size-[1.05rem]"
+              checked={verAutomaticos}
+              onChange={(e) => setVerAutomaticos(e.target.checked)}
+            />
+            Mostrar los recálculos automáticos de plazo
+            {!verAutomaticos && ocultos > 0 && (
+              <span className="text-muted-foreground">({ocultos} ocultos)</span>
+            )}
+          </label>
+        )}
         {bitacora.data && eventos.length === 0 && (
           <EstadoVacio texto="No hay eventos que coincidan." />
         )}
@@ -180,8 +255,7 @@ export function PantallaAuditoria() {
                   <Td>n.º {e.id}</Td>
                   <Td>{fechaHora(e.ocurridoEn)}</Td>
                   <Td>
-                    <strong>{e.accion}</strong>
-                    <span className="text-muted-foreground block text-sm">{e.entidad}</span>
+                    <strong>{eventoEs(e.accion)}</strong>
                   </Td>
                   <Td>{e.documento?.numero ?? '—'}</Td>
                   <Td>{e.usuario?.nombreCompleto ?? 'Sistema'}</Td>
@@ -219,6 +293,12 @@ export function PantallaAuditoria() {
             aria-label={`Evento ${evento.data.id}`}
             alCerrar={() => setSeleccionado(null)}
           >
+            <p>
+              Acción: {eventoEs(evento.data.accion)}{' '}
+              <span className="text-muted-foreground">
+                ({evento.data.accion} · {evento.data.entidad})
+              </span>
+            </p>
             <p className="break-all">Hash: {evento.data.hash}</p>
             <p>IP: {evento.data.ip ?? '—'}</p>
             <div className="grid gap-4 lg:grid-cols-2">
@@ -236,43 +316,6 @@ export function PantallaAuditoria() {
             </div>
           </PanelDetalle>
         )}
-      </Seccion2>
-
-      <Seccion2
-        id="titulo-sellos"
-        titulo="Sellos diarios"
-        descripcion="Guarde un sello fuera del sistema para poder detectar una cadena recalculada."
-      >
-        <EstadosConsulta
-          consulta={sellos}
-          textoVacio="Todavía no hay sellos."
-          textoCarga="Cargando los sellos…"
-        >
-          {(filas) => (
-            <ul className="flex flex-col" aria-label="Sellos diarios">
-              {filas.map((s) => (
-                <li
-                  key={s.id}
-                  className="border-border flex flex-wrap items-center justify-between gap-3 border-b py-2"
-                >
-                  <span>
-                    {fechaHora(s.generadoEn)} · hasta el evento {s.ultimoBitacoraId} ·{' '}
-                    {s.notificados} avisados
-                  </span>
-                  {puede('AUDITORIA', 'VERIFICAR') && (
-                    <Button
-                      variant="secondary"
-                      tamano="compacto"
-                      onClick={() => window.open(rutaDescargaSello(s.id))}
-                    >
-                      Descargar sello {s.id}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </EstadosConsulta>
       </Seccion2>
     </Pagina>
   );

@@ -5,7 +5,7 @@ import { Pagina } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
-import { EstadoCarga, EstadoError, EstadosConsulta } from '@/components/ui/estados';
+import { EstadoCarga, EstadoError, EstadoVacio, EstadosConsulta } from '@/components/ui/estados';
 import { Input, Select } from '@/components/ui/input';
 import { Paginacion, Pestanas } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
@@ -38,6 +38,8 @@ const ACCION: Record<string, string> = {
   ARCHIVAR: 'Archivado',
   ANULAR: 'Anulado',
 };
+const hayCriterio = (f: FiltroConsulta) =>
+  [f.numero, f.q, f.estado, f.semaforo].some((v) => (v ?? '').trim() !== '');
 const titulo = (f: FilaConsulta) =>
   f.categoria === 'VALOR' ? (f.tercero?.razonSocial ?? '') : (f.asunto ?? '');
 
@@ -55,15 +57,18 @@ export function PantallaConsulta() {
   const [pagina, setPagina] = useState(1);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
 
+  // No se lista todo por omisión: la consulta solo corre con al menos un criterio de búsqueda.
+  const buscando = hayCriterio(filtro);
   const lista = useQuery({
     queryKey: ['consulta', categoria, filtro, pagina],
     queryFn: () => consultarDocumentos(categoria, filtro, pagina),
+    enabled: buscando,
     retry: false,
   });
 
   const buscar = (e: FormEvent) => {
     e.preventDefault();
-    const encontrados = validar(
+    const encontrados: Errores = validar(
       { 'filtro-numero': borrador.numero ?? '', 'filtro-texto': borrador.q ?? '' },
       {
         'filtro-numero': [
@@ -72,6 +77,10 @@ export function PantallaConsulta() {
         'filtro-texto': [maximo(200, 'El texto de búsqueda no puede pasar de 200 caracteres')],
       },
     );
+    if (Object.keys(encontrados).length === 0 && !hayCriterio(borrador)) {
+      encontrados['filtro-numero'] =
+        'Indique al menos un criterio: número, texto, estado o semáforo';
+    }
     setErrores(encontrados);
     setIntento((n) => n + 1);
     if (Object.keys(encontrados).length > 0) return;
@@ -172,6 +181,7 @@ export function PantallaConsulta() {
               {puede('SEGUIMIENTO', 'EXPORTAR', categoria) && (
                 <Button
                   variant="secondary"
+                  disabled={!buscando}
                   onClick={() => window.open(rutaExportacion(categoria, filtro))}
                 >
                   Exportar CSV
@@ -180,26 +190,31 @@ export function PantallaConsulta() {
             </div>
           </form>
 
-          <EstadosConsulta
-            consulta={lista}
-            vacio={(d) => d.datos.length === 0}
-            textoVacio="No hay documentos que coincidan."
-            textoCarga="Buscando documentos…"
-          >
-            {(d) => (
-              <>
-                <p aria-live="polite" className="text-muted-foreground">
-                  {d.paginacion.total} documento(s) encontrados.
-                </p>
-                <TablaResultados filas={d.datos} alAbrir={setSeleccionado} />
-                <Paginacion
-                  pagina={d.paginacion.pagina}
-                  totalPaginas={d.paginacion.totalPaginas}
-                  alCambiar={setPagina}
-                />
-              </>
-            )}
-          </EstadosConsulta>
+          {!buscando && (
+            <EstadoVacio texto="Indique un criterio y pulse «Buscar» para ver los documentos que coinciden." />
+          )}
+          {buscando && (
+            <EstadosConsulta
+              consulta={lista}
+              vacio={(d) => d.datos.length === 0}
+              textoVacio="No hay documentos que coincidan."
+              textoCarga="Buscando documentos…"
+            >
+              {(d) => (
+                <>
+                  <p aria-live="polite" className="text-muted-foreground">
+                    {d.paginacion.total} documento(s) encontrados.
+                  </p>
+                  <TablaResultados filas={d.datos} alAbrir={setSeleccionado} />
+                  <Paginacion
+                    pagina={d.paginacion.pagina}
+                    totalPaginas={d.paginacion.totalPaginas}
+                    alCambiar={setPagina}
+                  />
+                </>
+              )}
+            </EstadosConsulta>
+          )}
 
           {seleccionado && (
             <Seguimiento
@@ -260,8 +275,8 @@ function TablaResultados({
       </thead>
       <tbody>
         {ordenadas.map((f) => (
-          <tr key={f.id}>
-            <Td className="font-semibold">{f.numero}</Td>
+          <tr key={f.id} className="cursor-pointer" onClick={() => alAbrir(f.id)}>
+            <Td className="font-semibold whitespace-nowrap">{f.numero}</Td>
             <Td>{f.tipo.nombre}</Td>
             <Td>{titulo(f)}</Td>
             <Td>
@@ -281,7 +296,10 @@ function TablaResultados({
                 variant="secondary"
                 tamano="compacto"
                 aria-label={`Ver seguimiento de ${f.numero}`}
-                onClick={() => alAbrir(f.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  alAbrir(f.id);
+                }}
               >
                 Seguimiento
               </Button>

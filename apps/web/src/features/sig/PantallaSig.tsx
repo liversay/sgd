@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CATEGORIAS } from '@sgd/shared';
 import { Pagina } from '@/components/marco';
 import { Button } from '@/components/ui/button';
+import { Segmentos } from '@/components/ui/navegacion';
 import { Campo } from '@/components/ui/campo';
 import { EstadosConsulta } from '@/components/ui/estados';
 import { Input, Select } from '@/components/ui/input';
@@ -27,6 +28,33 @@ const separar = (clave: string) => {
     (_, a: string, b: string) => `${a} ${b.toLowerCase()}`,
   );
   return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\bPAB\b/, 'B/.');
+};
+/** Tildes y unidades de los nombres de campo que llegan de la API (solo cambia lo que se muestra). */
+const PALABRAS: [RegExp, string][] = [
+  [/\bdias\b/, 'días'],
+  [/\bhabiles\b/, 'hábiles'],
+  [/\btramite\b/, 'trámite'],
+  [/\bresolucion\b/, 'resolución'],
+];
+const nombreCampo = (clave: string) =>
+  PALABRAS.reduce((t, [re, c]) => t.replace(re, c), separar(clave).toLowerCase())
+    .replace(/^./, (c) => c.toUpperCase())
+    .replace(/\bb\/\./, 'B/.');
+const numero = new Intl.NumberFormat('es-PA', { maximumFractionDigits: 1 });
+const dinero = new Intl.NumberFormat('es-PA', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+/** Un valor suelto con su unidad: porcentajes, balboas y días según el nombre del campo. */
+const valorCampo = (clave: string, v: unknown): string => {
+  // La API entrega los decimales como texto («485986.91»): se leen como número para darles formato.
+  const n = typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+  if (typeof n !== 'number') return texto(v);
+  const k = clave.toLowerCase();
+  if (/monto/.test(k)) return `B/. ${dinero.format(n)}`;
+  if (/tasa|cumplimiento|meta|porcentaje/.test(k)) return `${numero.format(n)} %`;
+  if (/dias|días/.test(k)) return `${numero.format(n)} días`;
+  return numero.format(n);
 };
 const texto = (v: unknown): string =>
   v === null || v === undefined ? '—' : typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v);
@@ -81,7 +109,7 @@ function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
         {simples.length > 0 && (
           <dl className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
             {simples.map(([k, v]) => (
-              <TarjetaResumen key={k} etiqueta={separar(k)} valor={texto(v)} />
+              <TarjetaResumen key={k} etiqueta={nombreCampo(k)} valor={valorCampo(k, v)} />
             ))}
           </dl>
         )}
@@ -121,18 +149,12 @@ export function PantallaSig() {
       descripcion="Volumen, tiempos y cumplimiento de plazos. Son de solo lectura."
       migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Indicadores' }]}
     >
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Indicador">
-        {INDICADORES_SIG.map(([id, nombre]) => (
-          <Button
-            key={id}
-            variant={indicador === id ? 'primary' : 'secondary'}
-            aria-pressed={indicador === id}
-            onClick={() => setIndicador(id)}
-          >
-            {nombre}
-          </Button>
-        ))}
-      </div>
+      <Segmentos
+        etiqueta="Indicador"
+        opciones={INDICADORES_SIG.map(([id, nombre]) => ({ id, etiqueta: nombre }))}
+        valor={indicador}
+        alCambiar={setIndicador}
+      />
       <ResumenErrores errores={errores} version={intento} />
       <form
         aria-label="Filtros"

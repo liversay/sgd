@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CategoriaDocumento } from '@sgd/shared';
 import { Pagina } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { EstadoError, EstadosConsulta } from '@/components/ui/estados';
-import { Pestanas } from '@/components/ui/navegacion';
+import { Campo } from '@/components/ui/campo';
+import { EstadoError, EstadoVacio, EstadosConsulta } from '@/components/ui/estados';
+import { Input } from '@/components/ui/input';
+import { Pestanas, Segmentos } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
 import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
 import { DatosDocumento } from '@/features/documentos/DatosDocumento';
@@ -58,6 +60,7 @@ export function PantallaBandeja() {
   const vista = vistaElegida ?? vistaInicial(categoria);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [accion, setAccion] = useState<AccionTramite | null>(null);
+  const [numero, setNumero] = useState('');
 
   const lista = useQuery({
     queryKey: ['bandeja', categoria, vista],
@@ -97,33 +100,50 @@ export function PantallaBandeja() {
         }}
       >
         <div className="flex flex-col gap-5">
-          <div className="flex flex-wrap gap-3" role="group" aria-label="Bandeja a consultar">
-            {vistas.map((v) => (
-              <Button
-                key={v}
-                variant={vista === v ? 'primary' : 'secondary'}
-                aria-pressed={vista === v}
-                onClick={() => cambiar(categoria, v)}
-              >
-                {VISTAS[v]}
-              </Button>
-            ))}
-          </div>
+          <Segmentos
+            etiqueta="Bandeja a consultar"
+            opciones={vistas.map((v) => ({ id: v, etiqueta: VISTAS[v] }))}
+            valor={vista}
+            alCambiar={(v) => cambiar(categoria, v)}
+          />
+
+          <Campo id="buscar-numero" etiqueta="Buscar por número de documento" className="max-w-sm">
+            {(p) => (
+              <Input
+                {...p}
+                type="search"
+                placeholder="Por ejemplo, SGD-2026-000109 o 109"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value)}
+              />
+            )}
+          </Campo>
 
           <EstadosConsulta
             consulta={lista}
             textoVacio="No hay documentos en esta bandeja."
             textoCarga="Cargando la bandeja…"
           >
-            {(filas) => (
-              <TablaBandeja
-                filas={filas}
-                alAbrir={(id) => {
-                  setSeleccionado(id);
-                  setAccion(null);
-                }}
-              />
-            )}
+            {(filas) => {
+              const buscado = numero.trim().toLowerCase();
+              const visibles = buscado
+                ? filas.filter((f) => f.numero.toLowerCase().includes(buscado))
+                : filas;
+              return visibles.length === 0 ? (
+                <EstadoVacio
+                  texto={`Ningún documento de esta bandeja coincide con «${numero.trim()}».`}
+                />
+              ) : (
+                <TablaBandeja
+                  filas={visibles}
+                  seleccionado={seleccionado}
+                  alAbrir={(id) => {
+                    setSeleccionado(id);
+                    setAccion(null);
+                  }}
+                />
+              );
+            }}
           </EstadosConsulta>
 
           {seleccionado && detalle.isError && <EstadoError mensaje={detalle.error.message} />}
@@ -152,7 +172,6 @@ export function PantallaBandeja() {
                   ['Vence', fecha(detalle.data.oficinaVenceEn)],
                 ]}
               />
-              <DatosDocumento key={seleccionado} categoria={categoria} id={seleccionado} />
               {accion ? (
                 <PanelAccion
                   categoria={categoria}
@@ -181,6 +200,7 @@ export function PantallaBandeja() {
                   )}
                 </div>
               )}
+              <DatosDocumento key={seleccionado} categoria={categoria} id={seleccionado} />
             </PanelDetalle>
           )}
         </div>
@@ -189,25 +209,41 @@ export function PantallaBandeja() {
   );
 }
 
+/** Lo más urgente primero: por fecha de vencimiento, y sin plazo al final. */
+const porUrgencia = (filas: ElementoBandeja[]) =>
+  [...filas].sort((a, b) =>
+    a.oficinaVenceEn === b.oficinaVenceEn
+      ? 0
+      : !a.oficinaVenceEn
+        ? 1
+        : !b.oficinaVenceEn
+          ? -1
+          : a.oficinaVenceEn.localeCompare(b.oficinaVenceEn),
+  );
+
 function TablaBandeja({
   filas,
+  seleccionado,
   alAbrir,
 }: {
   filas: ElementoBandeja[];
+  seleccionado: string | null;
   alAbrir: (id: string) => void;
 }) {
   const {
     orden,
     alternar,
     filas: ordenadas,
-  } = useOrden(filas, (f, k) =>
-    k === 'etapa'
-      ? (f.etapaActual?.orden ?? 0)
-      : k === 'asunto'
-        ? titulo(f)
-        : k === 'vence'
-          ? f.oficinaVenceEn
-          : f.numero,
+  } = useOrden(
+    useMemo(() => porUrgencia(filas), [filas]),
+    (f, k) =>
+      k === 'etapa'
+        ? (f.etapaActual?.orden ?? 0)
+        : k === 'asunto'
+          ? titulo(f)
+          : k === 'vence'
+            ? f.oficinaVenceEn
+            : f.numero,
   );
   return (
     <Tabla titulo="Documentos de la bandeja">
@@ -233,8 +269,18 @@ function TablaBandeja({
       </thead>
       <tbody>
         {ordenadas.map((e) => (
-          <tr key={e.id}>
-            <Td className="font-semibold">{e.numero}</Td>
+          <tr
+            key={e.id}
+            data-seleccionada={e.id === seleccionado || undefined}
+            className={
+              e.id === seleccionado
+                ? 'bg-primary-suave'
+                : e.semaforo === 'VENCIDO'
+                  ? 'bg-destructive-suave/60'
+                  : undefined
+            }
+          >
+            <Td className="font-semibold whitespace-nowrap">{e.numero}</Td>
             <Td>{e.tipo.nombre}</Td>
             <Td>
               {titulo(e)}

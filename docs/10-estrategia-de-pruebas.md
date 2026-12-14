@@ -108,8 +108,8 @@ La máquina de estados completa se describe en [07-flujos-tramitacion.md](07-flu
 
 | Nivel | Qué se prueba |
 | --- | --- |
-| U | Un usuario que aprobó la etapa *k* no puede aprobar la etapa *k+1* del mismo documento **en la misma pasada**; sí puede aprobar la etapa *k+2*. En un documento de valor, quien lo registró no puede aprobarlo en ninguna etapa. BR-36: actuar exige el rol responsable **y** pertenecer a la oficina de la etapa **y** el permiso; faltar cualquiera de los tres falla; si el documento tiene un responsable asignado, solo él puede actuar y la asignación **reemplaza** la condición de oficina (un usuario de otra oficina asignado puede actuar, CA-TRA-22). |
-| U | BR-37 con devolución: una devolución abre una **pasada nueva**, de modo que las aprobaciones de la pasada anterior no bloquean; **reenviar no cuenta como aprobación** (CA-TRA-20). |
+| U | Sin segregación de funciones (BR-37): un usuario que aprobó la etapa *k* sí puede aprobar la etapa *k+1*, y quien registró un documento de valor puede aprobarlo. BR-36: actuar exige el rol responsable **y** pertenecer a la oficina de la etapa **y** el permiso; faltar cualquiera de los tres falla. si el documento tiene un responsable asignado, solo él puede actuar y la asignación **reemplaza** la condición de oficina (un usuario de otra oficina asignado puede actuar, CA-TRA-22). BR-33: toda acción exige un comentario de al menos 20 caracteres.
+| U | Una devolución y un reenvío no cambian quién puede aprobar (CA-TRA-20). |
 | U | BR-41: solo el jefe de la oficina de la etapa (`area.jefe_usuario_id`) con `TRAMITACION · REASIGNAR` asigna o reasigna, en `EN_TRAMITE` o `DEVUELTO`, y solo a un usuario con el rol de la etapa; la reasignación genera un movimiento `REASIGNAR` con `usuario_destino_id` y no cambia `oficina_ingreso_en` ni `oficina_vence_en` (BR-49). |
 | I | La API devuelve `403` con un código de error específico (`SEGREGACION_FUNCIONES`) y no registra movimiento. |
 | E | Un `CA` demuestra que el registrador de un documento de valor no ve el botón *Aprobar* y que la API lo rechaza si se intenta directamente; otro, que el jefe reasigna un documento y solo el asignado puede actuar. |
@@ -238,7 +238,7 @@ Vitest usa **proyectos** (la opción `test.projects` de `vitest.config.ts`; Vite
 describe('AprobarEtapa', () => {
   it('BR-33: aprobar en la última etapa finaliza el documento', ...);
   it('BR-33: aprobar con un campo requerido vacío falla con ValidacionEtapaIncumplida', ...);
-  it('BR-37: quien aprobó la etapa anterior no puede aprobar la siguiente', ...);
+  it('BR-37: quien aprobó la etapa anterior también puede aprobar la siguiente', ...);
 });
 
 test('CA-TRA-07: el aprobador devuelve un documento a la etapa 1 con motivo y comentario', ...);

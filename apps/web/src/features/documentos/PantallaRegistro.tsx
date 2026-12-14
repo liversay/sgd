@@ -4,7 +4,7 @@ import { useInterfaz } from '@/components/interfaz';
 import { Button } from '@/components/ui/button';
 import { Campo, Casilla } from '@/components/ui/campo';
 import { EstadoCarga, EstadoError, EstadoVacio } from '@/components/ui/estados';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input, InputMonto, Select, Textarea } from '@/components/ui/input';
 import { Nota } from '@/components/ui/paneles';
 import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import { Puede, SinAcceso } from '@/features/autorizacion/Puede';
@@ -183,7 +183,7 @@ function DatosDelTipo({
         falta(id, c.etiqueta);
       } else if (v && c.clave === 'monto' && !/^\d+(\.\d{1,2})?$/.test(v)) {
         e[id] =
-          `«${c.etiqueta}» debe ser un número positivo con hasta dos decimales, por ejemplo 1500.00`;
+          `«${c.etiqueta}» debe ser un número positivo con hasta dos decimales, por ejemplo 1,500.00`;
       }
     }
     for (const c of camposAdicionales) {
@@ -336,6 +336,8 @@ function DatosDelTipo({
                 </Select>
               ) : c.tipoDato === 'texto_largo' ? (
                 <Textarea {...p} value={valor} onChange={(e) => poner(e.target.value)} />
+              ) : c.clave === 'monto' ? (
+                <InputMonto {...p} value={valor} onChange={poner} />
               ) : (
                 <Input
                   {...p}

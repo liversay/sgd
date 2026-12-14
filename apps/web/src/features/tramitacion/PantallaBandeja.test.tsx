@@ -106,6 +106,19 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     expect(screen.getByText('Por vencer')).toBeTruthy();
   });
 
+  it('TEC: busca un documento por su número, completo o parcial', async () => {
+    servir(['APROBAR']);
+    montar(<PantallaBandeja />);
+    await screen.findByText('SGD-2026-000101');
+    const buscador = screen.getByLabelText('Buscar por número de documento');
+    fireEvent.change(buscador, { target: { value: '000999' } });
+    expect(
+      await screen.findByText(/Ningún documento de esta bandeja coincide con «000999»/),
+    ).toBeTruthy();
+    fireEvent.change(buscador, { target: { value: '101' } });
+    expect(await screen.findByText('SGD-2026-000101')).toBeTruthy();
+  });
+
   it('TEC: la bandeja de la oficina vacía lo avisa', async () => {
     servir(['APROBAR']);
     montar(<PantallaBandeja />);
@@ -122,15 +135,36 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     expect(screen.queryByRole('button', { name: 'Archivar' })).toBeNull();
   });
 
+  it('BR-33: todo comentario es obligatorio y de al menos 20 caracteres', async () => {
+    const enviados = servir(['APROBAR']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(
+      (await screen.findAllByText('Escriba un comentario que explique la acción')).length,
+    ).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Conforme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(
+      (await screen.findAllByText('El comentario debe tener al menos 20 caracteres')).length,
+    ).toBeGreaterThan(0);
+    expect(enviados).toHaveLength(0);
+  });
+
   it('TEC: aprobar envía el comentario y cierra el formulario', async () => {
     const enviados = servir(['APROBAR']);
     await abrir();
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
-    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Conforme' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'Conforme con el trámite realizado' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
     await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
-    expect(enviados[0]).toEqual({ ruta: 'aprobar', cuerpo: { comentario: 'Conforme' } });
+    expect(enviados[0]).toEqual({
+      ruta: 'aprobar',
+      cuerpo: { comentario: 'Conforme con el trámite realizado' },
+    });
     await screen.findByRole('group', { name: 'Acciones' });
   });
 
@@ -140,13 +174,15 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
     await screen.findByRole('option', { name: 'Falta información' });
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
-    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'No procede' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'No procede por falta de sustento' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
     await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'rechazar',
-      cuerpo: { comentario: 'No procede', motivoId: 'm1' },
+      cuerpo: { comentario: 'No procede por falta de sustento', motivoId: 'm1' },
     });
   });
 
@@ -160,13 +196,19 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     await screen.findByRole('option', { name: 'Falta información' });
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
     fireEvent.change(destino, { target: { value: 'origen' } });
-    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Falta el anexo' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'Falta el anexo B del expediente' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Devolver' }));
     await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'devolver',
-      cuerpo: { comentario: 'Falta el anexo', motivoId: 'm1', etapaDestinoId: null },
+      cuerpo: {
+        comentario: 'Falta el anexo B del expediente',
+        motivoId: 'm1',
+        etapaDestinoId: null,
+      },
     });
   });
 
@@ -176,10 +218,16 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
     await screen.findByRole('option', { name: 'Tomás Rey (LEG)' });
     fireEvent.change(screen.getByLabelText('Usuario de destino'), { target: { value: 'u2' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'Por carga de trabajo de la oficina' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
     await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
-    expect(enviados[0]).toEqual({ ruta: 'reasignar', cuerpo: { usuarioDestinoId: 'u2' } });
+    expect(enviados[0]).toEqual({
+      ruta: 'reasignar',
+      cuerpo: { comentario: 'Por carga de trabajo de la oficina', usuarioDestinoId: 'u2' },
+    });
   });
 
   it('TEC: anular pide un motivo de anulación y un comentario (BR-34)', async () => {
@@ -188,13 +236,15 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anular' }));
     await screen.findByRole('option', { name: 'Falta información' });
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
-    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Duplicado' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'Documento duplicado por error de captura' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Anular' }));
     await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'anular',
-      cuerpo: { comentario: 'Duplicado', motivoId: 'm1' },
+      cuerpo: { comentario: 'Documento duplicado por error de captura', motivoId: 'm1' },
     });
   });
 
@@ -210,6 +260,9 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     );
     await abrir();
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    fireEvent.change(screen.getByLabelText('Comentario'), {
+      target: { value: 'Conforme con el trámite realizado' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
     await confirmarDialogo();
     expect(await screen.findByRole('alert')).toBeTruthy();

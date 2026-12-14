@@ -80,3 +80,5 @@ export const ACCIONES_TRAMITE = [
   'ANULAR',
 ] as const;
 export type AccionTramite = (typeof ACCIONES_TRAMITE)[number];
+/** Todo comentario de una acción de trámite lleva al menos estos caracteres (BR-33). */
+export const MIN_COMENTARIO_TRAMITE = 20;

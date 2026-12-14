@@ -45,7 +45,7 @@ describe('PantallaSig (BR-65, BR-80)', () => {
     montar(<PantallaSig />);
     expect(await screen.findByText('Documentos registrados')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
-    expect(screen.getByText('8.5')).toBeTruthy();
+    expect(screen.getByText(/^8[.,]5\s%$/)).toBeTruthy();
   });
 
   it('TEC: un indicador con listas se muestra como tabla y avisa si está vacía', async () => {

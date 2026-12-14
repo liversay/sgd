@@ -183,7 +183,10 @@ async function memo(cuando: string, quien = u.regAna) {
   return (await r.json()).datos.id as string;
 }
 const hacer = (quien: Usuario, id: string, accion: string, cuerpo: Record<string, unknown> = {}) =>
-  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, cuerpo);
+  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, {
+    comentario: 'Comentario suficiente para el trámite',
+    ...cuerpo,
+  });
 const fila = async (id: string) =>
   (
     await sql(
@@ -357,7 +360,7 @@ describe('job de plazos y avisos (BR-47, BR-48, BR-49)', () => {
     reloj.fijar(pa('2026-12-14 09:00'));
     const dev = await hacer(u.aprMarta, id, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Comentario suficiente para el trámite',
       etapaDestinoId: await etapaId(id, 1),
     });
     expect(dev.status).toBe(200);
@@ -386,7 +389,7 @@ describe('job de plazos y avisos (BR-47, BR-48, BR-49)', () => {
     expect((await hacer(u.revLuis, id, 'aprobar')).status).toBe(200);
     const dev = await hacer(u.aprMarta, id, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Comentario suficiente para el trámite',
       etapaDestinoId: null,
     });
     expect(dev.status).toBe(200);
@@ -411,7 +414,13 @@ describe('job de plazos y avisos (BR-47, BR-48, BR-49)', () => {
     // Finalizado.
     const fin = await memo('2026-12-14 09:00');
     expect((await hacer(u.revLuis, fin, 'aprobar')).status).toBe(200);
-    expect((await hacer(u.aprMarta, fin, 'aprobar', { comentario: 'Conforme' })).status).toBe(200);
+    expect(
+      (
+        await hacer(u.aprMarta, fin, 'aprobar', {
+          comentario: 'Comentario suficiente para el trámite',
+        })
+      ).status,
+    ).toBe(200);
     expect(await avisosDe(fin, u.regAna)).toContain('FINALIZADO');
     // Rechazado.
     const rech = await memo('2026-12-14 09:00');
@@ -426,7 +435,7 @@ describe('job de plazos y avisos (BR-47, BR-48, BR-49)', () => {
     expect((await hacer(u.revLuis, dev, 'aprobar')).status).toBe(200);
     const d = await hacer(u.aprMarta, dev, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Comentario suficiente para el trámite',
       etapaDestinoId: null,
     });
     expect(d.status).toBe(200);
@@ -492,7 +501,13 @@ describe('recálculo por feriados (BR-46, BR-70)', () => {
   it('CA-CFG-02: el recálculo no toca los documentos cerrados (BR-46)', async () => {
     const id = await memo('2026-12-14 09:00');
     expect((await hacer(u.revLuis, id, 'aprobar')).status).toBe(200);
-    expect((await hacer(u.aprMarta, id, 'aprobar', { comentario: 'Conforme' })).status).toBe(200);
+    expect(
+      (
+        await hacer(u.aprMarta, id, 'aprobar', {
+          comentario: 'Comentario suficiente para el trámite',
+        })
+      ).status,
+    ).toBe(200);
     const antes = await fila(id);
     const movs = await movimientos(id);
     expect(movs.at(-1)!.vencido).toBe(false);

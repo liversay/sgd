@@ -18,12 +18,15 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await expect(page.getByRole('heading', { name: 'Roles', exact: true })).toBeVisible();
   await expect(page.getByText('ADMIN', { exact: true }).first()).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Nuevo rol' }).click();
   await page.getByLabel('Código del rol').fill(codigo);
   await page.getByLabel('Nombre del rol').fill('Rol de prueba E2E');
   await page.getByRole('button', { name: 'Crear rol' }).click();
   await confirmar(page);
+  await page.getByRole('tab', { name: 'Roles', exact: true }).click();
   await expect(page.locator('strong', { hasText: codigo })).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Permisos por rol' }).click();
   await page
     .getByLabel('Rol', { exact: true })
     .selectOption({ label: `${codigo} · Rol de prueba E2E` });
@@ -33,7 +36,7 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await page.getByRole('button', { name: 'Guardar permisos' }).click();
   await confirmar(page);
   await expect(page.getByText('Permisos guardados.')).toBeVisible();
-  await expect(page.getByRole('rowheader', { name: 'EXPEDIENTES · VER' })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: 'Expedientes · Ver' })).toBeVisible();
 
   let numero = '';
   await test.step('TEC: un documento se registra, se devuelve, se corrige, se reenvía y finaliza desde la web', async () => {

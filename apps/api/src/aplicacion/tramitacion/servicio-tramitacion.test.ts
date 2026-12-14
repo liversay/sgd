@@ -211,12 +211,15 @@ beforeEach(() => {
   });
 });
 
-const aprobar = (actor = luis, entrada: Record<string, unknown> = {}) =>
+/** Un comentario válido: toda acción de trámite exige al menos 20 caracteres (BR-33). */
+const OK = 'Comentario suficiente para el trámite';
+
+const aprobar = (actor = luis, entrada: Record<string, unknown> = { comentario: OK }) =>
   servicio.aprobar('doc', 'ADMINISTRATIVO', entrada, actor, permisos);
 const avisosDe = (tipo: string) =>
   repo.notificaciones.filter((x) => x.tipo === tipo).map((x) => x.usuarioId);
 
-describe('TEC: aprobar (BR-33, BR-36, BR-37, BR-39, BR-45)', () => {
+describe('TEC: aprobar (BR-33, BR-36, BR-39, BR-45)', () => {
   it('pasa a la etapa siguiente de otra oficina, reinicia el plazo y avisa a quienes les toca', async () => {
     const r = await aprobar();
     expect(r.documento).toBe(repo.doc);
@@ -243,7 +246,7 @@ describe('TEC: aprobar (BR-33, BR-36, BR-37, BR-39, BR-45)', () => {
   it('finaliza en la última etapa y avisa al registrador (BR-33)', async () => {
     repo.doc = documento({ etapaActualId: 'e2' });
     const jorge = quien('jorge', 'fin', ['apr']);
-    await servicio.aprobar('doc', 'ADMINISTRATIVO', { comentario: 'Conforme' }, jorge, permisos);
+    await servicio.aprobar('doc', 'ADMINISTRATIVO', { comentario: OK }, jorge, permisos);
     expect(repo.doc).toMatchObject({
       estado: 'FINALIZADO',
       etapaActualId: null,
@@ -257,12 +260,12 @@ describe('TEC: aprobar (BR-33, BR-36, BR-37, BR-39, BR-45)', () => {
   it('salta la etapa adicional cuando el monto no alcanza el umbral y la incluye cuando sí (BR-38)', async () => {
     repo.doc = documento({ categoria: 'VALOR', etapaActualId: 'e2', monto: '9999.99' });
     const jorge = quien('jorge', 'fin', ['apr']);
-    await servicio.aprobar('doc', 'VALOR', { comentario: 'ok' }, jorge, permisos);
+    await servicio.aprobar('doc', 'VALOR', { comentario: OK }, jorge, permisos);
     expect(repo.doc.estado).toBe('FINALIZADO');
 
     repo.movimientos.length = 0; // otro documento: no arrastra la aprobación anterior
     repo.doc = documento({ categoria: 'VALOR', etapaActualId: 'e2', monto: '10000.00' });
-    await servicio.aprobar('doc', 'VALOR', { comentario: 'ok' }, jorge, permisos);
+    await servicio.aprobar('doc', 'VALOR', { comentario: OK }, jorge, permisos);
     expect(repo.doc).toMatchObject({ estado: 'EN_TRAMITE', etapaActualId: 'e3' });
   });
 
@@ -270,8 +273,11 @@ describe('TEC: aprobar (BR-33, BR-36, BR-37, BR-39, BR-45)', () => {
     repo.doc = documento({ etapaActualId: 'e2' });
     const jorge = quien('jorge', 'fin', ['apr']);
     await expect(servicio.aprobar('doc', 'ADMINISTRATIVO', {}, jorge, permisos)).rejects.toThrow(
-      new ErrorDeRegla('BR-33', 'La etapa exige un comentario'),
+      'La aprobación exige un comentario',
     );
+    await expect(
+      servicio.aprobar('doc', 'ADMINISTRATIVO', { comentario: 'Muy corto' }, jorge, permisos),
+    ).rejects.toThrow('al menos 20 caracteres');
     repo.flujo.etapas[0]!.camposRequeridos = ['asunto', 'centro_costo', 'monto'];
     repo.doc = documento({ asunto: ' ', datosExtra: {} });
     await expect(aprobar()).rejects.toThrow('Falta el campo requerido asunto');
@@ -306,21 +312,20 @@ describe('TEC: aprobar (BR-33, BR-36, BR-37, BR-39, BR-45)', () => {
     await expect(aprobar(quien('tomas', 'otra', []))).resolves.toBeDefined();
   });
 
-  it('un usuario no aprueba dos etapas seguidas ni el documento de valor que registró (BR-37)', async () => {
+  it('un mismo usuario aprueba etapas seguidas y el documento de valor que registró', async () => {
     repo.doc = documento({ etapaActualId: 'e2' });
     repo.previos = [
       { accion: 'REGISTRAR', usuarioId: 'ana' },
       { accion: 'APROBAR', usuarioId: 'jorge' },
     ];
     const jorge = quien('jorge', 'fin', ['apr']);
-    await expect(
-      servicio.aprobar('doc', 'ADMINISTRATIVO', { comentario: 'x' }, jorge, permisos),
-    ).rejects.toThrow('Segregación de funciones: aprobó la etapa anterior');
+    await servicio.aprobar('doc', 'ADMINISTRATIVO', { comentario: OK }, jorge, permisos);
+    expect(repo.doc.estado).toBe('FINALIZADO');
+
     repo.previos = [{ accion: 'REGISTRAR', usuarioId: 'jorge' }];
     repo.doc = documento({ categoria: 'VALOR', etapaActualId: 'e2', creadoPor: 'jorge' });
-    await expect(
-      servicio.aprobar('doc', 'VALOR', { comentario: 'x' }, jorge, permisos),
-    ).rejects.toThrow('Segregación de funciones: registró el documento');
+    await servicio.aprobar('doc', 'VALOR', { comentario: OK }, jorge, permisos);
+    expect(repo.doc.estado).toBe('FINALIZADO');
   });
 
   it('sin el permiso con su alcance, 403; sin etapa o flujo, 409; fuera de EN_TRAMITE, 409', async () => {
@@ -350,9 +355,12 @@ describe('TEC: rechazar (BR-34, BR-40)', () => {
     servicio.rechazar('doc', 'ADMINISTRATIVO', entrada, luis, permisos);
 
   it('cierra el trámite y avisa al registrador', async () => {
-    await rechazar({ motivoId: 'm1', comentario: ' No procede ' });
+    await rechazar({ motivoId: 'm1', comentario: ' No procede por falta de sustento ' });
     expect(repo.doc.estado).toBe('RECHAZADO');
-    expect(repo.movimientos[0]).toMatchObject({ motivoId: 'm1', comentario: 'No procede' });
+    expect(repo.movimientos[0]).toMatchObject({
+      motivoId: 'm1',
+      comentario: 'No procede por falta de sustento',
+    });
     expect(avisosDe('RECHAZADO')).toEqual(['ana']);
   });
 
@@ -381,7 +389,7 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
   });
 
   it('a una etapa anterior queda sin responsable, con plazo nuevo y avisa a su oficina', async () => {
-    await devolver({ motivoId: 'm2', comentario: 'Falta el anexo', etapaDestinoId: 'e1' });
+    await devolver({ motivoId: 'm2', comentario: OK, etapaDestinoId: 'e1' });
     expect(repo.doc).toMatchObject({
       estado: 'DEVUELTO',
       etapaActualId: 'e1',
@@ -394,7 +402,7 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
   });
 
   it('a la oficina de origen queda a cargo del registrador si sigue activo', async () => {
-    await devolver({ motivoId: 'm2', comentario: 'Falta', etapaDestinoId: null });
+    await devolver({ motivoId: 'm2', comentario: OK, etapaDestinoId: null });
     expect(repo.doc).toMatchObject({
       estado: 'DEVUELTO',
       etapaActualId: null,
@@ -406,17 +414,17 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
 
   it('si el registrador está inactivo o no existe, pasa a quienes pueden editar en la oficina de origen (BR-41)', async () => {
     repo.usuarios.set('ana', { ...repo.usuarios.get('ana')!, activo: false });
-    await devolver({ motivoId: 'm2', comentario: 'Falta', etapaDestinoId: null });
+    await devolver({ motivoId: 'm2', comentario: OK, etapaDestinoId: null });
     expect(repo.doc.responsableUsuarioId).toBeNull();
     expect(avisosDe('DEVUELTO')).toEqual(['ana', 'rosa']);
     repo.usuarios.delete('ana');
     repo.doc = documento({ etapaActualId: 'e2' });
-    await devolver({ motivoId: 'm2', comentario: 'Falta', etapaDestinoId: null });
+    await devolver({ motivoId: 'm2', comentario: OK, etapaDestinoId: null });
     expect(repo.doc.responsableUsuarioId).toBeNull();
   });
 
   it('exige motivo, comentario y destino; el destino debe ser una etapa anterior que aplique', async () => {
-    const base = { motivoId: 'm2', comentario: 'x', etapaDestinoId: 'e1' };
+    const base = { motivoId: 'm2', comentario: OK, etapaDestinoId: 'e1' };
     await expect(devolver({ ...base, motivoId: 'm3' })).rejects.toThrow(
       'La devolución exige un motivo',
     );
@@ -441,7 +449,7 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
 
   describe('reenviar', () => {
     const reenviar = (actor: ActorDocumento, p = permisos) =>
-      servicio.reenviar('doc', 'ADMINISTRATIVO', { comentario: 'Listo' }, actor, p);
+      servicio.reenviar('doc', 'ADMINISTRATIVO', { comentario: OK }, actor, p);
     const devuelto = (extra: Partial<DocumentoDetalle>) => {
       repo.doc = documento({ estado: 'DEVUELTO', ...extra });
     };
@@ -452,7 +460,7 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
       expect(repo.doc).toMatchObject({ estado: 'EN_TRAMITE', etapaActualId: 'e1' });
       expect(repo.doc.oficinaIngresoEn).toEqual(reloj.ahora());
       expect(avisosDe('ASIGNADO')).toEqual(['luis', 'tomas']);
-      expect(repo.movimientos[0]).toMatchObject({ accion: 'REENVIAR', comentario: 'Listo' });
+      expect(repo.movimientos[0]).toMatchObject({ accion: 'REENVIAR', comentario: OK });
     });
 
     it('desde la oficina de origen entra en la primera etapa que aplique', async () => {
@@ -474,8 +482,25 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
         monto: '8000.00',
         responsableUsuarioId: 'sofia',
       });
-      await servicio.reenviar('doc', 'VALOR', {}, quien('sofia', 'ger', ['apr']), permisos);
+      await servicio.reenviar(
+        'doc',
+        'VALOR',
+        { comentario: OK },
+        quien('sofia', 'ger', ['apr']),
+        permisos,
+      );
       expect(repo.doc.etapaActualId).toBe('e4');
+    });
+
+    it('exige un comentario de al menos 20 caracteres (BR-33)', async () => {
+      devuelto({ responsableUsuarioId: 'ana' });
+      const ana = quien('ana', 'mesa', []);
+      await expect(
+        servicio.reenviar('doc', 'ADMINISTRATIVO', { comentario: 'Corregido' }, ana, permisos),
+      ).rejects.toThrow('al menos 20 caracteres');
+      await expect(servicio.reenviar('doc', 'ADMINISTRATIVO', {}, ana, permisos)).rejects.toThrow(
+        'El reenvío exige un comentario',
+      );
     });
 
     it('solo reenvía quien lo tiene a cargo', async () => {
@@ -496,10 +521,16 @@ describe('TEC: devolver y reenviar (BR-35, BR-41, BR-49, BR-52)', () => {
   });
 });
 
-describe('TEC: reasignar y archivar (BR-36, BR-37, BR-40, BR-41, BR-49)', () => {
+describe('TEC: reasignar y archivar (BR-33, BR-36, BR-40, BR-41, BR-49)', () => {
   const marta = quien('marta', 'leg', ['apr']);
   const reasignar = (destino: unknown, actor = marta) =>
-    servicio.reasignar('doc', 'ADMINISTRATIVO', { usuarioDestinoId: destino }, actor, permisos);
+    servicio.reasignar(
+      'doc',
+      'ADMINISTRATIVO',
+      { usuarioDestinoId: destino, comentario: OK },
+      actor,
+      permisos,
+    );
 
   it('el jefe asigna sin reiniciar el plazo y avisa al usuario', async () => {
     await reasignar('tomas');
@@ -519,12 +550,16 @@ describe('TEC: reasignar y archivar (BR-36, BR-37, BR-40, BR-41, BR-49)', () => 
     await expect(reasignar('tomas')).rejects.toBeInstanceOf(ErrorDeTransicion);
   });
 
-  it('no asigna a quien la segregación de funciones bloquea (BR-37)', async () => {
+  it('asigna también a quien aprobó la etapa anterior y exige el comentario (BR-33)', async () => {
     repo.previos = [
       { accion: 'REGISTRAR', usuarioId: 'ana' },
       { accion: 'APROBAR', usuarioId: 'tomas' },
     ];
-    await expect(reasignar('tomas')).rejects.toBeInstanceOf(ErrorDeRegla);
+    await reasignar('tomas');
+    expect(repo.doc.responsableUsuarioId).toBe('tomas');
+    await expect(
+      servicio.reasignar('doc', 'ADMINISTRATIVO', { usuarioDestinoId: 'tomas' }, marta, permisos),
+    ).rejects.toThrow('La reasignación exige un comentario');
   });
 
   it('sin etapa, solo a quienes pueden editar en la oficina de origen', async () => {
@@ -550,9 +585,9 @@ describe('TEC: reasignar y archivar (BR-36, BR-37, BR-40, BR-41, BR-49)', () => 
 
   it('archiva solo un documento finalizado (BR-40)', async () => {
     repo.doc = documento({ estado: 'FINALIZADO', etapaActualId: null, etapaActual: null });
-    await servicio.archivar('doc', 'ADMINISTRATIVO', { comentario: 'Cerrado' }, marta, permisos);
+    await servicio.archivar('doc', 'ADMINISTRATIVO', { comentario: OK }, marta, permisos);
     expect(repo.doc.estado).toBe('ARCHIVADO');
-    expect(repo.movimientos[0]).toMatchObject({ accion: 'ARCHIVAR', comentario: 'Cerrado' });
+    expect(repo.movimientos[0]).toMatchObject({ accion: 'ARCHIVAR', comentario: OK });
     await expect(servicio.archivar('doc', 'ADMINISTRATIVO', {}, marta, permisos)).rejects.toThrow(
       'terminal',
     );
@@ -720,7 +755,7 @@ describe('TEC: anular (BR-03, BR-39, BR-40, BR-51)', () => {
 
   it('también anula un documento devuelto sin etapa', async () => {
     repo.doc = documento({ estado: 'DEVUELTO', etapaActualId: null, etapaActual: null });
-    await anular({ motivoId: 'm4', comentario: 'x' });
+    await anular({ motivoId: 'm4', comentario: OK });
     expect(repo.doc.estado).toBe('ANULADO');
   });
 
@@ -734,11 +769,11 @@ describe('TEC: anular (BR-03, BR-39, BR-40, BR-51)', () => {
 
   it('un documento finalizado o en estado terminal no se anula (BR-40, BR-51)', async () => {
     repo.doc = documento({ estado: 'FINALIZADO', etapaActualId: null, etapaActual: null });
-    await expect(anular({ motivoId: 'm4', comentario: 'x' })).rejects.toThrow(
+    await expect(anular({ motivoId: 'm4', comentario: OK })).rejects.toThrow(
       'Un documento finalizado no se puede anular',
     );
     repo.doc = documento({ estado: 'ARCHIVADO', etapaActualId: null, etapaActual: null });
-    await expect(anular({ motivoId: 'm4', comentario: 'x' })).rejects.toThrow('terminal');
+    await expect(anular({ motivoId: 'm4', comentario: OK })).rejects.toThrow('terminal');
     expect(repo.movimientos).toHaveLength(0);
   });
 });

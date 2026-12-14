@@ -347,25 +347,28 @@ for (let i = 0; i < 110; i++) {
     await mover(quien.id, t.ruta[indice]);
     return quien.s('POST', `/documentos/${segmento}/${info.id}/acciones/${accion}`, cuerpo);
   };
-  for (let p = 0; p < pasos; p++) await actuar(p, 'aprobar', { comentario: 'Conforme' });
+  for (let p = 0; p < pasos; p++)
+    await actuar(p, 'aprobar', { comentario: 'Conforme con el trámite realizado' });
   if (meta === 'devolver') {
     await actuar(pasos, 'devolver', {
       motivoId: uno(motivos.DEVOLUCION),
-      comentario: 'Revisar y volver a enviar',
+      comentario: 'Revisar el documento y volver a enviarlo',
       etapaDestinoId: null,
     });
   } else if (meta === 'rechazar') {
     await actuar(pasos, 'rechazar', {
       motivoId: uno(motivos.RECHAZO),
-      comentario: 'No se puede atender',
+      comentario: 'No se puede atender esta solicitud',
     });
   } else if (meta === 'anular') {
     await admin('POST', `/documentos/${segmento}/${info.id}/acciones/anular`, {
       motivoId: uno(motivos.ANULACION),
-      comentario: 'Se anula el registro',
+      comentario: 'Se anula el registro por error de captura',
     });
   } else if (meta === 'archivar') {
-    await admin('POST', `/documentos/${segmento}/${info.id}/acciones/archivar`, {});
+    await admin('POST', `/documentos/${segmento}/${info.id}/acciones/archivar`, {
+      comentario: 'Se archiva el documento finalizado',
+    });
   }
   info.final = meta;
 }

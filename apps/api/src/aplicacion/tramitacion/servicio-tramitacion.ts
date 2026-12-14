@@ -1,10 +1,11 @@
-import type { AccionTramite, CategoriaDocumento, EstadoDocumento } from '@sgd/shared';
-import { calcularVencimiento } from '../../dominio/documentos/plazo.js';
 import {
-  aprobadorDeLaEtapaAnterior,
-  etapaAplica,
-  siguienteEtapa,
-} from '../../dominio/documentos/tramitacion.js';
+  MIN_COMENTARIO_TRAMITE as MIN_COMENTARIO,
+  type AccionTramite,
+  type CategoriaDocumento,
+  type EstadoDocumento,
+} from '@sgd/shared';
+import { calcularVencimiento } from '../../dominio/documentos/plazo.js';
+import { etapaAplica, siguienteEtapa } from '../../dominio/documentos/tramitacion.js';
 import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import type { Bitacora, Transaccion, UnidadDeTrabajo } from '../bitacora/puertos.js';
@@ -204,6 +205,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       ? entrada.comentario.trim()
       : null;
 
+  /** Toda acción de trámite exige un comentario de al menos {@link MIN_COMENTARIO} caracteres. */
   const exigeComentario = (comentario: string | null, sujeto: string) => {
     if (!comentario) {
       throw new ErrorDeValidacion(
@@ -211,28 +213,24 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
         `${sujeto} exige un comentario`,
       );
     }
+    if (comentario.length < MIN_COMENTARIO) {
+      throw new ErrorDeValidacion(
+        [
+          detalle(
+            'comentario',
+            'muy_corto',
+            `El comentario debe tener al menos ${MIN_COMENTARIO} caracteres.`,
+          ),
+        ],
+        `${sujeto} exige un comentario de al menos ${MIN_COMENTARIO} caracteres`,
+      );
+    }
     return comentario;
   };
 
-  async function segregacion(c: Contexto, usuarioId: string): Promise<string | null> {
-    if (c.doc.categoria === 'VALOR' && c.doc.creadoPor === usuarioId) {
-      return 'Segregación de funciones: registró el documento';
-    }
-    const movs = await tramitacion.movimientosTx(c.tx, c.doc.id);
-    if (aprobadorDeLaEtapaAnterior(movs) === usuarioId) {
-      return 'Segregación de funciones: aprobó la etapa anterior';
-    }
-    return null;
-  }
-
   async function aprobar(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
     const etapa = exigeActuarEnEtapa(c);
-    const impedido = await segregacion(c, c.actor.usuarioId);
-    if (impedido) throw new ErrorSinPermiso(impedido);
-    const comentario = comentarioDe(entrada);
-    if (etapa.requiereComentario && !comentario) {
-      throw new ErrorDeRegla('BR-33', 'La etapa exige un comentario');
-    }
+    const comentario = exigeComentario(comentarioDe(entrada), 'La aprobación');
     for (const clave of etapa.camposRequeridos) {
       if (vacio(valorDeCampo(c.doc, clave))) {
         throw new ErrorDeRegla('BR-33', `Falta el campo requerido ${clave}`);
@@ -390,7 +388,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     if (!aCargo(c.doc, c.actor, puedeEditar)) {
       throw new ErrorSinPermiso('El documento no está a su cargo.');
     }
-    const comentario = comentarioDe(entrada);
+    const comentario = exigeComentario(comentarioDe(entrada), 'El reenvío');
     // Entra en la etapa de destino, o en la primera que aplique si venía de la oficina de origen;
     // si la de destino era una adicional que ya no aplica, en la siguiente que aplique (BR-38).
     const previa = c.etapa;
@@ -421,6 +419,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     if (jefe !== actor.usuarioId) {
       throw new ErrorSinPermiso('Solo el jefe de la oficina actual puede asignar el documento.');
     }
+    const comentario = exigeComentario(comentarioDe(entrada), 'La reasignación');
     const destinoId = entrada.usuarioDestinoId;
     const destino =
       typeof destinoId === 'string'
@@ -446,8 +445,6 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
           'El usuario de destino no tiene el rol de la etapa',
         );
       }
-      const impedido = doc.estado === 'EN_TRAMITE' ? await segregacion(c, destino.id) : null;
-      if (impedido) throw new ErrorDeRegla('BR-37', impedido);
     } else {
       const editores = await tramitacion.usuariosConPermisoTx(
         c.tx,
@@ -480,7 +477,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
         oficinaVenceEn: doc.oficinaVenceEn,
         semaforo: doc.semaforo,
       },
-      movimiento: movimientoBase(c.etapa, 'REASIGNAR', doc.estado, comentarioDe(entrada), {
+      movimiento: movimientoBase(c.etapa, 'REASIGNAR', doc.estado, comentario, {
         usuarioDestinoId: destino.id,
         areaId: doc.areaActualId,
       }),
@@ -505,9 +502,10 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   }
 
   function archivar(c: Contexto, entrada: Record<string, unknown>): Resultado {
+    const comentario = exigeComentario(comentarioDe(entrada), 'El archivo');
     return {
       cambio: terminal('ARCHIVADO'),
-      movimiento: movimientoBase(null, 'ARCHIVAR', 'ARCHIVADO', comentarioDe(entrada)),
+      movimiento: movimientoBase(null, 'ARCHIVAR', 'ARCHIVADO', comentario),
       avisos: [],
       despues: { estado: 'ARCHIVADO' },
     };
