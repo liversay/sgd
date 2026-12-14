@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { EdicionDeRegistro } from '@/components/edicion';
 import { useInterfaz } from '@/components/interfaz';
 import { Pagina, Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
@@ -159,6 +160,7 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
   const cliente = useQueryClient();
   const detalle = useQuery({ queryKey: ['expediente', id], queryFn: () => detalleExpediente(id) });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['expediente', id] });
+  const [editando, setEditando] = useState(false);
   const vinculo = useMutation({
     mutationFn: (v: { documentoId: string; numero: string; activo: boolean }) =>
       cambiarVinculo(id, v.documentoId, { activo: v.activo }),
@@ -219,6 +221,11 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
         <Badge variant={d.activo ? 'success' : 'secondary'}>
           {d.activo ? 'Activo' : 'Inactivo'}
         </Badge>
+        {edita && !editando && (
+          <Button variant="secondary" tamano="compacto" onClick={() => setEditando(true)}>
+            Editar datos
+          </Button>
+        )}
         {edita && (
           <Button
             variant={d.activo ? 'warning' : 'secondary'}
@@ -230,6 +237,22 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
         )}
       </div>
       {d.descripcion && <p>{d.descripcion}</p>}
+      {editando && (
+        <EdicionDeRegistro
+          nombre={d.codigo}
+          campos={[
+            { clave: 'titulo', etiqueta: 'Título', obligatorio: true, maximo: 200 },
+            { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'texto_largo', maximo: 2000 },
+          ]}
+          inicial={{ titulo: d.titulo, descripcion: d.descripcion ?? '' }}
+          guardar={(c) => editarExpediente(id, c)}
+          alGuardar={async () => {
+            await refrescar();
+            await cliente.invalidateQueries({ queryKey: ['expedientes'] });
+          }}
+          alCerrar={() => setEditando(false)}
+        />
+      )}
       {d.documentos.length === 0 ? (
         <p className="text-muted-foreground">Este expediente no tiene documentos.</p>
       ) : (

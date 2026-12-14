@@ -58,10 +58,8 @@ export const detalleExpediente = (id: string) =>
   pedir<DetalleExpediente>('GET', `/expedientes/${id}?incluirDesvinculados=true`);
 export const crearExpediente = (c: { titulo: string; descripcion?: string }) =>
   pedir<Expediente>('POST', '/expedientes', c);
-export const editarExpediente = (
-  id: string,
-  c: { titulo?: string; descripcion?: string | null; activo?: boolean },
-) => pedir<Expediente>('PATCH', `/expedientes/${id}`, c);
+export const editarExpediente = (id: string, c: Record<string, unknown>) =>
+  pedir<Expediente>('PATCH', `/expedientes/${id}`, c);
 export const vincularDocumento = (id: string, documentoId: string, relacion: RelacionExpediente) =>
   pedir<unknown>('POST', `/expedientes/${id}/documentos`, { documentoId, relacion });
 export const cambiarVinculo = (

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { EdicionDeRegistro } from '@/components/edicion';
 import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +43,7 @@ export function SeccionUsuarios({
   const areas = useQuery({ queryKey: ['administracion', 'areas'], queryFn: listarAreas });
   const [temporal, setTemporal] = useState<Temporal | null>(null);
   const formulario = useFormulario();
+  const [editado, setEditado] = useState<Usuario | null>(null);
   const refrescar = async () => {
     await cliente.invalidateQueries({ queryKey: ['administracion', 'usuarios'] });
     await cliente.invalidateQueries({ queryKey: ['seguridad', 'usuarios'] });
@@ -149,6 +151,7 @@ export function SeccionUsuarios({
         <EstadoVacio texto="Todavía no hay usuarios." />
       ) : (
         <TablaUsuarios
+          alEditar={setEditado}
           filas={usuarios}
           puedeEditar={puedeEditar}
           pendiente={cambiar.pendiente || desbloquear.pendiente || restablecer.pendiente}
@@ -157,6 +160,38 @@ export function SeccionUsuarios({
           alCambiar={(u) =>
             void cambiar.pedir({ id: u.id, nombre: u.nombreCompleto, activo: !u.activo })
           }
+        />
+      )}
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={editado.nombreCompleto}
+          campos={[
+            {
+              clave: 'nombreCompleto',
+              etiqueta: 'Nombre completo',
+              obligatorio: true,
+              maximo: 150,
+            },
+            { clave: 'cargo', etiqueta: 'Cargo', maximo: 100 },
+            {
+              clave: 'areaId',
+              etiqueta: 'Oficina',
+              tipo: 'lista',
+              ayuda: 'Define qué ve con los permisos limitados a su oficina.',
+              opciones: (areas.data ?? [])
+                .filter((a) => a.activo || a.id === editado.areaId)
+                .map((a) => ({ valor: a.id, etiqueta: `${a.codigo} · ${a.nombre}` })),
+            },
+          ]}
+          inicial={{
+            nombreCompleto: editado.nombreCompleto,
+            cargo: editado.cargo ?? '',
+            areaId: editado.areaId ?? '',
+          }}
+          guardar={(c) => editarUsuario(editado.id, c)}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
         />
       )}
       {puedeCrear && (
@@ -228,6 +263,7 @@ function TablaUsuarios({
   alDesbloquear,
   alRestablecer,
   alCambiar,
+  alEditar,
 }: {
   filas: Usuario[];
   puedeEditar: boolean;
@@ -235,6 +271,7 @@ function TablaUsuarios({
   alDesbloquear: (u: Usuario) => void;
   alRestablecer: (u: Usuario) => void;
   alCambiar: (u: Usuario) => void;
+  alEditar: (u: Usuario) => void;
 }) {
   const {
     orden,
@@ -275,6 +312,9 @@ function TablaUsuarios({
             <Td>
               {puedeEditar && (
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" tamano="compacto" onClick={() => alEditar(u)}>
+                    Editar <span className="sr-only">a {u.nombreCompleto}</span>
+                  </Button>
                   {bloqueado(u) && (
                     <Button
                       variant="secondary"
