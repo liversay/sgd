@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import {
   createContext,
   useCallback,
@@ -130,7 +131,7 @@ function DialogoConfirmacion({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1020]/45 p-4 backdrop-blur-[2px]"
       onKeyDown={teclado}
     >
       <div
@@ -139,20 +140,25 @@ function DialogoConfirmacion({
         aria-modal="true"
         aria-labelledby="dialogo-titulo"
         aria-describedby={mensaje ? 'dialogo-mensaje' : undefined}
-        className={cn(
-          'bg-background w-full max-w-xl border-2 border-foreground p-6',
-          peligro && 'border-t-[10px] border-t-destructive',
-        )}
+        className="bg-card entrar w-full max-w-md rounded-xl p-6 shadow-md"
       >
-        <h2 id="dialogo-titulo" className="text-2xl">
+        {peligro && (
+          <span
+            aria-hidden="true"
+            className="bg-destructive-suave text-destructive mb-4 grid size-11 place-items-center rounded-full"
+          >
+            <TriangleAlert className="size-5" />
+          </span>
+        )}
+        <h2 id="dialogo-titulo" className="text-lg">
           {titulo}
         </h2>
         {mensaje && (
-          <div id="dialogo-mensaje" className="mt-3 text-lg">
+          <div id="dialogo-mensaje" className="text-muted-foreground mt-2 text-sm">
             {mensaje}
           </div>
         )}
-        <div className="mt-6 flex flex-wrap gap-4">
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
           <Button variant="secondary" onClick={() => alResponder(false)}>
             {cancelar}
           </Button>
@@ -165,38 +171,48 @@ function DialogoConfirmacion({
   );
 }
 
-const ESTILO_AVISO: Record<TipoAviso, { marco: string; titulo: string; rol: 'status' | 'alert' }> =
-  {
-    exito: { marco: 'border-success', titulo: 'Hecho', rol: 'status' },
-    info: { marco: 'border-primary', titulo: 'Información', rol: 'status' },
-    error: { marco: 'border-destructive', titulo: 'No se pudo completar', rol: 'alert' },
-  };
+const ESTILO_AVISO: Record<
+  TipoAviso,
+  { icono: typeof Info; color: string; titulo: string; rol: 'status' | 'alert' }
+> = {
+  exito: { icono: CircleCheck, color: 'text-success', titulo: 'Hecho', rol: 'status' },
+  info: { icono: Info, color: 'text-primary', titulo: 'Información', rol: 'status' },
+  error: {
+    icono: CircleAlert,
+    color: 'text-destructive',
+    titulo: 'No se pudo completar',
+    rol: 'alert',
+  },
+};
 
-/** Lugar fijo, arriba del contenido, donde se informa el resultado de cada acción. */
+/** Los resultados de cada acción, como notas flotantes abajo a la derecha. */
 export function ZonaAvisos() {
   const { avisos, cerrarAviso } = useInterfaz();
   if (avisos.length === 0) return null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="fixed right-6 bottom-6 z-40 flex w-[24rem] max-w-[calc(100vw-3rem)] flex-col gap-3">
       {avisos.map((a) => {
         const e = ESTILO_AVISO[a.tipo];
+        const Icono = e.icono;
         return (
           <div
             key={a.id}
             role={e.rol}
-            className={cn('flex items-start justify-between gap-4 border-[5px] p-4', e.marco)}
+            className="tarjeta entrar flex items-start gap-3 p-4 shadow-md"
           >
-            <div>
-              <p className="text-lg font-bold">{e.titulo}</p>
-              <p>{a.texto}</p>
+            <Icono aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', e.color)} />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{e.titulo}</p>
+              <p className="text-muted-foreground text-sm">{a.texto}</p>
             </div>
-            <Button
-              variant="link"
+            <button
+              type="button"
               onClick={() => cerrarAviso(a.id)}
               aria-label={`Cerrar el aviso: ${a.texto}`}
+              className="text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer rounded-md p-1"
             >
-              Cerrar
-            </Button>
+              <X aria-hidden="true" className="size-4" />
+            </button>
           </div>
         );
       })}

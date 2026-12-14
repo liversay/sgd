@@ -42,7 +42,7 @@ export function DetalleTipo({
 
   return (
     <PanelDetalle titulo={`${tipo.codigo} · ${tipo.nombre}`} {...(alCerrar && { alCerrar })}>
-      <div className="bg-muted flex flex-wrap items-center justify-between gap-4 p-4">
+      <div className="tarjeta flex flex-wrap items-center justify-between gap-4 p-4">
         <span>
           Confidencial por defecto: <strong>{tipo.confidencialPorDefecto ? 'sí' : 'no'}</strong>
           <span className="text-muted-foreground block">Solo afecta a los registros nuevos.</span>

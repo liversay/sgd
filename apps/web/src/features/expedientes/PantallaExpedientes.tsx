@@ -248,7 +248,7 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
           <tbody>
             {d.documentos.map((x) => (
               <tr key={x.id}>
-                <Td className="font-bold">{x.numero}</Td>
+                <Td className="font-semibold">{x.numero}</Td>
                 <Td>{x.tipo.nombre}</Td>
                 <Td>{RELACION[x.relacion]}</Td>
                 <Td>
@@ -393,7 +393,7 @@ function TablaExpedientes({
       <tbody>
         {ordenadas.map((e) => (
           <tr key={e.id}>
-            <Td className="font-bold">{e.codigo}</Td>
+            <Td className="font-semibold">{e.codigo}</Td>
             <Td>{e.titulo}</Td>
             <Td>
               <Badge variant={e.activo ? 'success' : 'secondary'}>
@@ -443,7 +443,7 @@ export function PantallaExpedientes() {
         <form
           aria-label="Buscar expedientes"
           noValidate
-          className="bg-muted flex flex-wrap items-end gap-4 p-4"
+          className="tarjeta flex flex-wrap items-end gap-4 p-5"
           onSubmit={(e) => {
             e.preventDefault();
             setQ(borrador);

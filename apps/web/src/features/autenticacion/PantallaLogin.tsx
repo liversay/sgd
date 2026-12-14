@@ -29,12 +29,16 @@ export function PantallaLogin() {
   }
 
   return (
-    <div className="flex max-w-xl flex-col gap-6">
-      <h1 className="text-4xl">Iniciar sesión</h1>
-      <p className="text-lg">Entre con el correo y la contraseña que le dio el administrador.</p>
+    <div className="entrar flex flex-col gap-6">
+      <div className="flex flex-col gap-1.5">
+        <h1 className="text-2xl">Iniciar sesión</h1>
+        <p className="text-muted-foreground">
+          Entre con el correo y la contraseña que le dio el administrador.
+        </p>
+      </div>
       <ResumenErrores errores={errores} version={intento} />
       {/* `post` y `noValidate`: si el script fallara, las credenciales no deben acabar en la URL; los errores los muestra la pantalla. */}
-      <form method="post" noValidate onSubmit={enviar} className="flex flex-col gap-6">
+      <form method="post" noValidate onSubmit={enviar} className="tarjeta flex flex-col gap-5 p-6">
         <Campo id="email" etiqueta="Correo electrónico" error={errores.email}>
           {(p) => <Input {...p} name="email" type="email" autoComplete="username" />}
         </Campo>
@@ -42,11 +46,14 @@ export function PantallaLogin() {
           {(p) => <Input {...p} name="password" type="password" autoComplete="current-password" />}
         </Campo>
         {error && (
-          <p role="alert" className="border-destructive border-l-[5px] pl-3 font-bold">
+          <p
+            role="alert"
+            className="bg-destructive-suave text-destructive rounded-md px-3 py-2 font-medium"
+          >
             {error.message}
           </p>
         )}
-        <Button type="submit" disabled={isPending} className="self-start">
+        <Button type="submit" disabled={isPending}>
           {isPending ? 'Entrando…' : 'Iniciar sesión'}
         </Button>
       </form>

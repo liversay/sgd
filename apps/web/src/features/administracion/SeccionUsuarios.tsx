@@ -132,10 +132,10 @@ export function SeccionUsuarios({
   return (
     <Seccion2 id="titulo-usuarios" titulo="Usuarios">
       {temporal && (
-        <div role="status" className="border-primary flex flex-col gap-2 border-[5px] p-4">
+        <div role="status" className="tarjeta bg-primary-suave flex flex-col gap-2 p-5">
           <p>
             Contraseña temporal de {temporal.para}:{' '}
-            <code className="text-lg font-bold">{temporal.contrasena}</code>
+            <code className="text-base font-semibold">{temporal.contrasena}</code>
           </p>
           <p className="text-muted-foreground">
             Se muestra una sola vez. Entréguela a la persona: deberá cambiarla al iniciar sesión.
@@ -160,7 +160,7 @@ export function SeccionUsuarios({
         />
       )}
       {puedeCrear && (
-        <div className="flex max-w-xl flex-col gap-4">
+        <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo usuario</h3>
           <ResumenErrores errores={formulario.errores} version={formulario.intento} />
           <form

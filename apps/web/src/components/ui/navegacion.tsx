@@ -8,25 +8,30 @@ export type Miga = { texto: string; alIr?: () => void };
 export function Migas({ items }: { items: Miga[] }) {
   return (
     <nav aria-label="Migas de pan">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
+      <ol className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]">
         {items.map((m, i) => {
           const ultima = i === items.length - 1;
           return (
             <li key={m.texto} className="flex items-center gap-2">
               {ultima || !m.alIr ? (
-                <span aria-current={ultima ? 'page' : undefined}>{m.texto}</span>
+                <span
+                  aria-current={ultima ? 'page' : undefined}
+                  className={ultima ? 'text-foreground font-medium' : undefined}
+                >
+                  {m.texto}
+                </span>
               ) : (
                 <button
                   type="button"
                   onClick={m.alIr}
-                  className="text-primary hover:text-primary-hover underline underline-offset-[0.18em]"
+                  className="hover:text-foreground cursor-pointer"
                 >
                   {m.texto}
                 </button>
               )}
               {!ultima && (
                 <span aria-hidden="true" className="text-muted-foreground">
-                  ›
+                  /
                 </span>
               )}
             </li>
@@ -73,7 +78,11 @@ export function Pestanas({
   };
   return (
     <div>
-      <div role="tablist" aria-label={etiqueta} className="border-border flex flex-wrap border-b-2">
+      <div
+        role="tablist"
+        aria-label={etiqueta}
+        className="border-border flex flex-wrap gap-1 border-b"
+      >
         {pestanas.map((p, i) => {
           const seleccionada = p.id === activa;
           return (
@@ -91,10 +100,10 @@ export function Pestanas({
               onClick={() => alCambiar(p.id)}
               onKeyDown={(e) => mover(e, i)}
               className={cn(
-                '-mb-0.5 min-h-11 border-2 px-4 py-2 text-base',
+                '-mb-px cursor-pointer border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors',
                 seleccionada
-                  ? 'border-border border-b-background bg-background font-bold'
-                  : 'bg-muted text-primary hover:text-primary-hover border-transparent underline underline-offset-[0.18em]',
+                  ? 'border-primary text-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:border-input border-transparent',
               )}
             >
               {p.etiqueta}

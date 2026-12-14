@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Tabla de datos de GOV.UK: encabezado en negrita con línea gruesa y filas separadas por una línea fina. */
+/** Tabla de datos en tarjeta: encabezado suave y filas que se resaltan al pasar. */
 export function Tabla({
   titulo,
   children,
@@ -13,8 +13,13 @@ export function Tabla({
   className?: string;
 }) {
   return (
-    <div className="overflow-x-auto" role="region" aria-label={titulo} tabIndex={0}>
-      <table className={cn('w-full border-collapse text-left text-base', className)}>
+    <div className="tarjeta overflow-x-auto" role="region" aria-label={titulo} tabIndex={0}>
+      <table
+        className={cn(
+          'w-full border-collapse text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-[#f9fafc] [&_tbody_tr:last-child>*]:border-b-0',
+          className,
+        )}
+      >
         <caption className="sr-only">{titulo}</caption>
         {children}
       </table>
@@ -22,18 +27,17 @@ export function Tabla({
   );
 }
 
+const encabezado =
+  'bg-[#f9fafc] border-border text-muted-foreground border-b px-4 py-3 align-bottom text-xs font-semibold whitespace-nowrap';
+
 export const Th = ({ children, className, ...props }: React.ComponentProps<'th'>) => (
-  <th
-    scope="col"
-    className={cn('border-foreground border-b-2 px-3 py-2 align-bottom font-bold', className)}
-    {...props}
-  >
+  <th scope="col" className={cn(encabezado, className)} {...props}>
     {children}
   </th>
 );
 
 export const Td = ({ className, ...props }: React.ComponentProps<'td'>) => (
-  <td className={cn('border-border border-b px-3 py-2.5 align-top', className)} {...props} />
+  <td className={cn('border-border border-b px-4 py-3 align-middle', className)} {...props} />
 );
 
 export type Orden = { clave: string; direccion: 'ascending' | 'descending' } | null;
@@ -52,18 +56,17 @@ export function ThOrdenable({
 }) {
   const activo = orden?.clave === clave ? orden.direccion : 'none';
   return (
-    <th
-      scope="col"
-      aria-sort={activo}
-      className="border-foreground border-b-2 px-3 py-2 align-bottom font-bold"
-    >
+    <th scope="col" aria-sort={activo} className={encabezado}>
       <button
         type="button"
         onClick={() => alOrdenar(clave)}
-        className="text-primary hover:text-primary-hover inline-flex items-center gap-1 font-bold underline underline-offset-[0.18em]"
+        className={cn(
+          'hover:text-foreground inline-flex cursor-pointer items-center gap-1.5 font-semibold',
+          activo !== 'none' && 'text-primary',
+        )}
       >
         {children}
-        <span aria-hidden="true" className="text-muted-foreground text-sm no-underline">
+        <span aria-hidden="true" className="text-[0.625rem]">
           {activo === 'ascending' ? '▲' : activo === 'descending' ? '▼' : '↕'}
         </span>
       </button>

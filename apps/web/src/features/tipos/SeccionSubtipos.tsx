@@ -133,7 +133,7 @@ export function SeccionSubtipos({
         )}
       </EstadosConsulta>
       {puedeCrear && (
-        <div className="flex max-w-xl flex-col gap-4">
+        <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <ResumenErrores errores={formulario.errores} version={formulario.intento} />
           <form
             onSubmit={enviar}

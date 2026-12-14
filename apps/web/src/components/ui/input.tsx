@@ -1,13 +1,25 @@
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Borde de 2 px negro, sin radio: el campo de GOV.UK. El error lo marca en rojo. */
+/** Campo de texto: borde fino, radio suave y halo del color de acción al enfocar. */
 export const campo =
-  'block min-h-11 w-full min-w-0 border-2 border-input bg-background px-2.5 py-1.5 text-base ' +
-  'disabled:bg-muted disabled:text-muted-foreground aria-[invalid=true]:border-destructive';
+  'block min-h-10 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none ' +
+  'transition-[border-color,box-shadow] duration-150 hover:border-muted-foreground/50 ' +
+  'focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none ' +
+  'disabled:bg-muted disabled:text-muted-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/15';
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
-  return <input data-slot="input" className={cn(campo, className)} {...props} />;
+  return (
+    <input
+      data-slot="input"
+      className={cn(
+        campo,
+        'file:bg-muted file:mr-3 file:rounded-sm file:border-0 file:px-3 file:py-1 file:text-sm file:font-medium',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export function Textarea({ className, rows = 4, ...props }: ComponentProps<'textarea'>) {

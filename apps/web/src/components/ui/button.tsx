@@ -3,19 +3,18 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 /*
- * Botones del SGD (patrón GOV.UK): primario azul sólido, secundario gris y de advertencia rojo,
- * este último solo para acciones críticas. Todos con una base de 2 px que da relieve sin sombra difusa.
- * `default` y `outline` son los nombres heredados de shadcn: equivalen a primario y secundario.
+ * Botones del SGD: primario sólido, secundario blanco con borde y de advertencia rojo, este último
+ * solo para acciones críticas. `default` y `outline` son los nombres heredados de shadcn.
  */
 const base =
-  'inline-flex min-h-11 items-center justify-center px-4 py-2 text-base leading-tight font-bold whitespace-nowrap select-none ' +
-  'border-2 border-transparent transition-colors disabled:pointer-events-none disabled:opacity-50 ' +
-  'active:translate-y-0.5 active:shadow-none';
+  'inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold whitespace-nowrap select-none ' +
+  'cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.98] ' +
+  'disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0';
 
 const primario =
-  'bg-primary text-primary-foreground shadow-[0_2px_0_#0b2a4a] hover:bg-primary-hover';
+  'border-transparent bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover';
 const secundario =
-  'bg-secondary text-secondary-foreground shadow-[0_2px_0_#929191] hover:bg-secondary-hover';
+  'border-input bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary-hover';
 
 const buttonVariants = cva(base, {
   variants: {
@@ -24,12 +23,13 @@ const buttonVariants = cva(base, {
       primary: primario,
       outline: secundario,
       secondary: secundario,
-      warning: 'bg-destructive text-white shadow-[0_2px_0_#55150b] hover:bg-destructive-hover',
-      link: 'min-h-0 border-0 bg-transparent p-0 font-normal text-primary underline underline-offset-[0.18em] shadow-none hover:text-primary-hover active:translate-y-0',
+      warning:
+        'border-destructive/30 bg-destructive-suave text-destructive hover:border-destructive hover:bg-destructive hover:text-white',
+      link: 'h-auto border-0 bg-transparent p-0 font-medium text-primary underline-offset-4 hover:underline active:scale-100',
     },
     tamano: {
       normal: '',
-      compacto: 'min-h-9 px-3 py-1 text-sm',
+      compacto: 'h-8 px-3 text-[0.8125rem]',
     },
   },
   defaultVariants: { variant: 'default', tamano: 'normal' },

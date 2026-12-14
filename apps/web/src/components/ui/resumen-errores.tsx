@@ -36,12 +36,12 @@ export function ResumenErrores({
       role="alert"
       tabIndex={-1}
       aria-labelledby="resumen-errores-titulo"
-      className="border-destructive border-[5px] p-4 outline-none"
+      className="border-destructive/25 bg-destructive-suave entrar rounded-lg border p-4 outline-none"
     >
-      <h2 id="resumen-errores-titulo" className="text-xl">
+      <h2 id="resumen-errores-titulo" className="text-destructive text-base">
         {titulo}
       </h2>
-      <ul className="mt-2 flex flex-col gap-1 font-bold">
+      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm">
         {claves.map((id) => (
           <li key={id}>
             <a href={`#${id}`} onClick={ir(id)} className="text-destructive">

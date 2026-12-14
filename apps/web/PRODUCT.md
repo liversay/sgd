@@ -22,7 +22,7 @@ Sistema interno de oficina. Idioma: español (Panamá). Fechas en hora de Panam�
 Pantallas existentes: inicio de sesión y cambio de contraseña, bandeja de trámite, registro de documentos administrativos y de valor, consulta con seguimiento y línea de tiempo, avisos, auditoría, indicadores, expedientes, administración (oficinas, usuarios, terceros, feriados, motivos, parámetros), tipos y campos, y seguridad (roles y permisos). Restricción del encargo: el rediseño toca solo apps/web; no cambia la API, los permisos ni las reglas de negocio.
 
 ## Brand Commitments
-El logotipo son las siglas «SGD» como texto. Inspiración binding del usuario: el GOV.UK Design System (institucional, sobrio, claro, confiable). Un solo color de acción, azul institucional, para enlaces y botones principales; botón secundario gris; rojo solo para acciones críticas. Fondo blanco, bordes planos de 2 px y radios mínimos.
+El logotipo son las siglas «SGD» como texto. Estética moderna de aplicación de oficina (el usuario descartó el estilo GOV.UK por anticuado). Un solo color de acción para enlaces y botones principales; rojo solo para acciones críticas.
 
 ## Evidence on Hand
 No hay logotipo gráfico ni fotografías: no se inventan. Los datos de ejemplo son sintéticos.

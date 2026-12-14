@@ -1,28 +1,27 @@
 # Sistema de diseño del SGD
 
-Interfaz de oficina para escritorio y laptop, inspirada en el GOV.UK Design System: sobria, clara y confiable.
+Interfaz de oficina moderna para escritorio y laptop: lienzo gris muy claro, superficies blancas y una barra lateral azul marino.
 
 ## Fundamentos
 | Token | Valor | Uso |
 | --- | --- | --- |
-| Fondo / texto | `#ffffff` / `#0b0c0c` | Todo el contenido |
-| Texto secundario | `#505a5f` | Ayudas y descripciones |
-| Azul de acción | `#1d70b8` (hover `#003078`) | Enlaces y botón primario. Es el único color de acción |
-| Gris | `#f3f2f1` | Botón secundario, navegación y bandas de filtros |
-| Rojo | `#d4351c` | Errores y acciones críticas, nada más |
-| Verde | `#00703c` | Resultado correcto |
-| Foco | `#ffdd00` con línea negra | Todo elemento enfocable |
-| Bordes | 2 px, radio 0, sin sombras difusas | |
-| Tipografía | Helvetica / Arial, 17 px, títulos en negrita | |
+| Lienzo / superficie | `#f5f6fa` / `#ffffff` | Fondo de la app y tarjetas |
+| Texto | `#101828`, secundario `#5b6475` | |
+| Color de acción | `#3b4fe0` (hover `#2f3fc0`) | Enlaces, botón primario, selección y foco |
+| Barra lateral | `#111833` | Marca y navegación |
+| Rojo | `#c9281a` | Errores y acciones críticas, nada más |
+| Verde | `#067647` | Resultado correcto |
+| Bordes y radios | 1 px; 8 px en controles, 12 px en tarjetas | Sombra suave |
+| Tipografía | Inter (autoalojada), 15 px, títulos en peso 600 | |
 
-Los tokens viven en `src/index.css`. El logotipo son las siglas «SGD» en texto.
+Los tokens viven en `src/index.css`; la clase `.tarjeta` es la superficie base. Iconos: `lucide-react`. El logotipo son las siglas «SGD» en texto.
 
 ## Componentes (`src/components`)
 - `ui/button`: `primary`, `secondary`, `warning` y `link`; tamaños `normal` y `compacto` (para filas de tabla).
 - `ui/campo`: `Campo` (etiqueta, ayuda y error junto al control), `Grupo`, `Casilla`, `OpcionUnica`. `ui/input`: `Input`, `Textarea`, `Select`.
 - `ui/resumen-errores`: resumen al inicio del formulario, con enlaces a los campos.
 - `ui/tabla` (orden con `useOrden`), `ui/navegacion` (migas, pestañas, paginación), `ui/paneles` (resumen, detalle, lista, nota), `ui/badge` (estados), `ui/estados` (carga, vacío, error, sin permiso).
-- `marco`: cabecera, navegación principal y `Pagina`/`Seccion2`.
+- `marco`: barra lateral, barra superior y `Pagina`/`Seccion2`.
 - `interfaz` y `acciones`: confirmación, avisos, `useAccion` y `useFormulario`.
 
 ## Reglas

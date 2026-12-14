@@ -1,3 +1,4 @@
+import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function BotonCerrarSesion({
@@ -8,12 +9,8 @@ export function BotonCerrarSesion({
   pendiente: boolean;
 }) {
   return (
-    <Button
-      variant="link"
-      className="text-white hover:text-white focus-visible:text-foreground"
-      onClick={alCerrar}
-      disabled={pendiente}
-    >
+    <Button variant="secondary" tamano="compacto" onClick={alCerrar} disabled={pendiente}>
+      <LogOut aria-hidden="true" />
       Cerrar sesión
     </Button>
   );

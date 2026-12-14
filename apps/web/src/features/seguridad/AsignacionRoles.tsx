@@ -64,7 +64,7 @@ function FilaUsuario({
   return (
     <li className="border-border border-b pb-4">
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-lg font-bold">
+        <legend className="text-base font-semibold">
           {usuario.nombreCompleto}
           {!usuario.activo && ' (inactivo)'}
         </legend>

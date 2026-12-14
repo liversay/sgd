@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ZonaAvisos } from '@/components/interfaz';
-import { Cabecera, MarcoPublico, Pie } from '@/components/marco';
+import { Cabecera, Lateral, MarcoPublico } from '@/components/marco';
 import { EstadoCarga, EstadoError } from '@/components/ui/estados';
 import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
 import { BotonCerrarSesion } from './BotonCerrarSesion';
@@ -102,41 +102,58 @@ function SesionIniciada({
     );
   }
 
+  const iniciales = nombre
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join('');
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col lg:flex-row">
       <a
         href="#contenido"
         onClick={(e) => {
           e.preventDefault();
           document.getElementById('contenido')?.focus();
         }}
-        className="bg-ring text-foreground sr-only z-50 p-3 font-bold focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+        className="bg-card sr-only z-50 rounded-md p-3 font-semibold shadow-md focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
       >
         Saltar al contenido
       </a>
-      <Cabecera>
-        <p className="text-base leading-tight">
-          <span className="font-bold">{nombre}</span>
-          {oficina && <span className="block text-sm text-white/80">Oficina: {oficina}</span>}
-        </p>
-        {!debeCambiarContrasena && <CampanaNotificaciones />}
-        <BotonCerrarSesion alCerrar={cerrar} pendiente={isPending} />
-      </Cabecera>
-      {!debeCambiarContrasena && navegacion}
-      <main
-        id="contenido"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 px-5 py-8 outline-none"
-      >
-        <ZonaAvisos />
-        {isError && (
-          <p role="alert" className="border-destructive border-l-[5px] pl-3 font-bold">
-            No se pudo cerrar la sesión. Inténtelo de nuevo.
-          </p>
-        )}
-        {debeCambiarContrasena ? <PantallaCambioContrasena /> : children}
-      </main>
-      <Pie />
+      {!debeCambiarContrasena && navegacion && <Lateral>{navegacion}</Lateral>}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Cabecera>
+          {!debeCambiarContrasena && <CampanaNotificaciones />}
+          <div className="border-border flex items-center gap-3 border-l pl-3">
+            <span
+              aria-hidden="true"
+              className="bg-primary-suave text-primary grid size-9 place-items-center rounded-full text-xs font-semibold"
+            >
+              {iniciales}
+            </span>
+            <p className="text-sm leading-tight">
+              <span className="font-semibold">{nombre}</span>
+              {oficina && <span className="text-muted-foreground block text-xs">{oficina}</span>}
+            </p>
+          </div>
+          <BotonCerrarSesion alCerrar={cerrar} pendiente={isPending} />
+        </Cabecera>
+        <main
+          id="contenido"
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-6 px-6 py-8 outline-none lg:px-10"
+        >
+          <ZonaAvisos />
+          {isError && (
+            <p
+              role="alert"
+              className="bg-destructive-suave text-destructive rounded-md px-3 py-2 font-medium"
+            >
+              No se pudo cerrar la sesión. Inténtelo de nuevo.
+            </p>
+          )}
+          {debeCambiarContrasena ? <PantallaCambioContrasena /> : children}
+        </main>
+      </div>
     </div>
   );
 }
