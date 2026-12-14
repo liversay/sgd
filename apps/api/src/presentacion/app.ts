@@ -10,6 +10,8 @@ import type { RepositorioPerfiles } from '../aplicacion/autenticacion/puertos.js
 import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
+import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
+import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ServicioTramitacion } from '../aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
 import type { ServicioDocumentos } from '../aplicacion/documentos/servicio-documentos.js';
@@ -30,6 +32,7 @@ import { crearRutasSalud } from './rutas/salud.js';
 import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
+import { crearRutasNotificaciones } from './rutas/notificaciones.js';
 import { crearRutasTramitacion } from './rutas/tramitacion.js';
 import { crearRutasFlujos } from './rutas/flujos.js';
 import { crearRutasExtraccion } from './rutas/extraccion.js';
@@ -56,6 +59,8 @@ export function crearApp({
   documentos,
   flujos,
   tramitacion,
+  seguimiento,
+  notificaciones,
   repositorioTipos,
   configuracion,
   usuarios,
@@ -83,6 +88,8 @@ export function crearApp({
   flujos: ServicioFlujos;
   /** Acciones de trámite y bandejas (docs/05 §5.6 y §5.7). */
   tramitacion: ServicioTramitacion;
+  seguimiento: ServicioSeguimiento;
+  notificaciones: ServicioNotificaciones;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
   /** Feriados, motivos y parámetros (docs/05 §5.14). */
   configuracion: ServicioConfiguracion;
@@ -158,7 +165,8 @@ export function crearApp({
   app.route('/api/v1', crearRutasTipos(rbac, tipos));
   app.route('/api/v1', crearRutasExtraccion(rbac, extraccion, repositorioTipos));
   app.route('/api/v1', crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion));
-  app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion));
+  app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion, seguimiento));
+  app.route('/api/v1', crearRutasNotificaciones(rbac, notificaciones));
   app.route('/api/v1', crearRutasFlujos(rbac, flujos, repositorioTipos));
   app.route('/api/v1', crearRutasConfiguracion(rbac, configuracion));
 

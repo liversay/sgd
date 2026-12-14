@@ -69,8 +69,61 @@ export type NotificacionNueva = {
   id: string;
   usuarioId: string;
   documentoId: string | null;
+  /** La etapa afectada por un aviso `CONFIG_FLUJO`. */
+  etapaId?: string | null;
   tipo: TipoNotificacion;
   creadaEn: Date;
+};
+
+/** Un documento `EN_TRAMITE` o `DEVUELTO` con lo que el job de plazos necesita (BR-47). */
+export type DocumentoEnCurso = {
+  id: string;
+  categoria: CategoriaDocumento;
+  estado: EstadoDocumento;
+  areaActualId: string | null;
+  areaOrigenId: string;
+  etapaId: string | null;
+  rolId: string | null;
+  responsableUsuarioId: string | null;
+  oficinaIngresoEn: Date;
+  oficinaVenceEn: Date;
+  semaforo: Semaforo | null;
+};
+
+/** Una etapa de un flujo vigente que nadie puede atender (BR-43). */
+export type EtapaConProblema = {
+  etapaId: string;
+  orden: number;
+  nombre: string;
+  tipoCodigo: string;
+  areaCodigo: string;
+  rolCodigo: string;
+  problema: 'OFICINA_INACTIVA' | 'ETAPA_SIN_USUARIOS';
+};
+
+export type MovimientoDeLista = {
+  id: string;
+  accion: AccionTramite;
+  ocurridoEn: Date;
+  etapa: { orden: number; nombre: string } | null;
+  area: { codigo: string; nombre: string } | null;
+  etapaDestino: { orden: number; nombre: string } | null;
+  usuarioDestino: { id: string; nombreCompleto: string } | null;
+  motivo: { id: string; tipo: string; codigo: string; descripcion: string } | null;
+  estadoAnterior: EstadoDocumento | null;
+  estadoNuevo: EstadoDocumento;
+  comentario: string | null;
+  usuario: { id: string; nombreCompleto: string };
+  duracionOficinaSeg: number | null;
+  vencido: boolean;
+};
+
+export type EdicionDeLista = {
+  ocurridoEn: Date;
+  usuario: { id: string; nombreCompleto: string } | null;
+  accion: string;
+  antes: Record<string, unknown> | null;
+  despues: Record<string, unknown> | null;
 };
 
 export type FiltroBandeja = {
@@ -165,4 +218,29 @@ export interface RepositorioTramitacion {
     ahora: Date,
   ): Promise<string[]>;
   bandeja(filtro: FiltroBandeja, tope: number): Promise<ElementoBandeja[]>;
+
+  // Job de plazos (docs/07 §8.4).
+  /** Toma el candado del job hasta el `COMMIT`; `false` si otra ejecución lo tiene. */
+  tomarCandadoDelJobTx(tx: Transaccion): Promise<boolean>;
+  documentosEnCursoTx(tx: Transaccion): Promise<DocumentoEnCurso[]>;
+  actualizarPlazoTx(
+    tx: Transaccion,
+    documentoId: string,
+    plazo: { oficinaVenceEn: Date; semaforo: Semaforo },
+  ): Promise<void>;
+  /** Usuarios activos con un permiso activo de sus roles, de cualquier oficina. */
+  usuariosConPermisoGlobalTx(tx: Transaccion, modulo: string, accion: string): Promise<string[]>;
+  etapasConProblemaTx(tx: Transaccion): Promise<EtapaConProblema[]>;
+
+  // Seguimiento (docs/05 §5.8).
+  flujoPorId(flujoId: string): Promise<FlujoDeTramite | null>;
+  movimientosDelDocumento(documentoId: string): Promise<MovimientoDeLista[]>;
+  edicionesDelDocumento(documentoId: string): Promise<EdicionDeLista[]>;
+  /** Los usuarios activos de la oficina con el rol: quienes responden por la etapa (BR-36). */
+  responsablesDeEtapa(
+    areaId: string,
+    rolId: string,
+  ): Promise<{ id: string; nombreCompleto: string }[]>;
+  /** Los movimientos previos del documento, para contar las pasadas. */
+  accionesDelDocumento(documentoId: string): Promise<AccionTramite[]>;
 }

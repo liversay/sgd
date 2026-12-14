@@ -14,6 +14,7 @@
     "CA-CAT-04",
     "CA-CAT-06",
     "CA-CFG-01",
+    "CA-CFG-02",
     "CA-CFG-04",
     "CA-CFG-05",
     "CA-EXT-01",
@@ -29,6 +30,7 @@
     "CA-FLU-03",
     "CA-FLU-04",
     "CA-FLU-05",
+    "CA-FLU-06",
     "CA-INF-01",
     "CA-INF-02",
     "CA-RADM-01",
@@ -90,6 +92,15 @@
     "CA-TRA-20",
     "CA-TRA-21",
     "CA-TRA-22",
-    "CA-TRA-23"
+    "CA-TRA-23",
+    "CA-SEG-01",
+    "CA-SEG-02",
+    "CA-SEG-03",
+    "CA-SEG-04",
+    "CA-SEG-05",
+    "CA-SEG-06",
+    "CA-SEG-07",
+    "CA-SEG-08",
+    "CA-SEG-09"
   ]
 }

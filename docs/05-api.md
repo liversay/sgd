@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.15"
+version: "0.16"
 date: 2026-12-13
 ---
 
@@ -356,7 +356,7 @@ Las bandejas muestran los documentos que esperan una acción del usuario (BR-35,
 
 Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` (adm.) o `tercero` y `monto` (valor), `estado`, `etapaActual`, `areaActual`, `responsable`, `oficinaIngresoEn`, `oficinaVenceEn`, `semaforo`.
 
-> **Hoy (#22):** están las cinco rutas de la tabla, con paginación en memoria sobre las primeras 500 filas permitidas. `vista=oficina` responde `403` a quien no es el jefe de su oficina aunque tenga `TRAMITACION · REASIGNAR`. Un documento confidencial solo aparece a quien podría abrir su detalle (BR-08, BR-62). El `semaforo` es el que guarda el documento: el job que lo recalcula llega con #23.
+> **Hoy (#22):** están las cinco rutas de la tabla, con paginación en memoria sobre las primeras 500 filas permitidas. `vista=oficina` responde `403` a quien no es el jefe de su oficina aunque tenga `TRAMITACION · REASIGNAR`. Un documento confidencial solo aparece a quien podría abrir su detalle (BR-08, BR-62). El `semaforo` es el que guarda el documento; lo recalcula el job de plazos (#23).
 
 ### 5.8 Seguimiento y línea de tiempo
 
@@ -474,7 +474,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | GET | `/areas/:id` | `ADMINISTRACION · VER · todos` | — | Detalle con los usuarios de la oficina |
 | PATCH | `/areas/:id` | `ADMINISTRACION · EDITAR · todos` | BR-41, BR-42, BR-43, BR-48, BR-50, BR-70 | `nombre`, `areaPadreId`, `jefeUsuarioId` (el jefe que reasigna y recibe los avisos de *vencido*) y `activo`. No se puede activar una oficina sin jefe ni quitarle el jefe a una oficina activa (`422`, BR-42). `areaPadreId` es solo organizativo: nada se escala a la oficina padre. Desactivar una oficina que usa un flujo vigente responde `200` con la advertencia de BR-43 |
 
-> **Hoy (#29):** `POST` y `PATCH` de feriados guardan el cambio y su evento, pero todavía no lanzan el recálculo ni devuelven `recalculoPendiente` (llegan con el job de plazos, #23). `PATCH /parametros/:clave` y los de feriados y motivos no exigen `If-Match` todavía, igual que el resto de los catálogos.
+> **Hoy (#23):** `POST` y `PATCH` de feriados lanzan el job de plazos sin esperarlo y devuelven `recalculoPendiente: true` junto a `datos`. Cambiar `plazo_oficina_dias` o `semaforo_porcentaje_aviso` lanza el mismo recálculo (API-12). `PATCH /parametros/:clave` y los de feriados y motivos no exigen `If-Match` todavía, igual que el resto de los catálogos.
 
 **Recálculo por feriados (BR-46):** al crear, editar o desactivar un feriado, la API guarda el cambio y su evento en la bitácora, y al confirmar la transacción lanza el job de plazos, que **recalcula** `oficinaVenceEn` y `semaforo` de todos los documentos en curso (`EN_TRAMITE` y `DEVUELTO`) y deja el recálculo en la bitácora (`feriado.recalcular_vencimientos`, con la cantidad de documentos afectados). La respuesta de `POST` y `PATCH` incluye `"recalculoPendiente": true`.
 
@@ -1106,3 +1106,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.13 | 2026-12-13 | Registro, detalle y edición de documentos de valor (issue #20): subtipo, monto en B/., proveedor/acreedor (existente o creado en línea con `ADMINISTRACION · CREAR · VALOR`), fecha de vencimiento opcional, aviso de duplicado por tipo, tercero y monto, y etapa inicial por umbral de monto (BR-38) |
 | 0.14 | 2026-12-13 | Configuración de flujos (issue #21): validaciones con ruta del campo, `etapaOrden` en los umbrales, registro sin flujo vigente responde `409`, advertencias de BR-43 también al desactivar una oficina, y `GET /roles` abierto a `ADMINISTRACION · CONFIGURAR` para elegir el rol de cada etapa |
 | 0.15 | 2026-12-13 | Motor de tramitación y bandejas (issue #22): seis acciones de §5.6, `destinos-devolucion` y `reasignables` para los formularios, avisos `ASIGNADO`, `DEVUELTO`, `FINALIZADO` y `RECHAZADO`, liberación de los documentos de un usuario que se desactiva, y vista de oficina solo para el jefe |
+| 0.16 | 2026-12-13 | Seguimiento, job de plazos y notificaciones (issue #23): `GET …/:id/seguimiento`, los cuatro endpoints de §5.15 y el recálculo por feriados y parámetros. `/movimientos` y `/linea-tiempo` siguen en #24 |

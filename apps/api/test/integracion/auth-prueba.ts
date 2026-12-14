@@ -15,6 +15,10 @@ import { RepositorioTiposPg } from '../../src/infraestructura/db/tipos-pg.js';
 import { crearServicioConfiguracion } from '../../src/aplicacion/configuracion/servicio-configuracion.js';
 import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configuracion-pg.js';
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
+import { crearServicioNotificaciones } from '../../src/aplicacion/notificaciones/servicio-notificaciones.js';
+import { crearServicioPlazos } from '../../src/aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioSeguimiento } from '../../src/aplicacion/tramitacion/servicio-seguimiento.js';
+import { RepositorioNotificacionesPg } from '../../src/infraestructura/db/notificaciones-pg.js';
 import { crearServicioTramitacion } from '../../src/aplicacion/tramitacion/servicio-tramitacion.js';
 import { crearAvisoDeEtapa } from '../../src/aplicacion/tramitacion/avisos.js';
 import { RepositorioTramitacionPg } from '../../src/infraestructura/db/tramitacion-pg.js';
@@ -77,7 +81,12 @@ export function prepararApi({
     ...auditoria,
     repositorio: new RepositorioConfiguracionPg(db),
     nuevoId: uuidV7,
+    // El job no corre solo: las pruebas lo ejecutan cuando lo necesitan (docs/09 CA-CFG-02).
+    alCambiarPlazos: (motivo) => {
+      recalculosPedidos.push(motivo);
+    },
   });
+  const recalculosPedidos: string[] = [];
   const repositorioTipos = new RepositorioTiposPg(db);
   const repositorioTramitacion = new RepositorioTramitacionPg(db);
   const repositorioConfiguracion = new RepositorioConfiguracionPg(db);
@@ -102,6 +111,29 @@ export function prepararApi({
     new Set((await configuracion.listarFeriados({ activo: true })).map((f) => f.fecha));
   const plazoOficinaDias = async () =>
     Number((await configuracion.parametroPorClave('plazo_oficina_dias')).valor);
+  const porcentajeAviso = async () =>
+    Number((await configuracion.parametroPorClave('semaforo_porcentaje_aviso')).valor);
+  const plazos = crearServicioPlazos({
+    ...auditoria,
+    tramitacion: repositorioTramitacion,
+    reloj,
+    nuevoId: uuidV7,
+    feriadosActivos,
+    plazoOficinaDias,
+    porcentajeAviso,
+  });
+  const seguimiento = crearServicioSeguimiento({
+    documentos,
+    tramitacion: repositorioTramitacion,
+    reloj,
+    feriadosActivos,
+    plazoOficinaDias,
+    porcentajeAviso,
+  });
+  const notificaciones = crearServicioNotificaciones({
+    repositorio: new RepositorioNotificacionesPg(db),
+    detalleVisible: documentos.detalle,
+  });
   const tramitacion = crearServicioTramitacion({
     ...auditoria,
     documentos: repositorioDocumentos,
@@ -135,6 +167,8 @@ export function prepararApi({
   const app = crearApp({
     flujos,
     tramitacion,
+    seguimiento,
+    notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
     perfiles: new RepositorioUsuariosDrizzle(db),
@@ -174,7 +208,7 @@ export function prepararApi({
     origenesConfiables: [ORIGEN],
     confiarEnProxy,
   });
-  return { app, auth, cerrar: () => db.$client.end() };
+  return { app, auth, plazos, recalculosPedidos, cerrar: () => db.$client.end() };
 }
 
 /** Correo único: las pruebas de un archivo comparten la base del worker. */

@@ -22,6 +22,11 @@ export type DependenciasConfiguracion = {
   bitacora: Bitacora;
   repositorio: RepositorioConfiguracion;
   nuevoId: () => string;
+  /**
+   * Se llama al confirmar un cambio que mueve los plazos (BR-46, BR-90): lanza el job de plazos,
+   * que recalcula los documentos en curso. No espera su resultado.
+   */
+  alCambiarPlazos?: (motivo: 'feriado' | 'parametro') => void;
 };
 
 const CODIGO_MOTIVO = /^[A-Z][A-Z0-9_]{1,39}$/;
@@ -81,6 +86,7 @@ export function crearServicioConfiguracion({
   bitacora,
   repositorio: repo,
   nuevoId,
+  alCambiarPlazos,
 }: DependenciasConfiguracion) {
   const { registrar, registrarCambio } = crearRegistroDeCambios(bitacora);
 
@@ -102,13 +108,15 @@ export function crearServicioConfiguracion({
         descripcion: descripcionValida(entrada.descripcion, 200),
         activo: true,
       };
-      return unidadDeTrabajo.ejecutar(async (tx) => {
+      const creado = await unidadDeTrabajo.ejecutar(async (tx) => {
         if (await repo.existeFecha(tx, feriado.fecha))
           throw new ErrorDuplicado('Ya existe un feriado en esa fecha.');
         await repo.crearFeriado(tx, feriado, actor.usuarioId);
         await registrar(tx, actor, 'feriado.crear', 'feriado', feriado.id, null, feriado);
         return feriado;
       });
+      alCambiarPlazos?.('feriado');
+      return creado;
     },
 
     async editarFeriado(
@@ -116,7 +124,7 @@ export function crearServicioConfiguracion({
       cambios: Record<string, unknown>,
       actor: Actor,
     ): Promise<FeriadoFila> {
-      return unidadDeTrabajo.ejecutar(async (tx) => {
+      const editado = await unidadDeTrabajo.ejecutar(async (tx) => {
         const actual = await repo.feriadoTx(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El feriado no existe.');
         const nuevo: FeriadoFila = { ...actual };
@@ -136,6 +144,8 @@ export function crearServicioConfiguracion({
         await registrarCambio(tx, actor, 'feriado', actual, nuevo);
         return nuevo;
       });
+      alCambiarPlazos?.('feriado');
+      return editado;
     },
 
     listarMotivos: (filtro: FiltroMotivos) => repo.listarMotivos(filtro),
@@ -216,7 +226,7 @@ export function crearServicioConfiguracion({
       if (!def) throw new ErrorNoEncontrado('El parámetro no existe.');
       const r = validarParametro(def, valor);
       if (!r.ok) throw new ErrorDeValidacion([invalido('valor', 'rango', r.mensaje)]);
-      return unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+      const editado = await unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
         const actual = await repo.parametroTx(tx, clave);
         if (!actual) throw new ErrorNoEncontrado('El parámetro no existe.');
         if (actual.valor === r.valor) return actual;
@@ -232,6 +242,10 @@ export function crearServicioConfiguracion({
         );
         return { ...actual, valor: r.valor, actualizadoPor: actor.usuarioId };
       });
+      // BR-90 (API-12): el plazo y el porcentaje de aviso mueven los documentos en curso.
+      if (clave === 'plazo_oficina_dias' || clave === 'semaforo_porcentaje_aviso')
+        alCambiarPlazos?.('parametro');
+      return editado;
     },
   };
 }

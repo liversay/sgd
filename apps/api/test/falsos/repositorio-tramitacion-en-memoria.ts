@@ -1,9 +1,14 @@
+import type { AccionTramite } from '@sgd/shared';
 import type { Transaccion } from '../../src/aplicacion/bitacora/puertos.js';
 import type { DocumentoDetalle } from '../../src/aplicacion/documentos/puertos.js';
 import type {
   CambioDeTramite,
+  DocumentoEnCurso,
+  EdicionDeLista,
   ElementoBandeja,
+  EtapaConProblema,
   FlujoDeTramite,
+  MovimientoDeLista,
   MovimientoDeTramite,
   MovimientoPrevio,
   NotificacionNueva,
@@ -30,6 +35,55 @@ export class RepositorioTramitacionEnMemoria implements RepositorioTramitacion {
   ultimoFiltro: unknown = null;
   /** Movimientos anteriores al documento, para la segregación. */
   previos: MovimientoPrevio[] = [];
+  // Job de plazos y seguimiento.
+  candado = true;
+  enCurso: DocumentoEnCurso[] = [];
+  plazos = new Map<string, { oficinaVenceEn: Date; semaforo: string }>();
+  globales = new Map<string, string[]>();
+  problemas: EtapaConProblema[] = [];
+  lista: MovimientoDeLista[] = [];
+  ediciones: EdicionDeLista[] = [];
+  responsables = new Map<string, { id: string; nombreCompleto: string }[]>();
+  acciones: AccionTramite[] = [];
+
+  async tomarCandadoDelJobTx(): Promise<boolean> {
+    return this.candado;
+  }
+  async documentosEnCursoTx(): Promise<DocumentoEnCurso[]> {
+    return this.enCurso;
+  }
+  async actualizarPlazoTx(
+    _tx: Transaccion,
+    id: string,
+    plazo: { oficinaVenceEn: Date; semaforo: string },
+  ): Promise<void> {
+    this.plazos.set(id, plazo);
+  }
+  async usuariosConPermisoGlobalTx(
+    _tx: Transaccion,
+    modulo: string,
+    accion: string,
+  ): Promise<string[]> {
+    return this.globales.get(`${modulo}:${accion}`) ?? [];
+  }
+  async etapasConProblemaTx(): Promise<EtapaConProblema[]> {
+    return this.problemas;
+  }
+  async flujoPorId(flujoId: string): Promise<FlujoDeTramite | null> {
+    return this.flujo && this.flujo.id === flujoId ? this.flujo : null;
+  }
+  async movimientosDelDocumento(): Promise<MovimientoDeLista[]> {
+    return this.lista;
+  }
+  async edicionesDelDocumento(): Promise<EdicionDeLista[]> {
+    return this.ediciones;
+  }
+  async responsablesDeEtapa(areaId: string, rolId: string) {
+    return this.responsables.get(`${areaId}:${rolId}`) ?? [];
+  }
+  async accionesDelDocumento(): Promise<AccionTramite[]> {
+    return this.acciones;
+  }
 
   async bloquearTx(): Promise<void> {}
   async flujoTx(_tx: Transaccion, flujoId: string): Promise<FlujoDeTramite | null> {

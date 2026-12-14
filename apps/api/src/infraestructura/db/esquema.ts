@@ -26,6 +26,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -607,9 +608,17 @@ export const notificacion = pgTable(
       .notNull()
       .references(() => usuario.id),
     documentoId: uuid('documento_id').references(() => documento.id),
+    /** La etapa afectada por un aviso `CONFIG_FLUJO` (BR-43). */
+    etapaId: uuid('etapa_id').references(() => etapa.id),
     tipo: tipoNotificacionEnum('tipo').notNull(),
     leida: boolean('leida').default(false).notNull(),
     creadaEn: fecha('creada_en').defaultNow().notNull(),
   },
-  (t) => [index('notificacion_usuario').on(t.usuarioId, t.leida, t.creadaEn)],
+  (t) => [
+    index('notificacion_usuario').on(t.usuarioId, t.leida, t.creadaEn),
+    // Un aviso de configuración por usuario y etapa: el job no lo repite (docs/07 §8.4).
+    uniqueIndex('notificacion_config_flujo')
+      .on(t.usuarioId, t.etapaId)
+      .where(sql`${t.tipo} = 'CONFIG_FLUJO'`),
+  ],
 );

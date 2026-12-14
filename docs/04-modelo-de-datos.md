@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.9"
+version: "0.10"
 date: 2026-12-13
 ---
 
@@ -213,7 +213,7 @@ Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las
 
 Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHECK (categoria IS NULL OR tipo_documento_id IS NULL)` (BR-60). Única: `UNIQUE NULLS NOT DISTINCT (rol_id, modulo, accion, categoria, tipo_documento_id)` (PostgreSQL 15 o superior).
 
-**`notificacion`** (BR-48, BR-75): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`, `SELLO_BITACORA`, `CONFIG_FLUJO`), `documento_id` null para los avisos que no son de un documento, `leida boolean`, `creada_en`.
+**`notificacion`** (BR-48, BR-75): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`, `SELLO_BITACORA`, `CONFIG_FLUJO`), `documento_id` null para los avisos que no son de un documento, `etapa_id` (solo `CONFIG_FLUJO`, con un índice único por usuario y etapa para no repetir el aviso), `leida boolean`, `creada_en`.
 
 ### 3.5 Bitácora
 
@@ -286,3 +286,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.7 | 2026-12-13 | `motivo`, `feriado` y `parametro` (issue #29), con la semilla de los parámetros por defecto; `motivo` único por `(tipo, codigo)`; sin `DELETE` para el rol de la aplicación |
 | 0.8 | 2026-12-13 | `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` (issue #19), con las restricciones `CHECK` por categoría, el índice GIN de `datos_extra` y `movimiento` solo con `SELECT` e `INSERT` para `sgd_app` |
 | 0.9 | 2026-12-13 | `notificacion` (issue #22), de solo inserción salvo la columna `leida`, con el tipo `tipo_notificacion` y el índice `(usuario_id, leida, creada_en)` |
+| 0.10 | 2026-12-13 | `notificacion.etapa_id` y el índice único `notificacion_config_flujo` (migración `0010`, issue #23) |

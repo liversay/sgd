@@ -1,6 +1,7 @@
 import { SEMAFOROS, type CategoriaDocumento } from '@sgd/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import type { ServicioSeguimiento } from '../../aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ElementoBandeja } from '../../aplicacion/tramitacion/puertos.js';
 import type { ActorDocumento } from '../../aplicacion/documentos/servicio-documentos.js';
 import type {
@@ -78,6 +79,7 @@ const ACCIONES = [
 export function crearRutasTramitacion(
   { requierePermiso, soloSesion }: Rbac,
   servicio: ServicioTramitacion,
+  seguimiento: ServicioSeguimiento,
 ): Hono {
   const rutas = new Hono();
 
@@ -132,6 +134,43 @@ export function crearRutasTramitacion(
         },
       );
     }
+
+    // BR-62, BR-65: sin permiso de seguimiento sobre el documento, `404`.
+    rutas.get(
+      `${base}/:id/seguimiento`,
+      requierePermiso('SEGUIMIENTO', 'VER', sinAlcance),
+      async (c) => {
+        const r = await seguimiento.seguimiento(
+          idDeRuta(c),
+          categoria,
+          actorDocumento(c),
+          c.get('permisos'),
+        );
+        const d = r.documento;
+        return c.json({
+          datos: {
+            documento: { id: d.id, numero: d.numero, categoria: d.categoria },
+            estado: d.estado,
+            etapa: d.etapaActual && {
+              id: d.etapaActual.id,
+              orden: d.etapaActual.orden,
+              nombre: d.etapaActual.nombre,
+            },
+            areaActual: d.areaActual,
+            rol: d.etapaActual?.rol ?? null,
+            conElRegistrador: r.conElRegistrador,
+            responsable: d.responsable,
+            responsables: r.responsables,
+            oficinaIngresoEn: iso(d.oficinaIngresoEn),
+            oficinaVenceEn: iso(d.oficinaVenceEn),
+            semaforo: d.semaforo,
+            tiempoEnOficina: r.tiempo,
+            pasada: r.pasada,
+            recorrido: r.recorrido,
+          },
+        });
+      },
+    );
 
     rutas.get(
       `${base}/:id/reasignables`,

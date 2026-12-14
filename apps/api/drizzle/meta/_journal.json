@@ -71,6 +71,13 @@
       "when": 1797194925393,
       "tag": "0009_notificaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797196174880,
+      "tag": "0010_notificacion_config_flujo",
+      "breakpoints": true
     }
   ]
 }
