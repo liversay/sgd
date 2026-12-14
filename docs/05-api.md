@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.26"
+version: "0.27"
 date: 2026-12-14
 ---
 
@@ -139,7 +139,7 @@ Todas las rutas que devuelven listas están paginadas.
 | `pagina` | `pagina=2` | Página, desde 1. Por defecto `1` |
 | `tamano` | `tamano=50` | Elementos por página. Por defecto `20`, máximo `100` |
 | `orden` | `orden=-creadoEn,numero` | Campos separados por coma; el prefijo `-` indica descendente. Solo se aceptan los campos declarados por cada ruta; otro valor da `400` |
-| `q` | `q=licitación limpieza` | Búsqueda de texto libre (índice `to_tsvector('spanish', …)` en documentos) |
+| `q` | `q=licitación limpieza` | Búsqueda de texto libre. En documentos busca el texto tal cual, en cualquier parte de `numero`, `asunto` y `descripcion` (y `remitente` en la consulta), sin distinguir tildes ni mayúsculas: «gestion» encuentra «Gestión». `remitente`, `destinatario`, `asunto` y `numero` de la consulta se comparan igual. Usa índices trigrama ([04 §3.2](04-modelo-de-datos.md)) |
 | Filtros | `estado=EN_TRAMITE,DEVUELTO` | Igualdad; varios valores separados por coma equivalen a «o» |
 | Rangos | `creadoDesde=2026-11-01&creadoHasta=2026-11-30` | Sufijos `Desde` / `Hasta` (inclusive) en fechas, `Min` / `Max` en números (`montoMin`) |
 | `activo` | `activo=true` | En catálogos. Por defecto se devuelven solo los activos; `activo=false` o `activo=todos` muestra los inactivos |
@@ -1126,3 +1126,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.24 | 2026-12-14 | Concurrencia ([13](13-plan-de-mejora.md) fase 1): todo `PATCH` y `PUT` exige `If-Match` (`428 PRECONDICION_REQUERIDA` sin él, `412 EDICION_CONCURRENTE` si la versión cambió), comprobado con la fila bloqueada; los listados de recursos editables traen `actualizadoEn` y los detalles de tipos, reglas, feriados, parámetros y expedientes devuelven `ETag`; las colecciones (roles, permisos, orden de campos, vínculos) usan la versión del recurso que las contiene |
 | 0.25 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): las notas «Hoy (#…)» pasan a «Detalles de la implementación», sin las referencias a issues ya cerrados; `/sesion` trae `configuracion`; `accionesDisponibles` incluye las acciones de trámite; quedan marcadas como **pendientes** las diferencias que siguen: filtros `claseValor` y `fechaVencimiento*` y `orden` de la consulta, límite de `/extraer` y `documentoId` de `esquema-formulario` |
 | 0.26 | 2026-12-14 | `GET /auditoria/procesos` (estado del job de plazos y del sello) y log JSON de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4) |
+| 0.27 | 2026-12-14 | §2.2: `q` y los filtros de texto de documentos no distinguen tildes ni mayúsculas y usan índices trigrama ([13](13-plan-de-mejora.md) fase 5) |

@@ -242,6 +242,26 @@ describe('consulta de documentos (BR-10, BR-62)', () => {
     expect(mala.status).toBe(422);
   });
 
+  it('TEC: la búsqueda no distingue tildes ni mayúsculas y usa los índices trigrama (docs/04 §3.2)', async () => {
+    const a = await memo('2026-12-02 09:00', u.regAna, {
+      remitente: 'Dirección de Gestión Pública',
+      asunto: 'Solicitud de CAPACITACIÓN',
+    });
+    expect((await listar(u.conRosa, 'q=capacitacion')).ids).toEqual([a]);
+    expect((await listar(u.conRosa, 'asunto=Capacitación')).ids).toEqual([a]);
+    expect((await listar(u.conRosa, 'remitente=direccion de gestion')).ids).toEqual([a]);
+    // Los comodines de LIKE se buscan como texto.
+    expect((await listar(u.conRosa, 'q=%25')).ids).toEqual([]);
+
+    const plan = await consultar(
+      base.urlApp,
+      'SET enable_seqscan = off',
+      `EXPLAIN SELECT id FROM documento
+        WHERE public.sgd_normalizar(asunto) LIKE public.sgd_normalizar('%capacitacion%')`,
+    );
+    expect(JSON.stringify(plan)).toContain('documento_asunto_trgm_idx');
+  });
+
   it('CA-EXP-03: un documento confidencial solo lo ven quienes participan (BR-62)', async () => {
     const id = await memo('2026-12-02 09:00', u.regAna, {
       asunto: 'Asunto reservado',
