@@ -10,6 +10,7 @@ import {
   prepararApi,
 } from './auth-prueba.js';
 import { consultar, crearBaseDeWorker } from './entorno.js';
+import { ifMatch } from './version.js';
 
 const owner = (...s: string[]) => consultar(base.urlOwner, ...s);
 
@@ -325,7 +326,12 @@ async function llamar(
 ): Promise<Suelta> {
   return api.app.request(`/api/v1${ruta}`, {
     method: metodo,
-    headers: { Cookie: cookie, Origin: ORIGEN, 'Content-Type': 'application/json' },
+    headers: {
+      Cookie: cookie,
+      Origin: ORIGEN,
+      'Content-Type': 'application/json',
+      ...(await ifMatch(base.urlApp, metodo, ruta)),
+    },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
 }

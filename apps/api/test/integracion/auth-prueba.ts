@@ -1,3 +1,4 @@
+import { versionesPg } from '../../src/infraestructura/db/versiones-pg.js';
 import { crearServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
 import { RepositorioDocumentosPg } from '../../src/infraestructura/db/documentos-pg.js';
 import { crearServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
@@ -70,6 +71,8 @@ export function prepararApi({
   const auditoria = {
     unidadDeTrabajo: crearUnidadDeTrabajo(db.$client),
     bitacora: crearBitacoraPg(reloj),
+    // docs/05 §1: los servicios que editan comprueban `If-Match` con la fila bloqueada.
+    versiones: versionesPg,
   };
   const auth = crearAuth({
     db,

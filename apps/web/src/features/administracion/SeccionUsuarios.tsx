@@ -65,8 +65,8 @@ export function SeccionUsuarios({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; nombre: string; activo: boolean }) =>
-      editarUsuario(v.id, { activo: v.activo }),
+    fn: (v: { id: string; nombre: string; activo: boolean; actualizadoEn: string }) =>
+      editarUsuario(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar a ${v.nombre}?` : `¿Desactivar a ${v.nombre}?`,
       mensaje: v.activo
@@ -158,7 +158,12 @@ export function SeccionUsuarios({
           alDesbloquear={(u) => void desbloquear.pedir({ id: u.id, nombre: u.nombreCompleto })}
           alRestablecer={(u) => void restablecer.pedir({ id: u.id, nombre: u.nombreCompleto })}
           alCambiar={(u) =>
-            void cambiar.pedir({ id: u.id, nombre: u.nombreCompleto, activo: !u.activo })
+            void cambiar.pedir({
+              id: u.id,
+              nombre: u.nombreCompleto,
+              activo: !u.activo,
+              actualizadoEn: u.actualizadoEn,
+            })
           }
         />
       )}
@@ -189,7 +194,7 @@ export function SeccionUsuarios({
             cargo: editado.cargo ?? '',
             areaId: editado.areaId ?? '',
           }}
-          guardar={(c) => editarUsuario(editado.id, c)}
+          guardar={(c) => editarUsuario(editado.id, c, editado.actualizadoEn)}
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

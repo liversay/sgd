@@ -15,6 +15,8 @@ export type Expediente = {
   descripcion: string | null;
   activo: boolean;
   creadoEn: string;
+  /** Versión del expediente; cubre también sus vínculos con documentos. */
+  actualizadoEn: string;
 };
 
 export type DocumentoDeExpediente = {
@@ -58,12 +60,13 @@ export const detalleExpediente = (id: string) =>
   pedir<DetalleExpediente>('GET', `/expedientes/${id}?incluirDesvinculados=true`);
 export const crearExpediente = (c: { titulo: string; descripcion?: string }) =>
   pedir<Expediente>('POST', '/expedientes', c);
-export const editarExpediente = (id: string, c: Record<string, unknown>) =>
-  pedir<Expediente>('PATCH', `/expedientes/${id}`, c);
+export const editarExpediente = (id: string, c: Record<string, unknown>, version: string) =>
+  pedir<Expediente>('PATCH', `/expedientes/${id}`, c, version);
 export const vincularDocumento = (id: string, documentoId: string, relacion: RelacionExpediente) =>
   pedir<unknown>('POST', `/expedientes/${id}/documentos`, { documentoId, relacion });
 export const cambiarVinculo = (
   id: string,
   documentoId: string,
   c: { relacion?: RelacionExpediente; activo?: boolean },
-) => pedir<unknown>('PATCH', `/expedientes/${id}/documentos/${documentoId}`, c);
+  version: string,
+) => pedir<unknown>('PATCH', `/expedientes/${id}/documentos/${documentoId}`, c, version);

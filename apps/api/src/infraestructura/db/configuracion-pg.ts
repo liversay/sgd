@@ -35,6 +35,10 @@ const columnasParametro = {
   actualizadoPor: parametro.actualizadoPor,
 };
 
+// Las lecturas fuera de transacción llevan la versión (docs/05 §1).
+const feriadoConVersion = { ...columnasFeriado, actualizadoEn: feriado.actualizadoEn };
+const motivoConVersion = { ...columnasMotivo, actualizadoEn: motivo.actualizadoEn };
+
 const literal = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 const aParametro = (f: {
   [K in keyof typeof columnasParametro]: unknown;
@@ -43,19 +47,19 @@ const aParametro = (f: {
 export class RepositorioConfiguracionPg implements RepositorioConfiguracion {
   constructor(private readonly db: Conexion) {}
 
-  listarFeriados(filtro: FiltroFeriados): Promise<FeriadoFila[]> {
+  listarFeriados(filtro: FiltroFeriados) {
     const condiciones: SQL[] = [];
     if (filtro.anio !== undefined)
       condiciones.push(sql`extract(year from ${feriado.fecha}) = ${filtro.anio}`);
     if (filtro.activo !== undefined) condiciones.push(eq(feriado.activo, filtro.activo));
     return this.db
-      .select(columnasFeriado)
+      .select(feriadoConVersion)
       .from(feriado)
       .where(and(...condiciones))
       .orderBy(asc(feriado.fecha));
   }
   async feriadoPorId(id: string) {
-    const [f] = await this.db.select(columnasFeriado).from(feriado).where(eq(feriado.id, id));
+    const [f] = await this.db.select(feriadoConVersion).from(feriado).where(eq(feriado.id, id));
     return f ?? null;
   }
   async feriadoTx(tx: Transaccion, id: string) {
@@ -89,13 +93,13 @@ export class RepositorioConfiguracionPg implements RepositorioConfiguracion {
       .where(eq(feriado.id, id));
   }
 
-  listarMotivos(filtro: FiltroMotivos): Promise<MotivoFila[]> {
+  listarMotivos(filtro: FiltroMotivos) {
     const condiciones: SQL[] = [];
     if (filtro.tipo) condiciones.push(eq(motivo.tipo, filtro.tipo));
     if (filtro.activo !== undefined) condiciones.push(eq(motivo.activo, filtro.activo));
     if (filtro.q) condiciones.push(ilike(motivo.descripcion, `%${literal(filtro.q)}%`));
     return this.db
-      .select(columnasMotivo)
+      .select(motivoConVersion)
       .from(motivo)
       .where(and(...condiciones))
       .orderBy(asc(motivo.tipo), asc(motivo.codigo));

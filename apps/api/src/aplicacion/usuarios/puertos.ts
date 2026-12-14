@@ -1,3 +1,4 @@
+import type { ConVersion } from '../concurrencia.js';
 import type { Transaccion } from '../bitacora/puertos.js';
 
 export type UsuarioFila = {
@@ -46,8 +47,8 @@ export interface Credenciales {
 
 /** Puerto de salida: administración de usuarios (docs/05 §5.13, docs/06 §2.3). Nunca borra (BR-50). */
 export interface RepositorioAdministracionUsuarios {
-  listar(filtro: FiltroUsuarios, ahora: Date): Promise<UsuarioFila[]>;
-  porId(id: string): Promise<UsuarioFila | null>;
+  listar(filtro: FiltroUsuarios, ahora: Date): Promise<ConVersion<UsuarioFila>[]>;
+  porId(id: string): Promise<ConVersion<UsuarioFila> | null>;
   porIdTx(tx: Transaccion, id: string): Promise<UsuarioFila | null>;
   correoExiste(tx: Transaccion, correo: string): Promise<boolean>;
   areaActivaExiste(tx: Transaccion, areaId: string): Promise<boolean>;

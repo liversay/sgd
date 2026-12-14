@@ -27,13 +27,15 @@ const entre = (a, b) => a + Math.floor(azar() * (b - a + 1));
 
 async function sesion(email, password) {
   let galleta = '';
-  const llamar = async (metodo, ruta, cuerpo) => {
+  // `version`: el `actualizadoEn` del registro que se edita; los PATCH y PUT lo exigen (If-Match).
+  const llamar = async (metodo, ruta, cuerpo, version) => {
     const r = await fetch(`${BASE}${ruta}`, {
       method: metodo,
       headers: {
         Origin: BASE,
         ...(galleta && { Cookie: galleta }),
         ...(cuerpo !== undefined && { 'Content-Type': 'application/json' }),
+        ...(version && { 'If-Match': `W/"${new Date(version).getTime()}"` }),
       },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });
@@ -44,7 +46,8 @@ async function sesion(email, password) {
     return texto ? JSON.parse(texto) : undefined;
   };
   await llamar('POST', '/api/auth/sign-in/email', { email, password });
-  return async (metodo, ruta, cuerpo) => (await llamar(metodo, `/api/v1${ruta}`, cuerpo))?.datos;
+  return async (metodo, ruta, cuerpo, version) =>
+    (await llamar(metodo, `/api/v1${ruta}`, cuerpo, version))?.datos;
 }
 
 const admin = await sesion(ADMIN_EMAIL, ADMIN_PASSWORD);
@@ -61,16 +64,22 @@ const todos = combinaciones.flatMap((c) =>
   }),
 );
 const rolesPrevios = await admin('GET', '/roles');
+const versionDeRol = async (id) =>
+  (await admin('GET', '/roles')).find((r) => r.id === id).actualizadoEn;
+const versionDeUsuario = async (id) => (await admin('GET', `/usuarios/${id}`)).actualizadoEn;
 async function rol(codigo, nombre, permisos) {
   const existente = rolesPrevios.find((r) => r.codigo === codigo);
   const r = existente ?? (await admin('POST', '/roles', { codigo, nombre }));
-  await admin('PUT', `/roles/${r.id}/permisos`, { permisos });
+  await admin('PUT', `/roles/${r.id}/permisos`, { permisos }, await versionDeRol(r.id));
   return r.id;
 }
 const rolTotal = await rol('ADMIN_TOTAL', 'Administrador con todos los permisos', todos);
-await admin('PUT', `/usuarios/${yo.id}/roles`, {
-  rolIds: [...new Set([...yo.roles.map((r) => r.id), rolTotal])],
-});
+await admin(
+  'PUT',
+  `/usuarios/${yo.id}/roles`,
+  { rolIds: [...new Set([...yo.roles.map((r) => r.id), rolTotal])] },
+  await versionDeUsuario(yo.id),
+);
 console.log(`Administrador: ${todos.length} permisos.`);
 
 if ((await admin('GET', '/areas')).length > 0) {
@@ -281,7 +290,12 @@ const actores = { admin: { s: admin, id: yo.id }, apr: { s: aprobador, id: apr.i
 const oficinaDe = {};
 async function mover(id, oficina) {
   if (oficinaDe[id] === oficina) return;
-  await admin('PATCH', `/usuarios/${id}`, { areaId: oficinas[oficina] });
+  await admin(
+    'PATCH',
+    `/usuarios/${id}`,
+    { areaId: oficinas[oficina] },
+    await versionDeUsuario(id),
+  );
   oficinaDe[id] = oficina;
 }
 

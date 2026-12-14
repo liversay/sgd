@@ -1,4 +1,5 @@
 import type { Transaccion } from '../bitacora/puertos.js';
+import type { ConVersion } from '../concurrencia.js';
 
 export type AreaFila = {
   id: string;
@@ -28,8 +29,10 @@ export type FiltroTerceros = { identificacion?: string; q?: string; activo?: boo
 
 /** Puerto de salida: oficinas y terceros (docs/04 §3.4, BR-17, BR-42). Nunca borra (BR-50). */
 export interface RepositorioCatalogos {
-  listarAreas(): Promise<AreaFila[]>;
-  detalleDeArea(id: string): Promise<{ area: AreaFila; usuarios: UsuarioDeArea[] } | null>;
+  listarAreas(): Promise<ConVersion<AreaFila>[]>;
+  detalleDeArea(
+    id: string,
+  ): Promise<{ area: ConVersion<AreaFila>; usuarios: UsuarioDeArea[] } | null>;
   listarAreasTx(tx: Transaccion): Promise<AreaFila[]>;
   existeCodigoDeArea(tx: Transaccion, codigo: string): Promise<boolean>;
   usuarioActivoExiste(tx: Transaccion, usuarioId: string): Promise<boolean>;
@@ -41,8 +44,8 @@ export interface RepositorioCatalogos {
     actorId: string,
   ): Promise<void>;
 
-  listarTerceros(filtro: FiltroTerceros): Promise<TerceroFila[]>;
-  terceroPorId(id: string): Promise<TerceroFila | null>;
+  listarTerceros(filtro: FiltroTerceros): Promise<ConVersion<TerceroFila>[]>;
+  terceroPorId(id: string): Promise<ConVersion<TerceroFila> | null>;
   terceroTx(tx: Transaccion, id: string): Promise<TerceroFila | null>;
   /** Tercero activo con esa identificación fiscal, o `null` (lo usa la extracción desde PDF). */
   terceroActivoPorIdentificacion(identificacion: string): Promise<TerceroFila | null>;

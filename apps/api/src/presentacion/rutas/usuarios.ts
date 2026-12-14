@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ServicioUsuarios } from '../../aplicacion/usuarios/servicio-usuarios.js';
 import type { Rbac } from '../middleware/rbac.js';
+import { versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 
 const crear = z.object({
@@ -54,7 +55,9 @@ export function crearRutasUsuarios({ requierePermiso }: Rbac, servicio: Servicio
   );
   rutas.patch('/usuarios/:id', requierePermiso('SEGURIDAD', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
-    return c.json({ datos: await servicio.editar(id, await cuerpoDe(c, editar), actorDe(c)) });
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, editar);
+    return c.json({ datos: await servicio.editar(id, cambios, actorDe(c), version) });
   });
   rutas.post('/usuarios/:id/desbloquear', requierePermiso('SEGURIDAD', 'EDITAR'), async (c) => {
     await servicio.desbloquear(idDeRuta(c), actorDe(c));

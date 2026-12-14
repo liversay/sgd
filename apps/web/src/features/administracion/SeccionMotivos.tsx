@@ -49,8 +49,8 @@ export function SeccionMotivos({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; codigo: string; activo: boolean }) =>
-      editarMotivo(v.id, { activo: v.activo }),
+    fn: (v: { id: string; codigo: string; activo: boolean; actualizadoEn: string }) =>
+      editarMotivo(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar el motivo ${v.codigo}?` : `¿Desactivar el motivo ${v.codigo}?`,
       mensaje: v.activo
@@ -139,7 +139,12 @@ export function SeccionMotivos({
                           tamano="compacto"
                           disabled={cambiar.pendiente}
                           onClick={() =>
-                            void cambiar.pedir({ id: m.id, codigo: m.codigo, activo: !m.activo })
+                            void cambiar.pedir({
+                              id: m.id,
+                              codigo: m.codigo,
+                              activo: !m.activo,
+                              actualizadoEn: m.actualizadoEn,
+                            })
                           }
                         >
                           {m.activo ? 'Desactivar' : 'Activar'}{' '}
@@ -162,7 +167,9 @@ export function SeccionMotivos({
             { clave: 'descripcion', etiqueta: 'Descripción', obligatorio: true, maximo: 200 },
           ]}
           inicial={{ descripcion: editado.descripcion }}
-          guardar={(c) => editarMotivo(editado.id, { descripcion: c.descripcion! })}
+          guardar={(c) =>
+            editarMotivo(editado.id, { descripcion: c.descripcion! }, editado.actualizadoEn)
+          }
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

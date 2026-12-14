@@ -54,8 +54,8 @@ export function SeccionReglas({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; campo: string; activo: boolean }) =>
-      editarRegla(tipoId, v.id, { activo: v.activo }),
+    fn: (v: { id: string; campo: string; activo: boolean; actualizadoEn: string }) =>
+      editarRegla(tipoId, v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar la regla de ${v.campo}?` : `¿Desactivar la regla de ${v.campo}?`,
       mensaje: v.activo
@@ -143,7 +143,12 @@ export function SeccionReglas({
                     tamano="compacto"
                     disabled={cambiar.pendiente}
                     onClick={() =>
-                      void cambiar.pedir({ id: r.id, campo: r.campo, activo: !r.activo })
+                      void cambiar.pedir({
+                        id: r.id,
+                        campo: r.campo,
+                        activo: !r.activo,
+                        actualizadoEn: r.actualizadoEn,
+                      })
                     }
                   >
                     {r.activo ? 'Desactivar' : 'Activar'}{' '}

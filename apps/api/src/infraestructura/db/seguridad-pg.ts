@@ -33,8 +33,12 @@ export class RepositorioSeguridadPg implements RepositorioSeguridad {
     await ejecutorDe(tx).execute(sql`SELECT pg_advisory_xact_lock(${CANDADO_SEGURIDAD})`);
   }
 
-  listarRoles(): Promise<RolFila[]> {
-    return this.db.select(columnasRol).from(rol).orderBy(asc(rol.codigo));
+  listarRoles() {
+    // Con la versión (docs/05 §1): cubre el nombre, el estado y los permisos del rol.
+    return this.db
+      .select({ ...columnasRol, actualizadoEn: rol.actualizadoEn })
+      .from(rol)
+      .orderBy(asc(rol.codigo));
   }
 
   async permisosDeRol(rolId: string, incluirInactivos: boolean): Promise<PermisoGuardado[] | null> {

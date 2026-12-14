@@ -122,7 +122,7 @@ function FilaUsuario({
   const cliente = useQueryClient();
   const [elegidos, setElegidos] = useState(new Set(usuario.rolIds));
   const guardar = useAccion({
-    fn: () => asignarRoles(usuario.id, [...elegidos]),
+    fn: () => asignarRoles(usuario.id, [...elegidos], usuario.actualizadoEn),
     confirmacion: () => ({
       titulo: `¿Guardar los roles de ${usuario.nombreCompleto}?`,
       mensaje: 'Sus permisos cambian de inmediato.',

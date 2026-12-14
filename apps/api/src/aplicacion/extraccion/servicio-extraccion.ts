@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import type { CategoriaDocumento } from '@sgd/shared';
 import {
   CAMPOS_BASE_EXTRAIBLES,
@@ -43,7 +44,7 @@ export type DependenciasExtraccion = {
   /** Avisos de posible duplicado por el hash del PDF (BR-07); los da el registro de documentos. */
   advertenciasDePdf?: (sha256: string, usuarioId: string) => Promise<string[]>;
   nuevoId: () => string;
-};
+} & ConVersiones;
 
 export type EntradaRegla = {
   campo: string;
@@ -129,7 +130,7 @@ export function crearServicioExtraccion(deps: DependenciasExtraccion) {
       return reglas.listar(tipoId, incluirInactivas);
     },
 
-    async reglaPorId(tipoId: string, reglaId: string): Promise<ReglaFila> {
+    async reglaPorId(tipoId: string, reglaId: string) {
       const regla = await reglas.porId(tipoId, reglaId);
       if (!regla) throw new ErrorNoEncontrado('La regla de extracción no existe.');
       return regla;
@@ -176,6 +177,7 @@ export function crearServicioExtraccion(deps: DependenciasExtraccion) {
       reglaId: string,
       cambios: CambiosRegla,
       actor: Actor,
+      version?: Date,
     ): Promise<ReglaFila> {
       if ('campo' in cambios) {
         throw new ErrorDeValidacion([
@@ -183,6 +185,7 @@ export function crearServicioExtraccion(deps: DependenciasExtraccion) {
         ]);
       }
       return unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+        await exigirVersion(deps.versiones, tx, 'regla_extraccion', reglaId, version);
         const actual = await reglas.porIdTx(tx, tipoId, reglaId);
         if (!actual) throw new ErrorNoEncontrado('La regla de extracción no existe.');
         const metodo = cambios.metodo ?? actual.metodo;

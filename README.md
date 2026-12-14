@@ -22,6 +22,7 @@ El SGD centraliza el ciclo **registro → tramitación → seguimiento → consu
 | 10 | [Estrategia de pruebas](docs/10-estrategia-de-pruebas.md) | Pirámide de pruebas, TDD, CI |
 | 11 | [AI log](docs/11-ai-log.md) | Detalle de las sesiones con IA |
 | 12 | [Metodología](docs/12-metodologia-desarrollo.md) | Desarrollo multiagente con Superpowers |
+| 13 | [Plan de mejora](docs/13-plan-de-mejora.md) | Hallazgos de la revisión y fases de mejora |
 | ADR | [ADR-001 Stack](docs/decisiones/ADR-001-stack.md) | Decisión tecnológica |
 
 También: [CHANGELOG](CHANGELOG.md) · [AI Development Log](AI_DEVELOPMENT_LOG.md)

@@ -34,10 +34,13 @@ function opcionesDe(texto: string): Opcion[] {
 /** Campos adicionales de un tipo: nunca se eliminan, solo se desactivan (BR-18 a BR-22). */
 export function SeccionCampos({
   tipoId,
+  versionTipo,
   puedeCrear,
   puedeEditar,
 }: {
   tipoId: string;
+  /** `actualizadoEn` del tipo: el orden de los campos es parte del tipo (docs/05 §1). */
+  versionTipo: string;
   puedeCrear: boolean;
   puedeEditar: boolean;
 }) {
@@ -63,11 +66,22 @@ export function SeccionCampos({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; clave: string; activo?: boolean; obligatorio?: boolean }) =>
-      editarCampo(tipoId, v.id, {
-        ...(v.activo !== undefined && { activo: v.activo }),
-        ...(v.obligatorio !== undefined && { obligatorio: v.obligatorio }),
-      }),
+    fn: (v: {
+      id: string;
+      clave: string;
+      actualizadoEn: string;
+      activo?: boolean;
+      obligatorio?: boolean;
+    }) =>
+      editarCampo(
+        tipoId,
+        v.id,
+        {
+          ...(v.activo !== undefined && { activo: v.activo }),
+          ...(v.obligatorio !== undefined && { obligatorio: v.obligatorio }),
+        },
+        v.actualizadoEn,
+      ),
     confirmacion: (v) => {
       const accion =
         v.activo === undefined
@@ -89,14 +103,15 @@ export function SeccionCampos({
   });
   const reordenar = useAccion({
     fn: (v: { orden: string[]; clave: string; sentido: string }) =>
-      reordenarCampos(tipoId, v.orden),
+      reordenarCampos(tipoId, v.orden, versionTipo),
     confirmacion: (v) => ({
       titulo: `¿${v.sentido} el campo ${v.clave}?`,
       mensaje: 'Cambia el orden en que aparece en el formulario de registro.',
       confirmar: `${v.sentido} el campo`,
     }),
     exito: (_, v) => `Se cambió el orden del campo ${v.clave}.`,
-    alExito: refrescar,
+    // El orden sube la versión del tipo: se recargan el tipo y sus campos.
+    alExito: () => cliente.invalidateQueries({ queryKey: ['tipos'] }),
   });
 
   function mover(indice: number, delta: -1 | 1) {
@@ -200,6 +215,7 @@ export function SeccionCampos({
                           id: c.id,
                           clave: c.clave,
                           obligatorio: !c.obligatorio,
+                          actualizadoEn: c.actualizadoEn,
                         })
                       }
                     >
@@ -211,7 +227,12 @@ export function SeccionCampos({
                       tamano="compacto"
                       disabled={cambiar.pendiente}
                       onClick={() =>
-                        void cambiar.pedir({ id: c.id, clave: c.clave, activo: !c.activo })
+                        void cambiar.pedir({
+                          id: c.id,
+                          clave: c.clave,
+                          activo: !c.activo,
+                          actualizadoEn: c.actualizadoEn,
+                        })
                       }
                     >
                       {c.activo ? 'Desactivar' : 'Activar'}{' '}

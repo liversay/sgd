@@ -1,3 +1,4 @@
+import type { ConVersion } from '../concurrencia.js';
 import type { CategoriaDocumento, ClaseValor, TipoDatoCampo } from '@sgd/shared';
 import type { Transaccion } from '../bitacora/puertos.js';
 
@@ -47,8 +48,8 @@ export type FiltroTipos = {
 
 /** Puerto de salida: tipos, subtipos y campos adicionales (docs/04 §3.1). Nunca borra (BR-21, BR-50). */
 export interface RepositorioTipos {
-  listarTipos(filtro: FiltroTipos): Promise<TipoFila[]>;
-  tipoPorId(id: string): Promise<TipoFila | null>;
+  listarTipos(filtro: FiltroTipos): Promise<ConVersion<TipoFila>[]>;
+  tipoPorId(id: string): Promise<ConVersion<TipoFila> | null>;
   tipoTx(tx: Transaccion, id: string): Promise<TipoFila | null>;
   existeCodigoDeTipo(tx: Transaccion, codigo: string): Promise<boolean>;
   crearTipo(tx: Transaccion, tipo: TipoFila, actorId: string): Promise<void>;
@@ -59,7 +60,7 @@ export interface RepositorioTipos {
     actorId: string,
   ): Promise<void>;
 
-  listarSubtipos(tipoId: string): Promise<SubtipoFila[]>;
+  listarSubtipos(tipoId: string): Promise<ConVersion<SubtipoFila>[]>;
   subtipoTx(tx: Transaccion, tipoId: string, subtipoId: string): Promise<SubtipoFila | null>;
   existeCodigoDeSubtipo(tx: Transaccion, tipoId: string, codigo: string): Promise<boolean>;
   crearSubtipo(tx: Transaccion, subtipo: SubtipoFila, actorId: string): Promise<void>;
@@ -71,7 +72,7 @@ export interface RepositorioTipos {
   ): Promise<void>;
 
   /** Ordenados por `orden` y, a igual orden, por creación. */
-  listarCampos(tipoId: string, incluirInactivos: boolean): Promise<CampoFila[]>;
+  listarCampos(tipoId: string, incluirInactivos: boolean): Promise<ConVersion<CampoFila>[]>;
   camposTx(tx: Transaccion, tipoId: string): Promise<CampoFila[]>;
   crearCampo(tx: Transaccion, campo: CampoFila, actorId: string): Promise<void>;
   actualizarCampo(

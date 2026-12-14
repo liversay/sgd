@@ -1,3 +1,4 @@
+import type { ConVersion } from '../../aplicacion/concurrencia.js';
 import { and, asc, eq, gt, ilike, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Transaccion } from '../../aplicacion/bitacora/puertos.js';
 import type {
@@ -23,13 +24,16 @@ const columnas = {
   bloqueadoHasta: usuario.bloqueadoHasta,
 };
 
+// Las lecturas fuera de transacción llevan la versión (docs/05 §1).
+const conVersion = { ...columnas, actualizadoEn: usuario.actualizadoEn };
+
 /** Escapa `%`, `_` y `\` para que `q` se busque como texto literal. */
 const literal = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export class RepositorioAdministracionUsuariosPg implements RepositorioAdministracionUsuarios {
   constructor(private readonly db: Conexion) {}
 
-  async listar(filtro: FiltroUsuarios, ahora: Date): Promise<UsuarioFila[]> {
+  async listar(filtro: FiltroUsuarios, ahora: Date): Promise<ConVersion<UsuarioFila>[]> {
     const condiciones: SQL[] = [];
     if (filtro.areaId) condiciones.push(eq(usuario.areaId, filtro.areaId));
     if (filtro.activo !== undefined) condiciones.push(eq(usuario.activo, filtro.activo));
@@ -52,13 +56,13 @@ export class RepositorioAdministracionUsuariosPg implements RepositorioAdministr
       condiciones.push(or(ilike(usuario.nombreCompleto, patron), ilike(user.email, patron))!);
     }
     const filas = await this.db
-      .select({ ...columnas, rolId: usuarioRol.rolId })
+      .select({ ...conVersion, rolId: usuarioRol.rolId })
       .from(usuario)
       .innerJoin(user, eq(user.id, usuario.id))
       .leftJoin(usuarioRol, and(eq(usuarioRol.usuarioId, usuario.id), eq(usuarioRol.activo, true)))
       .where(and(...condiciones))
       .orderBy(asc(usuario.nombreCompleto), asc(usuario.id));
-    const porId = new Map<string, UsuarioFila>();
+    const porId = new Map<string, ConVersion<UsuarioFila>>();
     for (const { rolId, ...u } of filas) {
       const item = porId.get(u.id) ?? { ...u, rolIds: [] };
       if (rolId) item.rolIds.push(rolId);
@@ -67,9 +71,13 @@ export class RepositorioAdministracionUsuariosPg implements RepositorioAdministr
     return [...porId.values()];
   }
 
-  private async leer(ejecutor: Conexion | ReturnType<typeof ejecutorDe>, id: string) {
+  private async leer(
+    ejecutor: Conexion | ReturnType<typeof ejecutorDe>,
+    id: string,
+  ): Promise<ConVersion<UsuarioFila> | null> {
+    // Dentro de una transacción no hace falta la versión: la comprueba `Versiones`.
     const [fila] = await ejecutor
-      .select(columnas)
+      .select(ejecutor === this.db ? conVersion : columnas)
       .from(usuario)
       .innerJoin(user, eq(user.id, usuario.id))
       .where(eq(usuario.id, id));

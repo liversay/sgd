@@ -1,3 +1,4 @@
+import type { ConVersion } from '../concurrencia.js';
 import type { Transaccion } from '../bitacora/puertos.js';
 
 export type MetodoExtraccion = 'ETIQUETA' | 'PATRON';
@@ -13,9 +14,9 @@ export type ReglaFila = {
 
 /** Puerto de salida: reglas de extracción por tipo (docs/04 §3.1, BR-25). Nunca borra (BR-50). */
 export interface RepositorioReglas {
-  listar(tipoId: string, incluirInactivas: boolean): Promise<ReglaFila[]>;
+  listar(tipoId: string, incluirInactivas: boolean): Promise<ConVersion<ReglaFila>[]>;
   porIdTx(tx: Transaccion, tipoId: string, reglaId: string): Promise<ReglaFila | null>;
-  porId(tipoId: string, reglaId: string): Promise<ReglaFila | null>;
+  porId(tipoId: string, reglaId: string): Promise<ConVersion<ReglaFila> | null>;
   existeCampoTx(tx: Transaccion, tipoId: string, campo: string): Promise<boolean>;
   crear(tx: Transaccion, regla: ReglaFila, actorId: string): Promise<void>;
   actualizar(

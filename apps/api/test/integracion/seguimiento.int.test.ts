@@ -11,6 +11,7 @@ import {
   prepararApi,
 } from './auth-prueba.js';
 import { consultar, crearBaseDeWorker } from './entorno.js';
+import { ifMatch } from './version.js';
 
 /** Instante de una fecha y hora de Panamá (UTC-5, sin horario de verano). */
 const pa = (fechaHora: string) => new Date(`${fechaHora.replace(' ', 'T')}:00-05:00`);
@@ -149,7 +150,12 @@ async function llamar(
 ): Promise<Suelta> {
   return api.app.request(`/api/v1${ruta}`, {
     method: metodo,
-    headers: { Cookie: cookie, Origin: ORIGEN, 'Content-Type': 'application/json' },
+    headers: {
+      Cookie: cookie,
+      Origin: ORIGEN,
+      'Content-Type': 'application/json',
+      ...(await ifMatch(base.urlApp, metodo, ruta)),
+    },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
 }

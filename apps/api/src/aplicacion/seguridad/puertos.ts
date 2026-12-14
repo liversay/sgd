@@ -1,3 +1,4 @@
+import type { ConVersion } from '../concurrencia.js';
 import type { PermisoEfectivo } from '@sgd/shared';
 
 export type RolResumen = { id: string; codigo: string; nombre: string };
@@ -31,7 +32,7 @@ export interface RepositorioSeguridad {
   /** Serializa las mutaciones de seguridad hasta el `COMMIT` (una sola clave global). */
   tomarCandado(tx: Transaccion): Promise<void>;
 
-  listarRoles(): Promise<RolFila[]>;
+  listarRoles(): Promise<ConVersion<RolFila>[]>;
   permisosDeRol(rolId: string, incluirInactivos: boolean): Promise<PermisoGuardado[] | null>;
   listarUsuarios(): Promise<UsuarioListado[]>;
 

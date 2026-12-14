@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import { validarPermiso, type PermisoEntrada } from '@sgd/shared';
 import {
   clavePermiso,
@@ -27,7 +28,7 @@ export type DependenciasSeguridad = {
   repositorio: RepositorioSeguridad;
   /** UUID v7 de un registro nuevo. */
   nuevoId: () => string;
-};
+} & ConVersiones;
 
 const CODIGO_ROL = /^[A-Z][A-Z0-9_]{1,29}$/;
 const SIN_ADMINISTRADOR =
@@ -54,6 +55,7 @@ export function crearServicioSeguridad({
   bitacora,
   repositorio: repo,
   nuevoId,
+  versiones,
 }: DependenciasSeguridad) {
   /** Compara administradores antes y después del cambio; si se queda sin ninguno, lo deshace. */
   async function conSalvaguarda(tx: Transaccion, aplicar: () => Promise<void>) {
@@ -126,6 +128,7 @@ export function crearServicioSeguridad({
       id: string,
       cambios: { nombre?: string; activo?: boolean },
       actor: Actor,
+      version?: Date,
     ): Promise<RolFila> {
       const nombre = cambios.nombre?.trim();
       if (nombre !== undefined && (!nombre || nombre.length > 100)) {
@@ -139,6 +142,7 @@ export function crearServicioSeguridad({
       }
       return unidadDeTrabajo.ejecutar(async (tx) => {
         await repo.tomarCandado(tx);
+        await exigirVersion(versiones, tx, 'rol', id, version);
         const actual = await repo.rolPorId(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El rol no existe.');
         const nuevo: RolFila = {
@@ -178,6 +182,7 @@ export function crearServicioSeguridad({
       rolId: string,
       permisos: PermisoEntrada[],
       actor: Actor,
+      version?: Date,
     ): Promise<void> {
       const claves = new Set<string>();
       const detalles: DetalleError[] = [];
@@ -199,6 +204,7 @@ export function crearServicioSeguridad({
 
       await unidadDeTrabajo.ejecutar(async (tx) => {
         await repo.tomarCandado(tx);
+        await exigirVersion(versiones, tx, 'rol', rolId, version);
         if (!(await repo.rolPorId(tx, rolId))) throw new ErrorNoEncontrado('El rol no existe.');
         const guardados = await repo.permisosGuardados(tx, rolId);
         const c = diferenciasDePermisos(guardados, permisos);
@@ -280,6 +286,8 @@ export function crearServicioSeguridad({
             );
           }
         });
+        // Los permisos cuelgan del rol: el cambio sube su versión (docs/05 §1).
+        if (pendientes.length) await versiones?.tocar(tx, 'rol', rolId, actor.usuarioId);
         // Al final: el candado de la bitácora dura hasta el COMMIT.
         for (const escribir of pendientes) await escribir();
       });
@@ -289,6 +297,7 @@ export function crearServicioSeguridad({
       usuarioId: string,
       rolIds: string[],
       actor: Actor,
+      version?: Date,
     ): Promise<void> {
       if (new Set(rolIds).size !== rolIds.length) {
         throw new ErrorDeValidacion([
@@ -297,6 +306,7 @@ export function crearServicioSeguridad({
       }
       await unidadDeTrabajo.ejecutar(async (tx) => {
         await repo.tomarCandado(tx);
+        await exigirVersion(versiones, tx, 'usuario', usuarioId, version);
         if (!(await repo.usuarioExiste(tx, usuarioId)))
           throw new ErrorNoEncontrado('El usuario no existe.');
         const pedidos = await repo.rolesPorIds(tx, rolIds);
@@ -348,6 +358,8 @@ export function crearServicioSeguridad({
             );
           }
         });
+        // Los roles cuelgan del usuario: el cambio sube su versión (docs/05 §1).
+        if (eventos.length) await versiones?.tocar(tx, 'usuario', usuarioId, actor.usuarioId);
         for (const escribir of eventos) await escribir();
       });
     },

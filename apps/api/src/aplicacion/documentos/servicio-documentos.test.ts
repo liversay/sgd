@@ -11,6 +11,7 @@ import {
   ErrorDeValidacion,
   ErrorDuplicado,
   ErrorNoEncontrado,
+  ErrorEdicionConcurrente,
   ErrorSinPermiso,
 } from '../errores.js';
 import type { DocumentoDetalle } from './puertos.js';
@@ -46,6 +47,8 @@ let n: number;
 let servicio: ReturnType<typeof crearServicioDocumentos>;
 let firmaValida = true;
 let conReglas = false;
+/** Versión que devuelve el puerto `Versiones` al bloquear el documento (docs/05 §1). */
+let versionGuardada: Date | null = null;
 
 beforeEach(() => {
   repo = new RepositorioDocumentosEnMemoria();
@@ -56,6 +59,7 @@ beforeEach(() => {
   n = 0;
   firmaValida = true;
   conReglas = false;
+  versionGuardada = null;
   tipos.tipos.push({
     id: 'memo',
     categoria: 'ADMINISTRATIVO',
@@ -118,6 +122,7 @@ beforeEach(() => {
     feriadosActivos: async () => new Set(['2026-12-08', '2026-12-25', '2027-01-01']),
     plazoOficinaDias: async () => 30,
     nuevoId: () => `id-${++n}`,
+    versiones: { bloquear: async () => versionGuardada, tocar: async () => undefined },
   });
 });
 
@@ -355,6 +360,39 @@ describe('TEC: editar (BR-08, BR-12, BR-35, BR-52, BR-70)', () => {
       antes: { asunto: 'Revisión de contrato' },
       despues: { asunto: 'Nuevo asunto' },
     });
+  });
+
+  it('CA-CON-02: con una versión distinta de la guardada responde 412 y no registra nada', async () => {
+    versionGuardada = new Date('2026-12-14T15:00:00.000Z');
+    const antes = bitacora.registros.length;
+    await expect(
+      servicio.editar(doc.id, 'ADMINISTRATIVO', { asunto: 'x' }, actor(), TODO, new Date(1)),
+    ).rejects.toBeInstanceOf(ErrorEdicionConcurrente);
+    expect(bitacora.registros).toHaveLength(antes);
+    const r = await servicio.editar(
+      doc.id,
+      'ADMINISTRATIVO',
+      { asunto: 'Con la versión vigente' },
+      actor(),
+      TODO,
+      new Date(versionGuardada.getTime()),
+    );
+    expect(r.asunto).toBe('Con la versión vigente');
+  });
+
+  it('CA-CON-06: quien no puede ver el documento recibe 404, no 412 (BR-62, BR-65)', async () => {
+    repo.filas[0]!.confidencial = true;
+    versionGuardada = new Date('2026-12-14T15:00:00.000Z');
+    await expect(
+      servicio.editar(
+        doc.id,
+        'ADMINISTRATIVO',
+        { asunto: 'x' },
+        actor({ usuarioId: 'luis', areaId: 'leg' }),
+        TODO,
+        new Date(1),
+      ),
+    ).rejects.toBeInstanceOf(ErrorNoEncontrado);
   });
 
   it('sin cambios no escribe ni registra', async () => {

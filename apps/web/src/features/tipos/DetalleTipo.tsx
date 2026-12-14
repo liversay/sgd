@@ -25,7 +25,7 @@ export function DetalleTipo({
   const puede = usePermiso();
   const marcar = !tipo.confidencialPorDefecto;
   const cambiar = useAccion({
-    fn: () => editarTipo(tipo.id, { confidencialPorDefecto: marcar }),
+    fn: () => editarTipo(tipo.id, { confidencialPorDefecto: marcar }, tipo.actualizadoEn),
     confirmacion: () => ({
       titulo: marcar
         ? `¿Marcar ${tipo.codigo} como confidencial?`
@@ -60,7 +60,12 @@ export function DetalleTipo({
       {tipo.categoria === 'VALOR' && (
         <SeccionSubtipos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
       )}
-      <SeccionCampos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
+      <SeccionCampos
+        tipoId={tipo.id}
+        versionTipo={tipo.actualizadoEn}
+        puedeCrear={puedeCrear}
+        puedeEditar={puedeEditar}
+      />
       {puede('ADMINISTRACION', 'VER', tipo.categoria) && (
         <SeccionFlujo
           tipoId={tipo.id}

@@ -47,8 +47,8 @@ export function SeccionFeriados({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; fecha: string; activo: boolean }) =>
-      editarFeriado(v.id, { activo: v.activo }),
+    fn: (v: { id: string; fecha: string; activo: boolean; actualizadoEn: string }) =>
+      editarFeriado(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar el feriado ${v.fecha}?` : `¿Desactivar el feriado ${v.fecha}?`,
       mensaje: 'Los plazos en curso se vuelven a calcular. No se borra nada.',
@@ -126,7 +126,12 @@ export function SeccionFeriados({
                           tamano="compacto"
                           disabled={cambiar.pendiente}
                           onClick={() =>
-                            void cambiar.pedir({ id: f.id, fecha: f.fecha, activo: !f.activo })
+                            void cambiar.pedir({
+                              id: f.id,
+                              fecha: f.fecha,
+                              activo: !f.activo,
+                              actualizadoEn: f.actualizadoEn,
+                            })
                           }
                         >
                           {f.activo ? 'Desactivar' : 'Activar'}{' '}
@@ -149,7 +154,9 @@ export function SeccionFeriados({
             { clave: 'descripcion', etiqueta: 'Descripción', obligatorio: true, maximo: 200 },
           ]}
           inicial={{ descripcion: editado.descripcion }}
-          guardar={(c) => editarFeriado(editado.id, { descripcion: c.descripcion! })}
+          guardar={(c) =>
+            editarFeriado(editado.id, { descripcion: c.descripcion! }, editado.actualizadoEn)
+          }
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

@@ -55,8 +55,8 @@ export function SeccionTipos({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; codigo: string; activo: boolean }) =>
-      editarTipo(v.id, { activo: v.activo }),
+    fn: (v: { id: string; codigo: string; activo: boolean; actualizadoEn: string }) =>
+      editarTipo(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar el tipo ${v.codigo}?` : `¿Desactivar el tipo ${v.codigo}?`,
       mensaje: v.activo
@@ -162,6 +162,7 @@ export function SeccionTipos({
                                   id: t.id,
                                   codigo: t.codigo,
                                   activo: !t.activo,
+                                  actualizadoEn: t.actualizadoEn,
                                 })
                               }
                             >
@@ -186,7 +187,7 @@ export function SeccionTipos({
           nombre={`el tipo ${editado.codigo}`}
           campos={[{ clave: 'nombre', etiqueta: 'Nombre', obligatorio: true, maximo: 120 }]}
           inicial={{ nombre: editado.nombre }}
-          guardar={(c) => editarTipo(editado.id, { nombre: c.nombre! })}
+          guardar={(c) => editarTipo(editado.id, { nombre: c.nombre! }, editado.actualizadoEn)}
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

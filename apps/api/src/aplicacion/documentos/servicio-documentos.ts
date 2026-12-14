@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import type { CategoriaDocumento } from '@sgd/shared';
 import {
   anioEnPanama,
@@ -59,7 +60,7 @@ export type DependenciasDocumentos = {
     tx: Transaccion,
     datos: { documentoId: string; areaId: string; rolId: string; ahora: Date },
   ) => Promise<void>;
-};
+} & ConVersiones;
 
 /** Quién registra o edita: su oficina y sus roles deciden a quién le toca un documento. */
 export type ActorDocumento = Actor & { areaId: string | null; rolesIds: string[] };
@@ -767,6 +768,7 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       entrada: Record<string, unknown>,
       actor: ActorDocumento,
       permisos: PermisosEfectivos,
+      version?: Date,
     ): Promise<DocumentoDetalle> {
       const inicial = await visibleOFalla(id, categoria, actor, permisos);
       const esDeLaOficina = actor.areaId !== null && inicial.areaOrigenId === actor.areaId;
@@ -822,6 +824,8 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
       if (errores.length) throw new ErrorDeValidacion(errores);
 
       return unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+        // Después de la visibilidad y el permiso: quien no puede verlo recibe `404`, no `412`.
+        await exigirVersion(deps.versiones, tx, 'documento', id, version);
         const actual = await documentos.detalleTx(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El documento no existe.');
         // Otra petición pudo cambiarlo mientras se validaba.

@@ -15,7 +15,8 @@ export function SeccionParametros({ puedeConfigurar }: { puedeConfigurar: boolea
     queryFn: listarParametros,
   });
   const guardar = useAccion({
-    fn: (v: { clave: string; valor: string | number }) => editarParametro(v.clave, v.valor),
+    fn: (v: { clave: string; valor: string | number; actualizadoEn: string }) =>
+      editarParametro(v.clave, v.valor, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: `¿Cambiar ${v.clave}?`,
       mensaje: `El nuevo valor será ${v.valor} y afecta a todo el sistema.`,
@@ -49,7 +50,9 @@ export function SeccionParametros({ puedeConfigurar }: { puedeConfigurar: boolea
                   parametro={p}
                   editable={puedeConfigurar && p.clave !== 'zona_horaria'}
                   pendiente={guardar.pendiente}
-                  alGuardar={(valor) => void guardar.pedir({ clave: p.clave, valor })}
+                  alGuardar={(valor) =>
+                    void guardar.pedir({ clave: p.clave, valor, actualizadoEn: p.actualizadoEn })
+                  }
                 />
               </li>
             ))}

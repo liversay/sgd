@@ -51,8 +51,8 @@ export function SeccionOficinas({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; codigo: string; activo: boolean }) =>
-      editarArea(v.id, { activo: v.activo }),
+    fn: (v: { id: string; codigo: string; activo: boolean; actualizadoEn: string }) =>
+      editarArea(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar la oficina ${v.codigo}?` : `¿Desactivar la oficina ${v.codigo}?`,
       mensaje: v.activo
@@ -111,7 +111,14 @@ export function SeccionOficinas({
             nombreDe={nombreDe}
             puedeEditar={puedeEditar}
             pendiente={cambiar.pendiente}
-            alCambiar={(a) => void cambiar.pedir({ id: a.id, codigo: a.codigo, activo: !a.activo })}
+            alCambiar={(a) =>
+              void cambiar.pedir({
+                id: a.id,
+                codigo: a.codigo,
+                activo: !a.activo,
+                actualizadoEn: a.actualizadoEn,
+              })
+            }
             alEditar={setEditada}
           />
         )}
@@ -131,7 +138,7 @@ export function SeccionOficinas({
             },
           ]}
           inicial={{ nombre: editada.nombre, jefeUsuarioId: editada.jefeUsuarioId ?? '' }}
-          guardar={(c) => editarArea(editada.id, c)}
+          guardar={(c) => editarArea(editada.id, c, editada.actualizadoEn)}
           alGuardar={refrescar}
           alCerrar={() => setEditada(null)}
         />

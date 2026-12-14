@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import {
   RELACIONES_EXPEDIENTE,
   type CategoriaDocumento,
@@ -40,7 +41,7 @@ export type DependenciasExpedientes = {
   detalleVisible: ServicioDocumentos['detalle'];
   reloj: Reloj;
   nuevoId: () => string;
-};
+} & ConVersiones;
 
 const detalleError = (campo: string, codigo: string, mensaje: string): DetalleError => ({
   campo,
@@ -153,6 +154,8 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
     descripcion: e.descripcion,
     activo: e.activo,
     creadoEn: e.creadoEn,
+    // Versión para `If-Match` (docs/05 §1); cubre también los vínculos con documentos.
+    actualizadoEn: e.actualizadoEn,
   });
 
   function validarTitulo(valor: unknown, errores: DetalleError[]): string | null {
@@ -338,7 +341,13 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
       return { ...presentar(e), documentos: documentosDelExpediente, documentosOcultos: ocultos };
     },
 
-    async editar(id: string, entrada: unknown, actor: ActorDocumento, permisos: PermisosEfectivos) {
+    async editar(
+      id: string,
+      entrada: unknown,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+      version?: Date,
+    ) {
       const datos = cuerpo(entrada);
       const errores: DetalleError[] = [];
       const cambios: { titulo?: string; descripcion?: string | null; activo?: boolean } = {};
@@ -363,6 +372,7 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
       exigir(errores);
       await expedienteVisible(id, actor, permisos, 'EDITAR');
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(deps.versiones, tx, 'expediente', id, version);
         const antes = await expedientes.porIdTx(tx, id);
         if (!antes) throw new ErrorNoEncontrado('El expediente no existe.');
         const ahora = reloj.ahora();
@@ -479,6 +489,7 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
       entrada: unknown,
       actor: ActorDocumento,
       permisos: PermisosEfectivos,
+      version?: Date,
     ) {
       const datos = cuerpo(entrada);
       const errores: DetalleError[] = [];
@@ -504,6 +515,8 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
         : null;
       if (!doc) throw new ErrorNoEncontrado('El documento no existe.');
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        // Los vínculos cuelgan del expediente: se comparan con su versión y la suben.
+        await exigirVersion(deps.versiones, tx, 'expediente', expedienteId, version);
         const previo = await expedientes.vinculoTx(tx, expedienteId, doc.id);
         if (!previo) throw new ErrorNoEncontrado('El documento no está asociado al expediente.');
         if (cambios.activo !== undefined && cambios.activo === previo.activo && !cambios.relacion) {
@@ -521,6 +534,7 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
           actor.usuarioId,
           ahora,
         );
+        await deps.versiones?.tocar(tx, 'expediente', expedienteId, actor.usuarioId);
         const nuevo = {
           relacion: cambios.relacion ?? previo.relacion,
           activo: cambios.activo ?? previo.activo,

@@ -10,6 +10,7 @@ export type TipoDocumento = {
   descripcion: string | null;
   confidencialPorDefecto: boolean;
   activo: boolean;
+  actualizadoEn: string;
 };
 export type Subtipo = {
   id: string;
@@ -17,6 +18,7 @@ export type Subtipo = {
   codigo: string;
   nombre: string;
   activo: boolean;
+  actualizadoEn: string;
 };
 export type Opcion = { valor: string; etiqueta: string };
 export type CampoDefinicion = {
@@ -31,6 +33,7 @@ export type CampoDefinicion = {
   validacion: { min?: number; max?: number; longitudMax?: number; regex?: string } | null;
   ayuda: string | null;
   activo: boolean;
+  actualizadoEn: string;
 };
 export type NuevoTipo = {
   categoria: CategoriaDocumento;
@@ -54,14 +57,19 @@ export const crearTipo = (t: NuevoTipo) => pedir<TipoDocumento>('POST', '/tipos-
 export const editarTipo = (
   id: string,
   cambios: { nombre?: string; confidencialPorDefecto?: boolean; activo?: boolean },
-) => pedir<TipoDocumento>('PATCH', `/tipos-documento/${id}`, cambios);
+  version: string,
+) => pedir<TipoDocumento>('PATCH', `/tipos-documento/${id}`, cambios, version);
 
 export const listarSubtipos = (tipoId: string) =>
   pedir<Subtipo[]>('GET', `/tipos-documento/${tipoId}/subtipos`);
 export const crearSubtipo = (tipoId: string, s: { codigo: string; nombre: string }) =>
   pedir<Subtipo>('POST', `/tipos-documento/${tipoId}/subtipos`, s);
-export const editarSubtipo = (tipoId: string, id: string, cambios: { activo?: boolean }) =>
-  pedir<Subtipo>('PATCH', `/tipos-documento/${tipoId}/subtipos/${id}`, cambios);
+export const editarSubtipo = (
+  tipoId: string,
+  id: string,
+  cambios: { activo?: boolean },
+  version: string,
+) => pedir<Subtipo>('PATCH', `/tipos-documento/${tipoId}/subtipos/${id}`, cambios, version);
 
 export const listarCampos = (tipoId: string) =>
   pedir<CampoDefinicion[]>('GET', `/tipos-documento/${tipoId}/campos?activo=todos`);
@@ -71,9 +79,11 @@ export const editarCampo = (
   tipoId: string,
   id: string,
   cambios: { etiqueta?: string; obligatorio?: boolean; activo?: boolean },
-) => pedir<CampoDefinicion>('PATCH', `/tipos-documento/${tipoId}/campos/${id}`, cambios);
-export const reordenarCampos = (tipoId: string, orden: string[]) =>
-  pedir<CampoDefinicion[]>('PUT', `/tipos-documento/${tipoId}/campos/orden`, { orden });
+  version: string,
+) => pedir<CampoDefinicion>('PATCH', `/tipos-documento/${tipoId}/campos/${id}`, cambios, version);
+/** `version`: la del tipo, que cubre el orden de sus campos. */
+export const reordenarCampos = (tipoId: string, orden: string[], version: string) =>
+  pedir<CampoDefinicion[]>('PUT', `/tipos-documento/${tipoId}/campos/orden`, { orden }, version);
 
 export type ReglaExtraccion = {
   id: string;
@@ -83,6 +93,7 @@ export type ReglaExtraccion = {
   etiqueta: string | null;
   patron: string | null;
   activo: boolean;
+  actualizadoEn: string;
 };
 export type NuevaRegla = {
   campo: string;
@@ -95,5 +106,15 @@ export const listarReglas = (tipoId: string) =>
   pedir<ReglaExtraccion[]>('GET', `/tipos-documento/${tipoId}/reglas-extraccion?activo=todos`);
 export const crearRegla = (tipoId: string, r: NuevaRegla) =>
   pedir<ReglaExtraccion>('POST', `/tipos-documento/${tipoId}/reglas-extraccion`, r);
-export const editarRegla = (tipoId: string, id: string, cambios: { activo?: boolean }) =>
-  pedir<ReglaExtraccion>('PATCH', `/tipos-documento/${tipoId}/reglas-extraccion/${id}`, cambios);
+export const editarRegla = (
+  tipoId: string,
+  id: string,
+  cambios: { activo?: boolean },
+  version: string,
+) =>
+  pedir<ReglaExtraccion>(
+    'PATCH',
+    `/tipos-documento/${tipoId}/reglas-extraccion/${id}`,
+    cambios,
+    version,
+  );

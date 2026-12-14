@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { InterfazProvider, ZonaAvisos } from '../src/components/interfaz';
+import { crearClienteConsultas } from '../src/lib/cliente-consultas';
 import { servidor } from './setup';
 
 export const perfil = {
@@ -51,7 +52,8 @@ export function montar(elemento: ReactNode): {
   unmount: () => void;
   container: HTMLElement;
 } {
-  const cliente = new QueryClient();
+  // El mismo cliente que la SPA: recarga los datos tras una edición concurrente (412).
+  const cliente = crearClienteConsultas();
   const { container, unmount } = render(
     <QueryClientProvider client={cliente}>
       <InterfazProvider>

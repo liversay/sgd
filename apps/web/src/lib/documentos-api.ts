@@ -145,6 +145,7 @@ export type DocumentoCompleto = {
   accionesDisponibles: string[];
   creadoEn: string;
   creadoPor: Persona;
+  actualizadoEn: string;
   remitente?: string | null;
   destinatario?: string | null;
   asunto?: string | null;
@@ -165,4 +166,6 @@ export const editarDocumento = (
   categoria: CategoriaDocumento,
   id: string,
   cambios: Record<string, unknown>,
-) => pedir<DocumentoCompleto>('PATCH', `/documentos/${segmentoDe(categoria)}/${id}`, cambios);
+  version: string,
+) =>
+  pedir<DocumentoCompleto>('PATCH', `/documentos/${segmentoDe(categoria)}/${id}`, cambios, version);

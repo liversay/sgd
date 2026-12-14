@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import {
   CATEGORIAS,
   CLASES_VALOR,
@@ -32,7 +33,7 @@ export type DependenciasTipos = {
   bitacora: Bitacora;
   repositorio: RepositorioTipos;
   nuevoId: () => string;
-};
+} & ConVersiones;
 
 const CODIGO = /^[A-Z][A-Z0-9_]{1,19}$/;
 const CLAVE = /^[a-z][a-z0-9_]{0,49}$/;
@@ -238,6 +239,7 @@ export function crearServicioTipos({
   bitacora,
   repositorio: repo,
   nuevoId,
+  versiones,
 }: DependenciasTipos) {
   const { registrar, registrarCambio } = crearRegistroDeCambios(bitacora);
 
@@ -287,12 +289,18 @@ export function crearServicioTipos({
       });
     },
 
-    async editarTipo(id: string, cambios: CambiosTipo, actor: Actor): Promise<TipoFila> {
+    async editarTipo(
+      id: string,
+      cambios: CambiosTipo,
+      actor: Actor,
+      version?: Date,
+    ): Promise<TipoFila> {
       rechazarInmutables(cambios, {
         categoria: 'La categoría de un tipo no cambia (BR-12).',
         codigo: 'El código de un tipo no cambia.',
       });
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'tipo_documento', id, version);
         const actual = await tipoOFalla(tx, id);
         const nuevo: TipoFila = { ...actual };
         if (cambios.nombre !== undefined)
@@ -336,7 +344,7 @@ export function crearServicioTipos({
       });
     },
 
-    async listarSubtipos(tipoId: string): Promise<SubtipoFila[]> {
+    async listarSubtipos(tipoId: string) {
       if (!(await repo.tipoPorId(tipoId)))
         throw new ErrorNoEncontrado('El tipo de documento no existe.');
       return repo.listarSubtipos(tipoId);
@@ -372,9 +380,11 @@ export function crearServicioTipos({
       subtipoId: string,
       cambios: Partial<{ nombre: string; activo: boolean }> & Record<string, unknown>,
       actor: Actor,
+      version?: Date,
     ): Promise<SubtipoFila> {
       rechazarInmutables(cambios, { codigo: 'El código de un subtipo no cambia.' });
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'subtipo_documento', subtipoId, version);
         const actual = await repo.subtipoTx(tx, tipoId, subtipoId);
         if (!actual) throw new ErrorNoEncontrado('El subtipo no existe.');
         const nuevo: SubtipoFila = { ...actual };
@@ -393,7 +403,7 @@ export function crearServicioTipos({
       });
     },
 
-    async listarCampos(tipoId: string, incluirInactivos: boolean): Promise<CampoFila[]> {
+    async listarCampos(tipoId: string, incluirInactivos: boolean) {
       if (!(await repo.tipoPorId(tipoId)))
         throw new ErrorNoEncontrado('El tipo de documento no existe.');
       return repo.listarCampos(tipoId, incluirInactivos);
@@ -457,6 +467,7 @@ export function crearServicioTipos({
       campoId: string,
       cambios: CambiosCampo,
       actor: Actor,
+      version?: Date,
     ): Promise<CampoFila> {
       rechazarInmutables(cambios, {
         clave: 'La clave de un campo no cambia (BR-20).',
@@ -464,6 +475,7 @@ export function crearServicioTipos({
         tipoDocumentoId: 'El tipo de un campo no cambia.',
       });
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'campo_definicion', campoId, version);
         await tipoOFalla(tx, tipoId);
         const actual = (await repo.camposTx(tx, tipoId)).find((c) => c.id === campoId);
         if (!actual) throw new ErrorNoEncontrado('El campo no existe.');
@@ -501,8 +513,15 @@ export function crearServicioTipos({
     },
 
     /** BR-18: reordena todos los campos del tipo (los inactivos también conservan su posición). */
-    async reordenarCampos(tipoId: string, orden: string[], actor: Actor): Promise<CampoFila[]> {
+    async reordenarCampos(
+      tipoId: string,
+      orden: string[],
+      actor: Actor,
+      version?: Date,
+    ): Promise<CampoFila[]> {
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        // El orden es del tipo: su versión cubre la lista completa de campos.
+        await exigirVersion(versiones, tx, 'tipo_documento', tipoId, version);
         await tipoOFalla(tx, tipoId);
         const campos = await repo.camposTx(tx, tipoId);
         const conocidos = new Set(campos.map((c) => c.id));
@@ -529,6 +548,7 @@ export function crearServicioTipos({
           if (campos.find((x) => x.id === c.id)!.orden !== c.orden)
             await repo.actualizarCampo(tx, c.id, { orden: c.orden }, actor.usuarioId);
         }
+        await versiones?.tocar(tx, 'tipo_documento', tipoId, actor.usuarioId);
         await registrar(tx, actor, 'campo.reordenar', 'tipo', tipoId, { orden: antes }, { orden });
         return nuevos;
       });

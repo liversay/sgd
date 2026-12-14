@@ -44,8 +44,8 @@ export function SeccionTerceros({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; razonSocial: string; activo: boolean }) =>
-      editarTercero(v.id, { activo: v.activo }),
+    fn: (v: { id: string; razonSocial: string; activo: boolean; actualizadoEn: string }) =>
+      editarTercero(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar a ${v.razonSocial}?` : `¿Desactivar a ${v.razonSocial}?`,
       mensaje: v.activo
@@ -115,7 +115,12 @@ export function SeccionTerceros({
             puedeEditar={puedeEditar}
             pendiente={cambiar.pendiente}
             alCambiar={(t) =>
-              void cambiar.pedir({ id: t.id, razonSocial: t.razonSocial, activo: !t.activo })
+              void cambiar.pedir({
+                id: t.id,
+                razonSocial: t.razonSocial,
+                activo: !t.activo,
+                actualizadoEn: t.actualizadoEn,
+              })
             }
           />
         )}
@@ -136,7 +141,7 @@ export function SeccionTerceros({
             correo: editado.correo ?? '',
             telefono: editado.telefono ?? '',
           }}
-          guardar={(c) => editarTercero(editado.id, c)}
+          guardar={(c) => editarTercero(editado.id, c, editado.actualizadoEn)}
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

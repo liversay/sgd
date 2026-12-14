@@ -42,8 +42,8 @@ export function SeccionSubtipos({
     },
   });
   const cambiar = useAccion({
-    fn: (v: { id: string; codigo: string; activo: boolean }) =>
-      editarSubtipo(tipoId, v.id, { activo: v.activo }),
+    fn: (v: { id: string; codigo: string; activo: boolean; actualizadoEn: string }) =>
+      editarSubtipo(tipoId, v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar el subtipo ${v.codigo}?` : `¿Desactivar el subtipo ${v.codigo}?`,
       mensaje: v.activo
@@ -118,7 +118,12 @@ export function SeccionSubtipos({
                         tamano="compacto"
                         disabled={cambiar.pendiente}
                         onClick={() =>
-                          void cambiar.pedir({ id: s.id, codigo: s.codigo, activo: !s.activo })
+                          void cambiar.pedir({
+                            id: s.id,
+                            codigo: s.codigo,
+                            activo: !s.activo,
+                            actualizadoEn: s.actualizadoEn,
+                          })
                         }
                       >
                         {s.activo ? 'Desactivar' : 'Activar'}{' '}
