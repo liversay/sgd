@@ -1,4 +1,10 @@
-import type { CategoriaDocumento, EstadoDocumento, Semaforo, TipoNotificacion } from '@sgd/shared';
+import type {
+  CategoriaDocumento,
+  ClaseValor,
+  EstadoDocumento,
+  Semaforo,
+  TipoNotificacion,
+} from '@sgd/shared';
 import { ErrorApi, pedir } from './seguridad-api';
 
 const segmento = (c: CategoriaDocumento) => (c === 'VALOR' ? 'valor' : 'administrativos');
@@ -8,7 +14,45 @@ export type FiltroConsulta = {
   q?: string;
   estado?: EstadoDocumento | '';
   semaforo?: Semaforo | '';
+  /** Solo en la consulta de valor. */
+  claseValor?: ClaseValor | '';
+  fechaVencimientoDesde?: string;
+  fechaVencimientoHasta?: string;
+  /** Un valor de `ORDENES[categoria]`; vacío es el orden por omisión (`-creadoEn`). */
+  orden?: string;
 };
+
+/** Los órdenes que ofrece la pantalla, dentro de los que declara cada ruta (docs/05 §5.2, §5.3). */
+export const ORDENES: Record<CategoriaDocumento, { valor: string; texto: string }[]> = {
+  ADMINISTRATIVO: [
+    { valor: '', texto: 'Más recientes primero' },
+    { valor: 'creadoEn', texto: 'Más antiguos primero' },
+    { valor: 'numero', texto: 'Número' },
+    { valor: '-actualizadoEn', texto: 'Modificados hace menos' },
+    { valor: 'oficinaVenceEn', texto: 'Plazo en la oficina más próximo' },
+  ],
+  VALOR: [
+    { valor: '', texto: 'Más recientes primero' },
+    { valor: 'creadoEn', texto: 'Más antiguos primero' },
+    { valor: 'numero', texto: 'Número' },
+    { valor: '-monto', texto: 'Monto, de mayor a menor' },
+    { valor: 'monto', texto: 'Monto, de menor a mayor' },
+    { valor: 'oficinaVenceEn', texto: 'Plazo en la oficina más próximo' },
+    { valor: 'fechaVencimiento', texto: 'Fecha de vencimiento más próxima' },
+  ],
+};
+
+/** El filtro sin lo que la otra categoría no admite: campos de valor y órdenes que no declara. */
+export function filtroPara(filtro: FiltroConsulta, categoria: CategoriaDocumento): FiltroConsulta {
+  const f = { ...filtro };
+  if (categoria === 'ADMINISTRATIVO') {
+    delete f.claseValor;
+    delete f.fechaVencimientoDesde;
+    delete f.fechaVencimientoHasta;
+  }
+  if (f.orden && !ORDENES[categoria].some((o) => o.valor === f.orden)) delete f.orden;
+  return f;
+}
 
 export type FilaConsulta = {
   id: string;
