@@ -261,7 +261,7 @@ function TablaResultados({
       <tbody>
         {ordenadas.map((f) => (
           <tr key={f.id}>
-            <Td className="font-semibold">{f.numero}</Td>
+            <Td className="font-semibold whitespace-nowrap">{f.numero}</Td>
             <Td>{f.tipo.nombre}</Td>
             <Td>{titulo(f)}</Td>
             <Td>

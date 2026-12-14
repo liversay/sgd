@@ -20,7 +20,7 @@ Los tokens viven en `src/index.css`; la clase `.tarjeta` es la superficie base. 
 - `ui/button`: `primary`, `secondary`, `warning` y `link`; tamaños `normal` y `compacto` (para filas de tabla).
 - `ui/campo`: `Campo` (etiqueta, ayuda y error junto al control), `Grupo`, `Casilla`, `OpcionUnica`. `ui/input`: `Input`, `Textarea`, `Select`.
 - `ui/resumen-errores`: resumen al inicio del formulario, con enlaces a los campos.
-- `ui/tabla` (orden con `useOrden`), `ui/navegacion` (migas, pestañas, paginación), `ui/paneles` (resumen, detalle, lista, nota), `ui/badge` (estados), `ui/estados` (carga, vacío, error, sin permiso).
+- `ui/tabla` (orden con `useOrden`), `ui/navegacion` (migas, pestañas, `Segmentos` para elegir una vista entre pocas, paginación), `ui/paneles` (`TarjetaResumen` con `tono` —aviso o crítico solo si hay algo que atender— y `enlace` que vuelve clicable la tarjeta; detalle, lista, nota), `ui/badge` (estados), `ui/estados` (carga, vacío, error, sin permiso).
 - `marco`: barra lateral, barra superior y `Pagina`/`Seccion2`.
 - `interfaz` y `acciones`: confirmación, avisos, `useAccion` y `useFormulario`.
 
@@ -30,3 +30,4 @@ Los tokens viven en `src/index.css`; la clase `.tarjeta` es la superficie base. 
 3. Cada consulta resuelve carga, error, vacío y sin permiso.
 4. La interfaz solo oculta lo que el usuario no puede usar; los permisos los decide el servidor.
 5. La etiqueta de estado siempre lleva texto: el color no es la única señal.
+6. Una pantalla de trabajo pone primero lo urgente: la bandeja se ordena por vencimiento, resalta lo vencido y muestra las acciones del documento antes de sus datos.

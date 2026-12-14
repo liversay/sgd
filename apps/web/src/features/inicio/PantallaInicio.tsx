@@ -27,6 +27,9 @@ export function PantallaInicio({
   const suma = (f: (r: NonNullable<(typeof partes)[number]>) => number) =>
     partes.reduce((n, r) => n + (r ? f(r) : 0), 0);
 
+  const porVencer = suma((r) => r.porSemaforo.POR_VENCER);
+  const vencidos = suma((r) => r.porSemaforo.VENCIDO);
+
   return (
     <Pagina
       titulo={perfil ? `Hola, ${perfil.nombreCompleto.split(' ')[0]}` : 'Inicio'}
@@ -47,21 +50,28 @@ export function PantallaInicio({
                 etiqueta="Pendientes"
                 icono={<Inbox />}
                 valor={suma((r) => r.total)}
+                enlace={{ href: '#/bandeja', texto: 'Abrir la bandeja' }}
               />
               <TarjetaResumen
                 etiqueta="Por vencer"
                 icono={<Clock />}
-                valor={suma((r) => r.porSemaforo.POR_VENCER)}
+                valor={porVencer}
+                tono={porVencer > 0 ? 'aviso' : 'normal'}
+                enlace={{ href: '#/bandeja', texto: 'Ver cuáles' }}
               />
               <TarjetaResumen
                 etiqueta="Vencidos"
                 icono={<CircleAlert />}
-                valor={suma((r) => r.porSemaforo.VENCIDO)}
+                valor={vencidos}
+                tono={vencidos > 0 ? 'critico' : 'normal'}
+                enlace={{ href: '#/bandeja', texto: 'Atender ahora' }}
               />
               <TarjetaResumen
-                etiqueta="Devueltos a su oficina"
+                etiqueta="Devueltos"
                 icono={<Undo2 />}
                 valor={suma((r) => r.devueltos)}
+                nota="A su oficina, para corregir"
+                enlace={{ href: '#/bandeja', texto: 'Corregirlos' }}
               />
             </dl>
           )}
@@ -77,29 +87,31 @@ export function PantallaInicio({
             Su usuario todavía no tiene permisos. Pida al administrador que le asigne un rol.
           </p>
         ) : (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-3">
             {secciones.map((x) => {
               const Icono = ICONOS[x.id]!;
               return (
                 <li key={x.id} className="flex">
                   <a
                     href={`#/${x.id}`}
-                    className="tarjeta group text-foreground hover:border-primary/40 flex w-full flex-col gap-3 p-5 no-underline transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md"
+                    className="tarjeta group text-foreground hover:border-primary/40 flex w-full items-start gap-3.5 p-4 no-underline transition-[border-color,box-shadow] hover:shadow-md"
                   >
                     <span
                       aria-hidden="true"
-                      className="bg-primary-suave text-primary grid size-10 place-items-center rounded-lg"
+                      className="bg-primary-suave text-primary grid size-10 shrink-0 place-items-center rounded-lg"
                     >
                       <Icono className="size-5" />
                     </span>
-                    <span className="flex items-center gap-1.5 font-semibold">
-                      {x.etiqueta}
-                      <ArrowRight
-                        aria-hidden="true"
-                        className="text-primary size-4 opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100"
-                      />
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        {x.etiqueta}
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="text-primary size-4 opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100"
+                        />
+                      </span>
+                      <span className="text-muted-foreground text-sm">{x.descripcion}</span>
                     </span>
-                    <span className="text-muted-foreground text-sm">{x.descripcion}</span>
                   </a>
                 </li>
               );

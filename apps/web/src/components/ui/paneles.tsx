@@ -3,32 +3,64 @@ import { cn } from '@/lib/utils';
 import { Button } from './button';
 
 /** Tarjeta de resumen: el nombre del dato, un número grande y, si hace falta, un icono. */
+const TONOS = {
+  normal: { icono: 'bg-primary-suave text-primary', valor: '' },
+  aviso: { icono: 'bg-[#fffaeb] text-[#b54708]', valor: 'text-[#93370d]' },
+  critico: { icono: 'bg-destructive-suave text-destructive', valor: 'text-destructive' },
+} as const;
+
 export function TarjetaResumen({
   etiqueta,
   valor,
   nota,
   icono,
+  tono = 'normal',
+  enlace,
 }: {
   etiqueta: string;
   valor: ReactNode;
   nota?: string;
   icono?: ReactNode;
+  /** `aviso` y `critico` solo se aplican cuando hay algo que atender (el valor no es cero). */
+  tono?: keyof typeof TONOS;
+  /** Si se da, toda la tarjeta lleva a esa dirección. */
+  enlace?: { href: string; texto: string };
 }) {
+  const t = TONOS[tono];
   return (
-    <div className="tarjeta flex flex-col gap-2 p-5">
-      <dt className="text-muted-foreground flex items-center justify-between gap-3 text-sm font-medium">
+    <div
+      className={cn(
+        'tarjeta relative flex flex-col gap-2 p-5',
+        enlace && 'hover:border-primary/40 transition-[border-color,box-shadow] hover:shadow-md',
+      )}
+    >
+      <dt className="text-muted-foreground flex items-start justify-between gap-3 text-sm font-medium">
         {etiqueta}
         {icono && (
           <span
             aria-hidden="true"
-            className="bg-primary-suave text-primary grid size-8 place-items-center rounded-md [&_svg]:size-4"
+            className={cn(
+              'grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4',
+              t.icono,
+            )}
           >
             {icono}
           </span>
         )}
       </dt>
-      <dd className="text-3xl leading-none font-semibold tracking-tight">{valor}</dd>
+      <dd
+        className={cn('text-3xl leading-none font-semibold tracking-tight tabular-nums', t.valor)}
+      >
+        {valor}
+      </dd>
       {nota && <dd className="text-muted-foreground text-xs">{nota}</dd>}
+      {enlace && (
+        <dd className="mt-1 text-xs font-medium">
+          <a href={enlace.href} className="after:absolute after:inset-0">
+            {enlace.texto}
+          </a>
+        </dd>
+      )}
     </div>
   );
 }
