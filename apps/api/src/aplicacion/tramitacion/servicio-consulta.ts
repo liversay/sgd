@@ -17,9 +17,17 @@ export type DependenciasConsulta = {
 
 /** Una celda de CSV: comillas dobles y sin fórmulas que Excel ejecutaría (BR-74). */
 function celda(valor: unknown): string {
-  let t = valor === null || valor === undefined ? '' : String(valor);
+  if (typeof valor === 'number' && Number.isFinite(valor)) return String(valor);
+  let t =
+    valor === null || valor === undefined
+      ? ''
+      : typeof valor === 'object'
+        ? JSON.stringify(valor)
+        : String(valor);
+  // Sin fórmulas ejecutables: ni al inicio de la celda ni tras un separador `;` o `,`, porque
+  // Excel regional parte por `;`. Por eso el texto va siempre entre comillas.
   if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
-  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+  return `"${t.replaceAll('"', '""')}"`;
 }
 
 /** docs/05 §5.2, §5.3 y §5.8: consulta, movimientos, línea de tiempo y exportación. */
