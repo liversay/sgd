@@ -10,6 +10,8 @@ import { PantallaRegistro } from '@/features/documentos/PantallaRegistro';
 import { PantallaConsulta } from '@/features/consulta/PantallaConsulta';
 import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
 import { PantallaAuditoria } from '@/features/auditoria/PantallaAuditoria';
+import { PantallaExpedientes } from '@/features/expedientes/PantallaExpedientes';
+import { PantallaSig } from '@/features/sig/PantallaSig';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
@@ -18,6 +20,8 @@ type Vista =
   | 'bandeja'
   | 'consulta'
   | 'auditoria'
+  | 'sig'
+  | 'expedientes'
   | 'administrativos'
   | 'valor'
   | 'administracion'
@@ -45,6 +49,8 @@ function Vistas() {
     puede('TRAMITACION', 'VER') ||
     puede('SEGUIMIENTO', 'VER') ||
     puede('AUDITORIA', 'VER') ||
+    puede('SIG', 'VER') ||
+    puede('EXPEDIENTES', 'VER') ||
     puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO');
   return (
     <>
@@ -102,6 +108,22 @@ function Vistas() {
               Tipos y campos
             </Button>
           </Puede>
+          <Puede modulo="EXPEDIENTES" accion="VER">
+            <Button
+              variant={vista === 'expedientes' ? 'default' : 'outline'}
+              onClick={() => setVista('expedientes')}
+            >
+              Expedientes
+            </Button>
+          </Puede>
+          <Puede modulo="SIG" accion="VER">
+            <Button
+              variant={vista === 'sig' ? 'default' : 'outline'}
+              onClick={() => setVista('sig')}
+            >
+              Indicadores
+            </Button>
+          </Puede>
           <Puede modulo="AUDITORIA" accion="VER">
             <Button
               variant={vista === 'auditoria' ? 'default' : 'outline'}
@@ -123,6 +145,10 @@ function Vistas() {
       <CampanaNotificaciones />
       {vista === 'bandeja' ? (
         <PantallaBandeja />
+      ) : vista === 'expedientes' ? (
+        <PantallaExpedientes />
+      ) : vista === 'sig' ? (
+        <PantallaSig />
       ) : vista === 'auditoria' ? (
         <PantallaAuditoria />
       ) : vista === 'consulta' ? (
