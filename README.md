@@ -4,7 +4,7 @@ Las organizaciones reciben y generan documentos **administrativos** (notas, memo
 
 El SGD centraliza el ciclo **registro → tramitación → seguimiento → consulta → auditoría → información gerencial**. Los flujos se configuran por tipo de documento, los campos se definen por tipo, el acceso se controla por roles y la bitácora es verificable.
 
-> **Estado:** la definición (milestone **M0**) está cerrada. El esqueleto técnico (issue #14) funciona de punta a punta y ya hay inicio y cierre de sesión (issue #15). Los inicios y cierres de sesión, los bloqueos y el alta del administrador quedan en una bitácora de solo inserción con cadena de hash (issue #34); todavía no se puede consultar ni verificar desde la aplicación (#25). Todavía no hay roles ni módulos de documentos: con sesión, la SPA solo muestra el estado de la conexión con la base de datos.
+> **Estado:** el backlog completo está implementado (milestones **M0** a **M4**, issues #1 a #34). La API cubre autenticación y RBAC, catálogos, tipos y campos, flujos por tipo, registro de documentos administrativos y de valor con extracción desde PDF, trámite (aprobar, rechazar, devolver, reenviar, asignar, archivar y anular), seguimiento con semáforo de plazos y notificaciones, consulta y línea de tiempo, bitácora verificable con sello diario, expedientes e indicadores del SIG. La SPA tiene pantallas para todo lo anterior: bandeja, registro, consulta con seguimiento, avisos, auditoría, indicadores, expedientes, administración, tipos y seguridad. Lo que no hay: pruebas E2E de las pantallas nuevas (el límite de 5 inicios de sesión por minuto lo impide en la suite actual) y gráficos en el tablero del SIG.
 
 ## Documentación
 
