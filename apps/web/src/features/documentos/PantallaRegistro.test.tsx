@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaRegistro } from './PantallaRegistro';
 
@@ -126,6 +126,7 @@ describe('PantallaRegistro administrativo (BR-05, BR-10, BR-13, BR-18)', () => {
     fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Detalle' } });
     fireEvent.change(screen.getByLabelText('Prioridad'), { target: { value: 'alta' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
 
     expect(await screen.findByText('SGD-2026-000001')).toBeTruthy();
     expect(enviados).toEqual([
@@ -161,6 +162,7 @@ describe('PantallaRegistro administrativo (BR-05, BR-10, BR-13, BR-18)', () => {
 
     fireEvent.change(screen.getByLabelText('Prioridad'), { target: { value: 'media' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
     await screen.findByText('SGD-2026-000001');
     expect(enviados[0]!.cuerpo).toMatchObject({
       datosExtra: { prioridad: 'media' },
@@ -206,6 +208,7 @@ describe('PantallaRegistro administrativo (BR-05, BR-10, BR-13, BR-18)', () => {
       fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
     expect(await screen.findByText('El asunto es obligatorio.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Registrar' })).toBeTruthy();
   });
@@ -321,7 +324,7 @@ describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
       'Subtipo',
       'Monto (B/.)',
       'Proveedor / acreedor',
-      'Fecha de vencimiento',
+      /^Fecha de vencimiento/,
       'Descripción',
     ]) {
       expect(screen.getByLabelText(etiqueta)).toBeTruthy();
@@ -356,6 +359,7 @@ describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
     });
     fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Resmas' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
 
     expect(await screen.findByText('SGD-2026-000082')).toBeTruthy();
     expect(enviados).toEqual([
@@ -381,6 +385,7 @@ describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
     fireEvent.change(screen.getByLabelText('Razón social'), { target: { value: 'Imprenta Sur' } });
     fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Tarjetas' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
 
     await screen.findByText('SGD-2026-000082');
     expect(enviados[0]).toMatchObject({
@@ -413,10 +418,11 @@ describe('PantallaRegistro de valor (BR-10, BR-14 a BR-17)', () => {
       PAPELERA.id,
     );
     fireEvent.change(screen.getByLabelText('Subtipo'), { target: { value: 'sub-bienes' } });
-    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
+    fireEvent.change(screen.getByLabelText(/^Fecha de vencimiento/), {
       target: { value: '2027-12-31' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await confirmarDialogo();
     await screen.findByText('SGD-2026-000082');
     expect(enviados[0]).toMatchObject({
       fechaVencimiento: '2027-12-31',
