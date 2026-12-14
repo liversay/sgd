@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.21"
+version: "0.22"
 date: 2026-12-13
 ---
 
@@ -3163,3 +3163,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.19 | 2026-12-13 | CA-AUD-01 a 03 se exigen; CA-AUD-04 solo se prueba con la bitácora (la exportación de documentos tiene su prueba técnica y la del tablero llega con #28). El filtro por número de documento solo se prueba con un número inexistente (issue #26) |
 | 0.20 | 2026-12-13 | CA-ANU-01 a 08 se exigen (issue #27). La sesión de «adm.carlos» se prueba con un rol de prueba con `ANULAR · todos`; la ficha web con la acción «Anular» llega con la pantalla de trámite |
 | 0.21 | 2026-12-13 | CA-SIG-01 a 08 se exigen (issue #28). El conjunto sembrado se inserta por SQL; CA-SIG-06 prueba el detalle oculto con la carga de trabajo de un documento en trámite hecho confidencial, porque ningún indicador lista los finalizados; CA-SIG-05 registra el tipo nuevo `OC2` con la API |
+| 0.22 | 2026-12-13 | CA-GEX-01 a 05, CA-EXP-01 y CA-EXP-04 se exigen (issues #30, #24, #27). CA-GEX-04 usa `SEGUIMIENTO · VER · ADMINISTRATIVO` (no `EXPEDIENTES · VER`) para la usuaria que no ve la OC, porque la visibilidad del documento la decide el permiso de seguimiento (docs/05 §5.14). CA-EXP-01 se prueba con el detalle del documento y la línea de tiempo del expediente |

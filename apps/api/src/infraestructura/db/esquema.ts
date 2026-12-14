@@ -39,6 +39,7 @@ import {
   ESTADOS_DOCUMENTO,
   SEMAFOROS,
   MODULOS,
+  RELACIONES_EXPEDIENTE,
   TIPOS_DATO_CAMPO,
   TIPOS_MOTIVO,
   TIPOS_NOTIFICACION,
@@ -635,5 +636,43 @@ export const notificacion = pgTable(
     uniqueIndex('notificacion_config_flujo')
       .on(t.usuarioId, t.etapaId)
       .where(sql`${t.tipo} = 'CONFIG_FLUJO'`),
+  ],
+);
+
+export const relacionExpedienteEnum = pgEnum('relacion_expediente', RELACIONES_EXPEDIENTE);
+
+/** Correlativo anual de los expedientes, independiente del de los documentos (BR-95). */
+export const secuenciaExpediente = pgTable('secuencia_expediente', {
+  anio: smallint('anio').primaryKey(),
+  ultimo: integer('ultimo').notNull(),
+});
+
+/** Agrupa documentos relacionados. Nunca se borra (BR-50, BR-95). */
+export const expediente = pgTable('expediente', {
+  id: uuid('id').primaryKey(),
+  codigo: varchar('codigo', { length: 16 }).notNull().unique(),
+  titulo: varchar('titulo', { length: 200 }).notNull(),
+  descripcion: text('descripcion'),
+  activo: boolean('activo').default(true).notNull(),
+  ...auditoria(),
+});
+
+/** Vínculo documento-expediente; desvincular lo marca inactivo y volver a vincular lo reactiva. */
+export const documentoExpediente = pgTable(
+  'documento_expediente',
+  {
+    expedienteId: uuid('expediente_id')
+      .notNull()
+      .references(() => expediente.id),
+    documentoId: uuid('documento_id')
+      .notNull()
+      .references(() => documento.id),
+    relacion: relacionExpedienteEnum('relacion').notNull(),
+    activo: boolean('activo').default(true).notNull(),
+    ...auditoria(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.expedienteId, t.documentoId] }),
+    index('documento_expediente_documento').on(t.documentoId),
   ],
 );

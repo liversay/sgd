@@ -2,6 +2,8 @@ import { crearServicioNotificaciones } from './aplicacion/notificaciones/servici
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from './aplicacion/auditoria/servicio-auditoria.js';
 import { RepositorioAuditoriaPg } from './infraestructura/db/auditoria-pg.js';
+import { crearServicioExpedientes } from './aplicacion/expedientes/servicio-expedientes.js';
+import { RepositorioExpedientesPg } from './infraestructura/db/expedientes-pg.js';
 import { crearServicioSig } from './aplicacion/sig/servicio-sig.js';
 import { RepositorioSigPg } from './infraestructura/db/sig-pg.js';
 import { crearServicioConsulta } from './aplicacion/tramitacion/servicio-consulta.js';
@@ -129,10 +131,21 @@ try {
     plazoOficinaDias,
     porcentajeAviso,
   });
+  const repositorioExpedientes = new RepositorioExpedientesPg(conexion);
+  const expedientes = crearServicioExpedientes({
+    ...auditoria,
+    expedientes: repositorioExpedientes,
+    documentos: repositorioDocumentos,
+    movimientos: (id) => repositorioTramitacion.movimientosDelDocumento(id),
+    detalleVisible: documentos.detalle,
+    reloj,
+    nuevoId: uuidV7,
+  });
   const consulta = crearServicioConsulta({
     ...auditoria,
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
+    vinculos: (id) => repositorioExpedientes.eventosDeVinculo(id),
   });
   const sig = crearServicioSig({
     ...auditoria,
@@ -178,6 +191,7 @@ try {
     seguimiento,
     consulta,
     sig,
+    expedientes,
     integridad,
     notificaciones,
     verificadorBd,
