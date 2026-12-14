@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaExpedientes } from './PantallaExpedientes';
 
@@ -94,8 +94,9 @@ describe('PantallaExpedientes (BR-50, BR-62, BR-65)', () => {
     servir(['VER']);
     montar(<PantallaExpedientes />);
     fireEvent.click(await screen.findByRole('button', { name: 'Abrir EXP-2026-000001' }));
-    expect(await screen.findByText(/SGD-2026-000101 · Memorando · Principal/)).toBeTruthy();
-    expect(screen.getByText(/SGD-2026-000102 · Memorando · Anexo \(desvinculado\)/)).toBeTruthy();
+    expect(await screen.findByText('SGD-2026-000101')).toBeTruthy();
+    expect(screen.getByText('SGD-2026-000102')).toBeTruthy();
+    expect(screen.getByText('Desvinculado')).toBeTruthy();
     expect(screen.getByText(/Hay 1 documento\(s\) que no tiene permiso para ver/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Desvincular/ })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Vincular documento' })).toBeNull();
@@ -108,6 +109,7 @@ describe('PantallaExpedientes (BR-50, BR-62, BR-65)', () => {
       target: { value: 'Contrato Alfa' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear expediente' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toEqual([{ ruta: 'crear', cuerpo: { titulo: 'Contrato Alfa' } }]),
     );
@@ -117,7 +119,7 @@ describe('PantallaExpedientes (BR-50, BR-62, BR-65)', () => {
   it('TEC: sin CREAR no ofrece el formulario ni exportar', async () => {
     servir(['VER']);
     montar(<PantallaExpedientes />);
-    await screen.findByText('Contrato Alfa', { exact: false });
+    await screen.findByText('Contrato Alfa');
     expect(screen.queryByRole('form', { name: 'Nuevo expediente' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Exportar CSV' })).toBeNull();
   });
@@ -127,14 +129,17 @@ describe('PantallaExpedientes (BR-50, BR-62, BR-65)', () => {
     montar(<PantallaExpedientes />);
     fireEvent.click(await screen.findByRole('button', { name: 'Abrir EXP-2026-000001' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Desvincular SGD-2026-000101' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({ ruta: 'vinculo d1', cuerpo: { activo: false } }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reactivar SGD-2026-000102' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({ ruta: 'vinculo d2', cuerpo: { activo: true } }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({ ruta: 'editar', cuerpo: { activo: false } }),
     );
@@ -150,6 +155,7 @@ describe('PantallaExpedientes (BR-50, BR-62, BR-65)', () => {
     fireEvent.change(screen.getByLabelText('Relación'), { target: { value: 'RESPUESTA' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Buscar' }).at(-1)!);
     fireEvent.click(await screen.findByRole('button', { name: 'Vincular SGD-2026-000109' }));
+    await confirmarDialogo();
     await waitFor(() =>
       expect(enviados).toContainEqual({
         ruta: 'vincular',
