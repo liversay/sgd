@@ -26,6 +26,7 @@ const ACCIONES: AccionTramite[] = [
   'reenviar',
   'reasignar',
   'archivar',
+  'anular',
 ];
 
 const titulo = (e: ElementoBandeja) =>

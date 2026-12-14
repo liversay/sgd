@@ -178,6 +178,21 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     expect(enviados[0]).toEqual({ ruta: 'reasignar', cuerpo: { usuarioDestinoId: 'u2' } });
   });
 
+  it('TEC: anular pide un motivo de anulación y un comentario (BR-34)', async () => {
+    const enviados = servir(['ANULAR']);
+    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Anular' }));
+    await screen.findByRole('option', { name: 'Falta información' });
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
+    fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Duplicado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Anular' }));
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    expect(enviados[0]).toEqual({
+      ruta: 'anular',
+      cuerpo: { comentario: 'Duplicado', motivoId: 'm1' },
+    });
+  });
+
   it('TEC: el error de la API se muestra y el formulario sigue abierto', async () => {
     servir(['APROBAR']);
     servidor.use(

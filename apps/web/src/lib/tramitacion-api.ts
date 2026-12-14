@@ -3,7 +3,7 @@ import { pedir } from './seguridad-api';
 
 export type VistaBandeja = 'propia' | 'devueltos' | 'oficina';
 export type AccionTramite =
-  'aprobar' | 'rechazar' | 'devolver' | 'reenviar' | 'reasignar' | 'archivar';
+  'aprobar' | 'rechazar' | 'devolver' | 'reenviar' | 'reasignar' | 'archivar' | 'anular';
 
 export type ElementoBandeja = {
   id: string;
@@ -67,7 +67,7 @@ export const hacerAccion = (
     cuerpo,
   );
 
-export const motivosActivos = (tipo: 'RECHAZO' | 'DEVOLUCION') =>
+export const motivosActivos = (tipo: 'RECHAZO' | 'DEVOLUCION' | 'ANULACION') =>
   pedir<Motivo[]>('GET', `/motivos?tipo=${tipo}&activo=true`);
 
 export const destinosDeDevolucion = (categoria: CategoriaDocumento, id: string) =>

@@ -21,6 +21,7 @@ const ETIQUETAS: Record<AccionTramite, string> = {
   reenviar: 'Reenviar',
   reasignar: 'Asignar',
   archivar: 'Archivar',
+  anular: 'Anular',
 };
 const ORIGEN = 'origen';
 
@@ -42,10 +43,13 @@ export function PanelAccion({
   const [destino, setDestino] = useState('');
   const [usuarioId, setUsuarioId] = useState('');
 
-  const pideMotivo = accion === 'rechazar' || accion === 'devolver';
+  const pideMotivo = accion === 'rechazar' || accion === 'devolver' || accion === 'anular';
   const motivos = useQuery({
     queryKey: ['motivos', accion],
-    queryFn: () => motivosActivos(accion === 'rechazar' ? 'RECHAZO' : 'DEVOLUCION'),
+    queryFn: () =>
+      motivosActivos(
+        accion === 'rechazar' ? 'RECHAZO' : accion === 'anular' ? 'ANULACION' : 'DEVOLUCION',
+      ),
     enabled: pideMotivo,
   });
   const destinos = useQuery({
@@ -81,7 +85,8 @@ export function PanelAccion({
     enviar.mutate();
   };
   const etiqueta = ETIQUETAS[accion];
-  const comentarioObligatorio = accion === 'rechazar' || accion === 'devolver';
+  const comentarioObligatorio =
+    accion === 'rechazar' || accion === 'devolver' || accion === 'anular';
 
   return (
     <form
