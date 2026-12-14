@@ -18,6 +18,7 @@ export type FiltroSig = {
   desde?: string;
   hasta?: string;
   categoria?: string;
+  claseValor?: string;
   agrupacion?: string;
   areaId?: string;
 };

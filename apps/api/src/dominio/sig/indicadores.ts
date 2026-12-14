@@ -48,6 +48,10 @@ export type MovSig = {
   ocurridoEn: Date;
   duracionOficinaSeg: number | null;
   vencido: boolean;
+  usuarioId?: string | null;
+  usuarioNombre?: string | null;
+  etapaNombre?: string | null;
+  etapaDestinoNombre?: string | null;
 };
 
 export type ContextoSig = {
@@ -79,6 +83,20 @@ const percentil = (xs: number[], p: number): number => {
   const orden = [...xs].sort((a, b) => a - b);
   return orden[Math.max(0, Math.ceil((p / 100) * orden.length) - 1)]!;
 };
+
+/** Agrupa conservando el orden de llegada de cada clave. */
+function agruparPor<T>(filas: T[], clave: (f: T) => string): Map<string, T[]> {
+  const grupos = new Map<string, T[]>();
+  for (const f of filas) {
+    const k = clave(f);
+    const g = grupos.get(k);
+    if (g) g.push(f);
+    else grupos.set(k, [f]);
+  }
+  return grupos;
+}
+
+const mediana = (xs: number[]): number => Math.round(percentil(xs, 50) * 10) / 10;
 
 const sinAnulados = (docs: DocSig[]) => docs.filter((d) => d.estado !== 'ANULADO');
 const nombreArea = (c: ContextoSig, id: string | null) =>
@@ -130,7 +148,22 @@ export function volumen(docs: DocSig[], agrupacion: Agrupacion): Resultado<unkno
   const periodos = [...grupos.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([periodo, xs]) => ({ periodo, ...cuenta(xs) }));
-  return { datos: { ...cuenta(docs), periodos }, filas: periodos };
+  // IND-04: composición por tipo y estado, de mayor a menor volumen.
+  const estados = (xs: DocSig[], estado: EstadoDocumento) =>
+    xs.filter((d) => d.estado === estado).length;
+  const porTipo = [...agruparPor(docs, (d) => d.tipoCodigo).entries()]
+    .map(([tipo, xs]) => ({
+      tipo,
+      total: xs.length,
+      enTramite: estados(xs, 'EN_TRAMITE'),
+      devuelto: estados(xs, 'DEVUELTO'),
+      finalizado: estados(xs, 'FINALIZADO'),
+      rechazado: estados(xs, 'RECHAZADO'),
+      archivado: estados(xs, 'ARCHIVADO'),
+      anulado: estados(xs, 'ANULADO'),
+    }))
+    .sort((a, b) => b.total - a.total);
+  return { datos: { ...cuenta(docs), periodos, porTipo }, filas: periodos };
 }
 
 export function tiempos(docs: DocSig[], movs: MovSig[], c: ContextoSig): Resultado<unknown> {
@@ -153,12 +186,38 @@ export function tiempos(docs: DocSig[], movs: MovSig[], c: ContextoSig): Resulta
     acciones: xs.length,
     promedioDias: promedio(xs),
     p90Dias: Math.round(percentil(xs, 90) * 10) / 10,
+    medianaDias: mediana(xs),
+  }));
+  const conEtapa = ms.filter((m) => m.etapaNombre && m.duracionOficinaSeg !== null);
+  const porEtapa = [...agruparPor(conEtapa, (m) => m.etapaNombre!).entries()].map(([etapa, xs]) => {
+    const ds = xs.map((m) => m.duracionOficinaSeg! / 86_400);
+    return {
+      etapa,
+      acciones: xs.length,
+      promedioDias: promedio(ds),
+      p90Dias: Math.round(percentil(ds, 90) * 10) / 10,
+    };
+  });
+  // IND-05: cuántos finalizados caen en cada tramo de días hábiles.
+  const histograma = [
+    { tramo: '0 a 5', hasta: 5 },
+    { tramo: '6 a 10', hasta: 10 },
+    { tramo: '11 a 20', hasta: 20 },
+    { tramo: '21 a 30', hasta: 30 },
+    { tramo: '31 a 60', hasta: 60 },
+    { tramo: 'más de 60', hasta: Infinity },
+  ].map((t, i, todos) => ({
+    tramo: t.tramo,
+    documentos: dias.filter((d) => d <= t.hasta && (i === 0 || d > todos[i - 1]!.hasta)).length,
   }));
   const datos = {
     finalizados: dias.length,
     promedioDiasHabiles: promedio(dias),
     p90DiasHabiles: percentil(dias, 90),
+    medianaDiasHabiles: mediana(dias),
     porOficina,
+    porEtapa,
+    histograma,
   };
   return { datos, filas: porOficina };
 }
@@ -179,6 +238,14 @@ export function cumplimiento(docs: DocSig[], movs: MovSig[], c: ContextoSig): Re
   }));
   const aTiempo = ms.filter((m) => !m.vencido).length;
   const porc = porcentaje(aTiempo, ms.length);
+  const porPeriodo = [...agruparPor(ms, (m) => periodoDe(m.ocurridoEn, 'mes')).entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([periodo, xs]) => ({
+      periodo,
+      acciones: xs.length,
+      porcentaje: porcentaje(xs.filter((m) => !m.vencido).length, xs.length),
+      meta: c.metaATiempo,
+    }));
   return {
     datos: {
       acciones: ms.length,
@@ -187,6 +254,7 @@ export function cumplimiento(docs: DocSig[], movs: MovSig[], c: ContextoSig): Re
       meta: c.metaATiempo,
       cumpleMeta: ms.length > 0 && porc >= c.metaATiempo,
       porOficina,
+      porPeriodo,
     },
     filas: porOficina,
   };
@@ -217,11 +285,34 @@ export function cuellosDeBotella(docs: DocSig[], c: ContextoSig): Resultado<unkn
       };
     })
     .sort((a, b) => b.vencidos + b.porVencer - (a.vencidos + a.porVencer));
-  return { datos: { cuellos: filas }, filas };
+  // IND-11: entre los vencidos, cuánto llevan en la oficina.
+  const vencidos = docs.filter((d) => enCurso(d) && d.semaforo === 'VENCIDO');
+  const antiguedad = [
+    ...agruparPor(vencidos, (d) => d.areaActualId ?? d.areaOrigenId).entries(),
+  ].map(([areaId, xs]) => {
+    const espera = xs.map((d) =>
+      d.oficinaIngresoEn ? (c.ahora.getTime() - d.oficinaIngresoEn.getTime()) / 86_400_000 : 0,
+    );
+    const entre = (desde: number, hasta: number) =>
+      espera.filter((e) => e >= desde && e < hasta).length;
+    return {
+      areaId,
+      oficina: nombreArea(c, areaId),
+      hasta45: entre(0, 45),
+      de45a60: entre(45, 60),
+      de60a90: entre(60, 90),
+      mas90: entre(90, Infinity),
+    };
+  });
+  return { datos: { cuellos: filas, antiguedad }, filas };
 }
 
 /** Pendientes por oficina y por usuario; el devuelto al origen cuenta en su oficina (BR-83). */
-export function cargaDeTrabajo(docs: DocSig[], c: ContextoSig): Resultado<unknown> {
+export function cargaDeTrabajo(
+  docs: DocSig[],
+  c: ContextoSig,
+  movs: MovSig[] = [],
+): Resultado<unknown> {
   const pendientes = docs.filter(enCurso);
   const porArea = new Map<string, DocSig[]>();
   for (const d of pendientes) {
@@ -256,10 +347,42 @@ export function cargaDeTrabajo(docs: DocSig[], c: ContextoSig): Resultado<unknow
     u.pendientes++;
     porUsuario.set(d.responsableId, u);
   }
+  // IND-13: lo resuelto (aprobar o rechazar) frente a lo que sigue pendiente, por oficina.
+  const acciones = movimientosDe(docs, movs);
+  const resueltos = agruparPor(
+    acciones.filter((m) => (m.accion === 'APROBAR' || m.accion === 'RECHAZAR') && m.areaId),
+    (m) => m.areaId!,
+  );
+  const areas = new Set([...porArea.keys(), ...resueltos.keys()]);
+  const pendientesYResueltos = [...areas].map((areaId) => ({
+    areaId,
+    oficina: nombreArea(c, areaId),
+    pendientes: porArea.get(areaId)?.length ?? 0,
+    resueltos: resueltos.get(areaId)?.length ?? 0,
+  }));
+  // IND-14: acciones de cada persona. Como `porUsuario`, omite los confidenciales que no puede abrir.
+  const propias = acciones.filter(
+    (m) =>
+      m.usuarioId &&
+      !c.ocultos.has(m.documentoId) &&
+      ['APROBAR', 'DEVOLVER', 'RECHAZAR', 'REENVIAR'].includes(m.accion),
+  );
+  const accionesPorUsuario = [...agruparPor(propias, (m) => m.usuarioId!).entries()].map(
+    ([usuarioId, xs]) => ({
+      usuarioId,
+      nombre: xs[0]!.usuarioNombre ?? usuarioId,
+      aprobar: xs.filter((m) => m.accion === 'APROBAR').length,
+      devolver: xs.filter((m) => m.accion === 'DEVOLVER').length,
+      rechazar: xs.filter((m) => m.accion === 'RECHAZAR').length,
+      reenviar: xs.filter((m) => m.accion === 'REENVIAR').length,
+    }),
+  );
   return {
     datos: {
       porOficina,
       porUsuario: [...porUsuario.entries()].map(([usuarioId, u]) => ({ usuarioId, ...u })),
+      pendientesYResueltos,
+      accionesPorUsuario,
     },
     filas: porOficina.map((o) => ({
       areaId: o.areaId,
@@ -273,7 +396,14 @@ export function cargaDeTrabajo(docs: DocSig[], c: ContextoSig): Resultado<unknow
 export function devolucionesYRechazos(
   docs: DocSig[],
   movs: MovSig[],
-): Resultado<{ tasaDevoluciones: number; tasaRechazos: number; porMotivo: unknown[] }> {
+  c?: ContextoSig,
+): Resultado<{
+  tasaDevoluciones: number;
+  tasaRechazos: number;
+  porMotivo: unknown[];
+  matriz: unknown[];
+  rechazosPorTipo: unknown[];
+}> {
   const ms = movimientosDe(docs, movs);
   const devueltos = new Set(ms.filter((m) => m.accion === 'DEVOLVER').map((m) => m.documentoId));
   const rechazados = docs.filter((d) => d.estado === 'RECHAZADO').length;
@@ -290,11 +420,30 @@ export function devolucionesYRechazos(
     motivos.set(k, g);
   }
   const porMotivo = [...motivos.values()];
+  // IND-15: qué oficina devuelve y a dónde.
+  const devoluciones = ms.filter((m) => m.accion === 'DEVOLVER');
+  const matriz = [
+    ...agruparPor(devoluciones, (m) => `${m.areaId ?? ''}|${m.etapaDestinoNombre ?? ''}`).values(),
+  ].map((xs) => ({
+    oficina: (c && nombreArea(c, xs[0]!.areaId)) ?? 'Sin oficina',
+    destino: xs[0]!.etapaDestinoNombre ?? 'Oficina de origen',
+    total: xs.length,
+  }));
+  // IND-16
+  const rechazosPorTipo = [...agruparPor(docs, (d) => d.tipoCodigo).entries()]
+    .map(([tipo, xs]) => ({
+      tipo,
+      documentos: xs.length,
+      rechazados: xs.filter((d) => d.estado === 'RECHAZADO').length,
+    }))
+    .filter((t) => t.rechazados > 0);
   return {
     datos: {
       tasaDevoluciones: porcentaje(devueltos.size, docs.length),
       tasaRechazos: porcentaje(rechazados, docs.length),
       porMotivo,
+      matriz,
+      rechazosPorTipo,
     },
     filas: porMotivo,
   };
@@ -309,7 +458,11 @@ export function montosEnTramite(
   const sumar = (xs: DocSig[]) => xs.filter(enCurso).reduce((s, d) => s + aCentavos(d.monto), 0);
   // Los grupos con nombre (subtipo, tercero) no incluyen los confidenciales que el usuario no puede
   // abrir: con un filtro estrecho revelarían su monto y su tercero (BR-62). Los totales sí los cuentan.
-  const agrupar = (clave: (d: DocSig) => [string, string] | null, conDetalle = false) => {
+  const agrupar = (
+    clave: (d: DocSig) => [string, string] | null,
+    conDetalle = false,
+    grupo?: (d: DocSig) => string,
+  ) => {
     const g = new Map<string, { nombre: string; xs: DocSig[] }>();
     for (const d of valor.filter(enCurso)) {
       if (conDetalle && ocultos.has(d.id)) continue;
@@ -324,6 +477,8 @@ export function montosEnTramite(
       nombre: e.nombre,
       documentos: e.xs.length,
       monto: deCentavos(sumar(e.xs)),
+      // El nivel superior del treemap (IND-18).
+      ...(grupo && { grupo: grupo(e.xs[0]!) }),
     }));
   };
   const porClaseValor = CLASES_VALOR.map((clase) => {
@@ -342,6 +497,7 @@ export function montosEnTramite(
     porSubtipo: agrupar(
       (d) => (d.subtipoId ? [d.subtipoId, d.subtipoNombre ?? d.subtipoId] : null),
       true,
+      (d) => d.tipoCodigo,
     ),
     porTercero: agrupar(
       (d) => (d.terceroId ? [d.terceroId, d.terceroNombre ?? d.terceroId] : null),
@@ -396,7 +552,7 @@ export function anulados(docs: DocSig[], movs: MovSig[]): Resultado<unknown> {
 
 /** Los indicadores principales del tablero, en una sola respuesta. */
 export function resumen(docs: DocSig[], movs: MovSig[], c: ContextoSig) {
-  const dr = devolucionesYRechazos(docs, movs).datos;
+  const dr = devolucionesYRechazos(docs, movs, c).datos;
   const t = tiempos(docs, movs, c).datos as { promedioDiasHabiles: number };
   const cu = cumplimiento(docs, movs, c).datos as { porcentaje: number; meta: number };
   const montos = montosEnTramite(docs, c.ocultos).datos as { total: string };
