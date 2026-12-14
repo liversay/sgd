@@ -43,7 +43,9 @@ function Sistema() {
   const primera = useRef(true);
 
   const visibles: Record<string, boolean> = {
-    bandeja: puede('TRAMITACION', 'VER'),
+    // Quien corrige documentos devueltos también necesita la bandeja (BR-52).
+    bandeja:
+      puede('TRAMITACION', 'VER') || (puede('REGISTRO', 'VER') && puede('REGISTRO', 'EDITAR')),
     registro: puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO') || puede('REGISTRO', 'CREAR', 'VALOR'),
     consulta: puede('SEGUIMIENTO', 'VER'),
     expedientes: puede('EXPEDIENTES', 'VER'),

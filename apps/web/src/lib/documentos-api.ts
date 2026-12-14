@@ -125,3 +125,44 @@ export async function registrarDocumento(
   };
   return { documento: datos, advertencias };
 }
+
+type Persona = { id: string; nombreCompleto: string } | null;
+type Oficina = { codigo: string; nombre: string } | null;
+
+/** El documento completo, como lo devuelve `GET /documentos/{cat}/:id` (docs/05 §4). */
+export type DocumentoCompleto = {
+  id: string;
+  numero: string;
+  categoria: CategoriaDocumento;
+  tipo: { id: string; codigo: string; nombre: string };
+  descripcion: string;
+  datosExtra: Record<string, unknown>;
+  confidencial: boolean;
+  pdfOrigenNombre: string | null;
+  areaOrigen: Oficina;
+  areaActual: Oficina;
+  estado: string;
+  accionesDisponibles: string[];
+  creadoEn: string;
+  creadoPor: Persona;
+  remitente?: string | null;
+  destinatario?: string | null;
+  asunto?: string | null;
+  subtipo?: { id: string; codigo: string; nombre: string } | null;
+  monto?: string | null;
+  tercero?: { id: string; razonSocial: string; identificacion?: string } | null;
+  fechaVencimiento?: string | null;
+  expedientes?: { id: string; codigo: string; titulo: string; relacion: string }[];
+};
+
+const segmentoDe = (c: CategoriaDocumento) => (c === 'VALOR' ? 'valor' : 'administrativos');
+
+export const documentoCompleto = (categoria: CategoriaDocumento, id: string) =>
+  pedir<DocumentoCompleto>('GET', `/documentos/${segmentoDe(categoria)}/${id}`);
+
+/** Corrige un documento devuelto (BR-52). Solo se envían los campos editables de su categoría. */
+export const editarDocumento = (
+  categoria: CategoriaDocumento,
+  id: string,
+  cambios: Record<string, unknown>,
+) => pedir<DocumentoCompleto>('PATCH', `/documentos/${segmentoDe(categoria)}/${id}`, cambios);

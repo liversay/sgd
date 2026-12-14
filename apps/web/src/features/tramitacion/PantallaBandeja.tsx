@@ -8,6 +8,7 @@ import { EstadoError, EstadosConsulta } from '@/components/ui/estados';
 import { Pestanas } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
 import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
+import { DatosDocumento } from '@/features/documentos/DatosDocumento';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { SEMAFORO, estadoDe, fecha, irAInicio } from '@/lib/formato';
 import {
@@ -44,11 +45,17 @@ const titulo = (e: ElementoBandeja) =>
 /** Bandejas de lo que espera una acción del usuario y panel de acciones del documento (BR-35, BR-36, BR-41). */
 export function PantallaBandeja() {
   const puede = usePermiso();
-  const categorias = (['ADMINISTRATIVO', 'VALOR'] as CategoriaDocumento[]).filter((c) =>
-    puede('TRAMITACION', 'VER', c),
+  const corrige = (c: CategoriaDocumento) =>
+    puede('REGISTRO', 'VER', c) && puede('REGISTRO', 'EDITAR', c);
+  const categorias = (['ADMINISTRATIVO', 'VALOR'] as CategoriaDocumento[]).filter(
+    (c) => puede('TRAMITACION', 'VER', c) || corrige(c),
   );
+  const vistaInicial = (c: CategoriaDocumento): VistaBandeja =>
+    puede('TRAMITACION', 'VER', c) ? 'propia' : 'devueltos';
   const [categoria, setCategoria] = useState<CategoriaDocumento>(categorias[0] ?? 'ADMINISTRATIVO');
-  const [vista, setVista] = useState<VistaBandeja>('propia');
+  // Sin elección de la persona, la vista la deciden sus permisos (que pueden llegar después).
+  const [vistaElegida, setVista] = useState<VistaBandeja | null>(null);
+  const vista = vistaElegida ?? vistaInicial(categoria);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [accion, setAccion] = useState<AccionTramite | null>(null);
 
@@ -69,7 +76,7 @@ export function PantallaBandeja() {
     setAccion(null);
   };
   const vistas: VistaBandeja[] = [
-    'propia',
+    ...(puede('TRAMITACION', 'VER', categoria) ? (['propia'] as const) : []),
     ...(puede('REGISTRO', 'VER', categoria) ? (['devueltos'] as const) : []),
     ...(puede('TRAMITACION', 'REASIGNAR', categoria) ? (['oficina'] as const) : []),
   ];
@@ -84,7 +91,10 @@ export function PantallaBandeja() {
         etiqueta="Categoría de documentos"
         pestanas={categorias.map((c) => ({ id: c.toLowerCase(), etiqueta: NOMBRE_CATEGORIA[c] }))}
         activa={categoria.toLowerCase()}
-        alCambiar={(id) => cambiar(id.toUpperCase() as CategoriaDocumento, 'propia')}
+        alCambiar={(id) => {
+          const c = id.toUpperCase() as CategoriaDocumento;
+          cambiar(c, vistaInicial(c));
+        }}
       >
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap gap-3" role="group" aria-label="Bandeja a consultar">
@@ -142,7 +152,7 @@ export function PantallaBandeja() {
                   ['Vence', fecha(detalle.data.oficinaVenceEn)],
                 ]}
               />
-              <p>{detalle.data.descripcion}</p>
+              <DatosDocumento key={seleccionado} categoria={categoria} id={seleccionado} />
               {accion ? (
                 <PanelAccion
                   categoria={categoria}
