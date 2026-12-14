@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { confirmar, iniciarSesion, menu } from '../entorno.js';
+import {
+  recorrerExpedientes,
+  revisarAuditoria,
+  revisarIndicadores,
+} from '../tramitacion/modulos.js';
 import { recorrerUnDocumento } from '../tramitacion/recorrido.js';
 
 test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la pantalla de Seguridad', async ({
@@ -30,7 +35,18 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await expect(page.getByText('Permisos guardados.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: 'EXPEDIENTES · VER' })).toBeVisible();
 
+  let numero = '';
   await test.step('TEC: un documento se registra, se devuelve, se corrige, se reenvía y finaliza desde la web', async () => {
-    await recorrerUnDocumento(page);
+    numero = await recorrerUnDocumento(page);
+  });
+  // Estos pasos usan el mismo documento y la misma sesión (5 inicios de sesión por minuto).
+  await test.step('TEC: los indicadores muestran cifras, gráficos y se exportan', async () => {
+    await revisarIndicadores(page);
+  });
+  await test.step('TEC: se crea un expediente, se vincula un documento y se desvincula', async () => {
+    await recorrerExpedientes(page, numero);
+  });
+  await test.step('TEC: la auditoría encuentra los eventos del documento y verifica la cadena', async () => {
+    await revisarAuditoria(page, numero);
   });
 });

@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.22"
+version: "0.23"
 date: 2026-12-13
 ---
 
@@ -541,6 +541,8 @@ Todos son de solo lectura, se calculan a partir de documentos, movimientos y bit
 | GET | `/sig/indicadores/exportar` | `SIG · EXPORTAR · <categoría/tipo>` | BR-65, BR-74, BR-80 | CSV de un indicador (`indicador=<nombre>` y los mismos filtros), con el mismo alcance de oficina. Registra `sig.exportar` |
 | GET | `/sig/indicadores/resumen` | `SIG · VER · <categoría/tipo>` | BR-16, BR-65, BR-80, BR-81, BR-82 | Los indicadores principales del tablero en una respuesta: documentos registrados (administrativos y de valor), anulados, tasa de devoluciones, tasa de rechazos, tiempo promedio de trámite de los finalizados (días hábiles), cumplimiento de plazos y montos en trámite (B/.) |
 | GET | `/sig/oficinas` | `SIG · VER · <categoría/tipo>` | BR-65 | Las oficinas que el usuario puede pedir como `areaId`: la suya con `PROPIA` y todas las activas con `TODAS` |
+
+> **Series para los gráficos** (docs/08): además de lo anterior, `datos` trae en `volumen` `porTipo` (conteo por estado); en `tiempos` `medianaDiasHabiles`, `porEtapa`, `histograma` y `porOficina[].medianaDias`; en `cumplimiento` `porPeriodo` (por mes, con la meta); en `cuellos-botella` `antiguedad` (vencidos por tramos de días en la oficina); en `carga-trabajo` `pendientesYResueltos` y `accionesPorUsuario` (sin los confidenciales que el usuario no puede abrir); en `devoluciones-rechazos` `matriz` y `rechazosPorTipo`; y `montos-en-tramite` añade `porSubtipo[].grupo` (el tipo).
 
 ## 6. Ejemplos detallados
 
@@ -1117,3 +1119,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.20 | 2026-12-13 | Anulación (issue #27): `POST …/acciones/anular` ya está implementada; quien tenga `TRAMITACION · ANULAR` con el alcance del documento la ejecuta en cualquier etapa, con motivo `ANULACION` y comentario; avisa al registrador (`ANULADO`). Un documento `FINALIZADO` responde `409` con «Un documento finalizado no se puede anular»; `accionesDisponibles` incluye `ANULAR` en `EN_TRAMITE` y `DEVUELTO` |
 | 0.21 | 2026-12-13 | Indicadores SIG (issue #28): las diez rutas de §5.16 están implementadas, más `GET /sig/indicadores/resumen` (tablero) y `GET /sig/oficinas`; `sig.exportar` deja el evento con el indicador y los filtros |
 | 0.22 | 2026-12-13 | Expedientes (issue #30): todas las rutas de `/expedientes` están implementadas; el detalle de un documento trae `expedientes` (con los demás documentos visibles de cada uno y `documentosOcultos`) y su línea de tiempo incluye los vínculos (`clase: EXPEDIENTE`). Para asociar hace falta poder ver el documento con `SEGUIMIENTO · VER`; el expediente inactivo no admite documentos (`409`); un `PATCH` de vínculo sin cambios responde `409` |
+| 0.23 | 2026-12-14 | Series adicionales en `datos` de los indicadores del SIG para sus gráficos (sin cambios en rutas ni permisos) |

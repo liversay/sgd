@@ -7,6 +7,7 @@
  *
  * Se ejecuta una vez sobre una base recién creada.
  */
+/* global process, URL, fetch, console */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';

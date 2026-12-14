@@ -33,6 +33,14 @@ async function preparar(page: Page, sufijo: string) {
     ['TRAMITACION', 'DEVOLVER'],
     ['TRAMITACION', 'REENVIAR'],
     ['SEGUIMIENTO', 'VER'],
+    ['SIG', 'VER'],
+    ['SIG', 'EXPORTAR'],
+    ['EXPEDIENTES', 'VER'],
+    ['EXPEDIENTES', 'CREAR'],
+    ['EXPEDIENTES', 'EDITAR'],
+    ['AUDITORIA', 'VER'],
+    ['AUDITORIA', 'VERIFICAR'],
+    ['AUDITORIA', 'EXPORTAR'],
   ].map(([modulo, accion]) => ({ modulo, accion, alcanceOficina: 'TODAS' }));
   await api(page, 'put', `/roles/${rol.id}/permisos`, { permisos });
   await api(page, 'put', `/usuarios/${yo.id}/roles`, {
@@ -76,7 +84,7 @@ async function preparar(page: Page, sufijo: string) {
  * El recorrido de un documento desde la web. Usa la sesión ya abierta del administrador:
  * la API admite 5 inicios de sesión por minuto y la suite no puede gastar uno más.
  */
-export async function recorrerUnDocumento(page: Page) {
+export async function recorrerUnDocumento(page: Page): Promise<string> {
   const sufijo = `${Date.now() % 1_000_000}`;
   const { tipoId } = await preparar(page, sufijo);
   await page.reload();
@@ -133,4 +141,5 @@ export async function recorrerUnDocumento(page: Page) {
   for (const paso of ['Registrado', 'Devuelto', 'Reenviado', 'Aprobado']) {
     await expect(linea.getByText(paso).first()).toBeVisible();
   }
+  return numero;
 }

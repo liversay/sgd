@@ -159,7 +159,7 @@ export function crearServicioSig(deps: DependenciasSig) {
       case 'cuellos-botella':
         return cuellosDeBotella(docs, contexto);
       case 'carga-trabajo':
-        return cargaDeTrabajo(docs, contexto);
+        return cargaDeTrabajo(docs, contexto, movs);
       case 'devoluciones-rechazos':
         return devolucionesYRechazos(docs, movimientos);
       case 'montos-en-tramite':

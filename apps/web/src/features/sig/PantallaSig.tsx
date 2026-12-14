@@ -19,7 +19,7 @@ import {
   type FiltroSig,
   type IndicadorSig,
 } from '@/lib/sig-api';
-import { Barras, serieDe } from './Barras';
+import { GraficosIndicador } from './GraficosIndicador';
 
 const separar = (clave: string) => {
   const t = clave.replace(
@@ -42,8 +42,7 @@ function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
       (c) =>
         typeof (valor[0] as Record<string, unknown>)[c] !== 'object' || c in (valor[0] as object),
     );
-    const serie = serieDe(valor);
-    const tabla = (
+    return (
       <Tabla titulo={nombre ?? 'Datos del indicador'}>
         <thead>
           <tr>
@@ -71,16 +70,6 @@ function Datos({ valor, nombre }: { valor: unknown; nombre?: string }) {
           ))}
         </tbody>
       </Tabla>
-    );
-    if (!serie) return tabla;
-    return (
-      <div className="flex flex-col gap-3">
-        <Barras
-          titulo={`${nombre ?? 'Indicador'}: ${separar(serie.medida).toLowerCase()}`}
-          puntos={serie.puntos}
-        />
-        {tabla}
-      </div>
     );
   }
   if (typeof valor === 'object' && valor !== null) {
@@ -197,6 +186,21 @@ export function PantallaSig() {
             </Select>
           )}
         </Campo>
+        <Campo id="sig-clase" etiqueta="Clase de valor">
+          {(p) => (
+            <Select
+              {...p}
+              value={borrador.claseValor ?? ''}
+              onChange={(e) => campo('claseValor', e.target.value)}
+            >
+              <option value="">Todas</option>
+              <option value="ORDEN_COMPRA">Órdenes de compra</option>
+              <option value="COBRO">Cobros</option>
+              <option value="CONTRATO">Contratos</option>
+              <option value="OTRO">Otros</option>
+            </Select>
+          )}
+        </Campo>
         <Campo id="sig-agrupacion" etiqueta="Agrupar por">
           {(p) => (
             <Select
@@ -247,7 +251,12 @@ export function PantallaSig() {
           textoVacio="Sin datos."
           textoCarga="Calculando el indicador…"
         >
-          {(d) => <Datos valor={d} nombre={actual} />}
+          {(d) => (
+            <>
+              <GraficosIndicador indicador={indicador} datos={d} />
+              <Datos valor={d} nombre={actual} />
+            </>
+          )}
         </EstadosConsulta>
       </section>
     </Pagina>

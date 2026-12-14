@@ -329,3 +329,89 @@ describe('TEC: indicadores del SIG (BR-80 a BR-83)', () => {
     });
   });
 });
+
+describe('TEC: series para los gráficos (docs/08)', () => {
+  it('BR-80: composición por tipo y estado, de mayor a menor', () => {
+    const docs = [
+      doc({ tipoCodigo: 'B', estado: 'EN_TRAMITE' }),
+      doc({ tipoCodigo: 'A', estado: 'FINALIZADO' }),
+      doc({ tipoCodigo: 'A', estado: 'DEVUELTO' }),
+    ];
+    const d = volumen(docs, 'mes').datos as { porTipo: Record<string, unknown>[] };
+    expect(d.porTipo.map((t) => [t.tipo, t.total])).toEqual([
+      ['A', 2],
+      ['B', 1],
+    ]);
+    expect(d.porTipo[0]).toMatchObject({ finalizado: 1, devuelto: 1, enTramite: 0 });
+  });
+
+  it('BR-82: tiempos por etapa, mediana e histograma', () => {
+    const a = doc({ estado: 'FINALIZADO', creadoEn: new Date('2026-12-01T14:00:00Z') });
+    const movs = [
+      mov(a.id, { etapaNombre: 'Revisión', duracionOficinaSeg: 2 * 86_400 }),
+      mov(a.id, {
+        etapaNombre: 'Revisión',
+        estadoNuevo: 'FINALIZADO',
+        duracionOficinaSeg: 4 * 86_400,
+        ocurridoEn: new Date('2026-12-04T14:00:00Z'),
+      }),
+    ];
+    const d = tiempos([a], movs, contexto()).datos as {
+      porEtapa: unknown[];
+      histograma: { tramo: string; documentos: number }[];
+    };
+    expect(d.porEtapa).toEqual([{ etapa: 'Revisión', acciones: 2, promedioDias: 3, p90Dias: 4 }]);
+    expect(d.histograma[0]).toEqual({ tramo: '0 a 5', documentos: 1 });
+    expect(d.histograma.slice(1).every((h) => h.documentos === 0)).toBe(true);
+  });
+
+  it('BR-90: cumplimiento por mes con la meta', () => {
+    const a = doc({});
+    const d = cumplimiento([a], [mov(a.id), mov(a.id, { vencido: true })], contexto()).datos as {
+      porPeriodo: unknown[];
+    };
+    expect(d.porPeriodo).toEqual([{ periodo: '2026-12', acciones: 2, porcentaje: 50, meta: 90 }]);
+  });
+
+  it('BR-83: la antigüedad de los vencidos se reparte por tramos de días en la oficina', () => {
+    const hace = (dias: number) => new Date(AHORA.getTime() - dias * 86_400_000);
+    const docs = [10, 50, 70, 100].map((n) =>
+      doc({ semaforo: 'VENCIDO', oficinaIngresoEn: hace(n), areaActualId: 'mesa' }),
+    );
+    const d = cuellosDeBotella(docs, contexto()).datos as { antiguedad: unknown[] };
+    expect(d.antiguedad).toEqual([
+      { areaId: 'mesa', oficina: 'Mesa', hasta45: 1, de45a60: 1, de60a90: 1, mas90: 1 },
+    ]);
+  });
+
+  it('BR-62: las acciones por persona omiten los documentos que no se pueden abrir', () => {
+    const a = doc({});
+    const b = doc({ estado: 'FINALIZADO' });
+    const quien = { usuarioId: 'u1', usuarioNombre: 'Ana' };
+    const movs = [mov(a.id, quien), mov(b.id, { ...quien, accion: 'RECHAZAR' })];
+    const d = cargaDeTrabajo([a, b], contexto([b.id]), movs).datos as {
+      accionesPorUsuario: unknown[];
+      pendientesYResueltos: unknown[];
+    };
+    expect(d.accionesPorUsuario).toEqual([
+      { usuarioId: 'u1', nombre: 'Ana', aprobar: 1, devolver: 0, rechazar: 0, reenviar: 0 },
+    ]);
+    expect(d.pendientesYResueltos).toEqual([
+      { areaId: 'mesa', oficina: 'Mesa', pendientes: 1, resueltos: 2 },
+    ]);
+  });
+
+  it('BR-35: la matriz de devoluciones dice quién devuelve y a dónde; los rechazos, por tipo', () => {
+    const a = doc({ tipoCodigo: 'MEMO', estado: 'RECHAZADO' });
+    const movs = [
+      mov(a.id, { accion: 'DEVOLVER' }),
+      mov(a.id, { accion: 'DEVOLVER', etapaDestinoNombre: 'Revisión' }),
+    ];
+    const d = devolucionesYRechazos([a], movs, contexto()).datos;
+    expect(d.matriz).toEqual([
+      { oficina: 'Mesa', destino: 'Oficina de origen', total: 1 },
+      { oficina: 'Mesa', destino: 'Revisión', total: 1 },
+    ]);
+    expect(d.rechazosPorTipo).toEqual([{ tipo: 'MEMO', documentos: 1, rechazados: 1 }]);
+  });
+});

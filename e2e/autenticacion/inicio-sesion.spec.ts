@@ -52,7 +52,8 @@ test('CA-AUT-04: tras cerrar sesión, la cookie anterior recibe 401', async ({
 });
 
 /** Cuántas filas hay en `user` y en `usuario`, leídas en la base del Compose. */
-const cuentas = () =>
+/** Cuántas cuentas hay con ese correo: otras pruebas crean usuarios a la vez y no cuentan aquí. */
+const cuentasDe = (correo: string) =>
   compose(
     'exec',
     '-T',
@@ -63,7 +64,7 @@ const cuentas = () =>
     '-d',
     'sgd',
     '-tAc',
-    'select (select count(*) from "user"), (select count(*) from usuario)',
+    `select (select count(*) from "user" where email = '${correo}'), (select count(*) from usuario u join "user" c on c.id = u.id where c.email = '${correo}')`,
   );
 
 test('CA-AUT-06: nadie puede crear su cuenta y la pantalla no lo ofrece', async ({
@@ -74,7 +75,7 @@ test('CA-AUT-06: nadie puede crear su cuenta y la pantalla no lo ofrece', async 
   await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
   await expect(page.getByText(/crear cuenta|registr/i)).toHaveCount(0);
 
-  const antes = cuentas();
+  const antes = cuentasDe('nueva@sgd.test');
   // Con el origen de confianza: sin él respondería el CSRF (403) y no la ruta de alta.
   const respuesta = await page.request.post('/api/auth/sign-up/email', {
     headers: { Origin: new URL(baseURL!).origin },
@@ -82,5 +83,5 @@ test('CA-AUT-06: nadie puede crear su cuenta y la pantalla no lo ofrece', async 
   });
 
   expect(respuesta.status()).toBe(404);
-  expect(cuentas()).toEqual(antes);
+  expect(cuentasDe('nueva@sgd.test')).toEqual(antes);
 });

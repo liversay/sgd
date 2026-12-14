@@ -1,3 +1,4 @@
+import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, eq, gte, inArray, lte, type SQL } from 'drizzle-orm';
 import type { FiltroLecturaSig, RepositorioSig } from '../../aplicacion/sig/puertos.js';
 import type { DocSig, MovSig } from '../../dominio/sig/indicadores.js';
@@ -13,6 +14,8 @@ import {
   tipoDocumento,
   usuario,
 } from './esquema.js';
+
+const etapaDestino = alias(etapa, 'etapa_destino');
 
 export class RepositorioSigPg implements RepositorioSig {
   constructor(private readonly db: Conexion) {}
@@ -82,9 +85,16 @@ export class RepositorioSigPg implements RepositorioSig {
         ocurridoEn: movimiento.ocurridoEn,
         duracionOficinaSeg: movimiento.duracionOficinaSeg,
         vencido: movimiento.vencido,
+        usuarioId: movimiento.usuarioId,
+        usuarioNombre: usuario.nombreCompleto,
+        etapaNombre: etapa.nombre,
+        etapaDestinoNombre: etapaDestino.nombre,
       })
       .from(movimiento)
       .leftJoin(motivo, eq(motivo.id, movimiento.motivoId))
+      .leftJoin(usuario, eq(usuario.id, movimiento.usuarioId))
+      .leftJoin(etapa, eq(etapa.id, movimiento.etapaId))
+      .leftJoin(etapaDestino, eq(etapaDestino.id, movimiento.etapaDestinoId))
       .where(inArray(movimiento.documentoId, leidos))
       .orderBy(asc(movimiento.ocurridoEn));
 
