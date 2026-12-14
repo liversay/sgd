@@ -128,6 +128,13 @@
     "CA-SIG-05",
     "CA-SIG-06",
     "CA-SIG-07",
-    "CA-SIG-08"
+    "CA-SIG-08",
+    "CA-GEX-01",
+    "CA-GEX-02",
+    "CA-GEX-03",
+    "CA-GEX-04",
+    "CA-GEX-05",
+    "CA-EXP-01",
+    "CA-EXP-04"
   ]
 }

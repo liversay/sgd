@@ -1,6 +1,7 @@
 import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
 import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
 import type { ServicioAuditoria } from '../aplicacion/auditoria/servicio-auditoria.js';
+import type { ServicioExpedientes } from '../aplicacion/expedientes/servicio-expedientes.js';
 import type { ServicioSig } from '../aplicacion/sig/servicio-sig.js';
 import type { ServicioConsulta } from '../aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
@@ -39,6 +40,7 @@ describe('cobertura de autorización (docs/06 §6.1)', () => {
       seguimiento: {} as ServicioSeguimiento,
       consulta: {} as ServicioConsulta,
       sig: {} as ServicioSig,
+      expedientes: {} as ServicioExpedientes,
       integridad: {} as ServicioAuditoria,
       notificaciones: {} as ServicioNotificaciones,
       repositorioTipos: { tipoPorId: async () => null },

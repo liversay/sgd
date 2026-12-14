@@ -9,6 +9,7 @@ import type {
 import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import { sinAlcance, type AlcanceResolver, type Rbac } from '../middleware/rbac.js';
 import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
+import type { ServicioExpedientes } from '../../aplicacion/expedientes/servicio-expedientes.js';
 import type { ServicioTramitacion } from '../../aplicacion/tramitacion/servicio-tramitacion.js';
 import { actorDe, cuerpoDe, idDeRuta } from './http.js';
 import '../contexto-usuario.js';
@@ -81,6 +82,7 @@ export function crearRutasDocumentos(
   servicio: ServicioDocumentos,
   tipos: Pick<RepositorioTipos, 'tipoPorId'>,
   tramitacion: Pick<ServicioTramitacion, 'accionesDisponibles'>,
+  expedientes: Pick<ServicioExpedientes, 'deDocumento'>,
 ): Hono {
   const rutas = new Hono();
 
@@ -184,10 +186,17 @@ export function crearRutasDocumentos(
       );
       c.header('ETag', etag(documento));
       return c.json({
-        datos: presentar(
-          documento,
-          await accionesDe(documento, actorDocumento(c), c.get('permisos')),
-        ),
+        datos: {
+          ...presentar(
+            documento,
+            await accionesDe(documento, actorDocumento(c), c.get('permisos')),
+          ),
+          expedientes: await expedientes.deDocumento(
+            documento.id,
+            actorDocumento(c),
+            c.get('permisos'),
+          ),
+        },
       });
     });
 

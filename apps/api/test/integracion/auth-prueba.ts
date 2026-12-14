@@ -19,6 +19,8 @@ import { crearServicioNotificaciones } from '../../src/aplicacion/notificaciones
 import { crearServicioPlazos } from '../../src/aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from '../../src/aplicacion/auditoria/servicio-auditoria.js';
 import { RepositorioAuditoriaPg } from '../../src/infraestructura/db/auditoria-pg.js';
+import { crearServicioExpedientes } from '../../src/aplicacion/expedientes/servicio-expedientes.js';
+import { RepositorioExpedientesPg } from '../../src/infraestructura/db/expedientes-pg.js';
 import { crearServicioSig } from '../../src/aplicacion/sig/servicio-sig.js';
 import { RepositorioSigPg } from '../../src/infraestructura/db/sig-pg.js';
 import { crearServicioConsulta } from '../../src/aplicacion/tramitacion/servicio-consulta.js';
@@ -144,10 +146,21 @@ export function prepararApi({
     metaATiempo: async () =>
       Number((await configuracion.parametroPorClave('sig_meta_a_tiempo')).valor),
   });
+  const repositorioExpedientes = new RepositorioExpedientesPg(db);
+  const expedientes = crearServicioExpedientes({
+    ...auditoria,
+    expedientes: repositorioExpedientes,
+    documentos: repositorioDocumentos,
+    movimientos: (id) => repositorioTramitacion.movimientosDelDocumento(id),
+    detalleVisible: documentos.detalle,
+    reloj,
+    nuevoId: uuidV7,
+  });
   const consulta = crearServicioConsulta({
     ...auditoria,
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
+    vinculos: (id, actor, permisos) => expedientes.eventosDeVinculo(id, actor, permisos),
   });
   const integridad = crearServicioAuditoria({
     ...auditoria,
@@ -195,6 +208,7 @@ export function prepararApi({
     seguimiento,
     consulta,
     sig,
+    expedientes,
     integridad,
     notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),

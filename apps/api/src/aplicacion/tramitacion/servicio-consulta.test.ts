@@ -43,6 +43,7 @@ const servicio = () =>
     unidadDeTrabajo: bitacora,
     bitacora,
     tramitacion: repo,
+    vinculos: async () => [],
     detalleVisible: async (id) => {
       if (ocultos.includes(id)) throw new ErrorNoEncontrado('x');
       return {} as never;
@@ -70,6 +71,7 @@ describe('TEC: consulta de documentos (BR-62, BR-74)', () => {
       unidadDeTrabajo: bitacora,
       bitacora,
       tramitacion: repo,
+      vinculos: async () => [],
       detalleVisible: async () => {
         throw new Error('falla');
       },

@@ -3,6 +3,7 @@ import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectiv
 import type { Bitacora, UnidadDeTrabajo } from '../bitacora/puertos.js';
 import type { ActorDocumento, ServicioDocumentos } from '../documentos/servicio-documentos.js';
 import { ErrorNoEncontrado } from '../errores.js';
+import type { EventoDeVinculo } from '../expedientes/puertos.js';
 import type { ElementoBandeja, FiltroConsulta, RepositorioTramitacion } from './puertos.js';
 
 /** Tope de filas que se leen antes de filtrar por permisos y paginar (docs/05 §1.7). */
@@ -13,6 +14,12 @@ export type DependenciasConsulta = {
   bitacora: Bitacora;
   tramitacion: RepositorioTramitacion;
   detalleVisible: ServicioDocumentos['detalle'];
+  /** Los vínculos y desvínculos del documento con expedientes (BR-95). */
+  vinculos: (
+    documentoId: string,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ) => Promise<EventoDeVinculo[]>;
 };
 
 /** Una celda de CSV: comillas dobles y sin fórmulas que Excel ejecutaría (BR-74). */
@@ -36,6 +43,7 @@ export function crearServicioConsulta({
   bitacora,
   tramitacion,
   detalleVisible,
+  vinculos,
 }: DependenciasConsulta) {
   async function consultar(
     filtro: FiltroConsulta,
@@ -90,13 +98,15 @@ export function crearServicioConsulta({
       permisos: PermisosEfectivos,
     ) {
       await detalleVisible(id, categoria, actor, permisos);
-      const [movimientos, ediciones] = await Promise.all([
+      const [movimientos, ediciones, expedientes] = await Promise.all([
         tramitacion.movimientosDelDocumento(id),
         tramitacion.edicionesDelDocumento(id),
+        vinculos(id, actor, permisos),
       ]);
       const elementos = [
         ...movimientos.map((m) => ({ clase: 'MOVIMIENTO' as const, ocurridoEn: m.ocurridoEn, m })),
         ...ediciones.map((e) => ({ clase: 'EDICION' as const, ocurridoEn: e.ocurridoEn, e })),
+        ...expedientes.map((v) => ({ clase: 'EXPEDIENTE' as const, ocurridoEn: v.ocurridoEn, v })),
       ];
       return elementos.sort((a, b) => a.ocurridoEn.getTime() - b.ocurridoEn.getTime());
     },

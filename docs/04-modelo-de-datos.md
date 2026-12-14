@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.11"
+version: "0.12"
 date: 2026-12-13
 ---
 
@@ -288,3 +288,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.9 | 2026-12-13 | `notificacion` (issue #22), de solo inserción salvo la columna `leida`, con el tipo `tipo_notificacion` y el índice `(usuario_id, leida, creada_en)` |
 | 0.10 | 2026-12-13 | `notificacion.etapa_id` y el índice único `notificacion_config_flujo` (migración `0010`, issue #23) |
 | 0.11 | 2026-12-13 | `sello_bitacora` y `notificacion.sello_id` (migración `0011`, issue #25) |
+| 0.12 | 2026-12-13 | `expediente`, `documento_expediente`, `secuencia_expediente` y el tipo `relacion_expediente` (migración `0012`, issue #30); `sgd_app` no tiene `DELETE` sobre ellas |

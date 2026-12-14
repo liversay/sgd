@@ -149,17 +149,30 @@ export function crearRutasConsulta({ requierePermiso }: Rbac, servicio: Servicio
                   comentario: x.m.comentario,
                   cambios: null,
                 }
-              : {
-                  ocurridoEn: x.ocurridoEn.toISOString(),
-                  clase: x.clase,
-                  accion: x.e.accion,
-                  usuario: x.e.usuario,
-                  etapa: null,
-                  area: null,
-                  motivo: null,
-                  comentario: null,
-                  cambios: { antes: x.e.antes, despues: x.e.despues },
-                },
+              : x.clase === 'EDICION'
+                ? {
+                    ocurridoEn: x.ocurridoEn.toISOString(),
+                    clase: x.clase,
+                    accion: x.e.accion,
+                    usuario: x.e.usuario,
+                    etapa: null,
+                    area: null,
+                    motivo: null,
+                    comentario: null,
+                    cambios: { antes: x.e.antes, despues: x.e.despues },
+                  }
+                : {
+                    ocurridoEn: x.ocurridoEn.toISOString(),
+                    clase: x.clase,
+                    accion: x.v.accion,
+                    usuario: x.v.usuario,
+                    etapa: null,
+                    area: null,
+                    motivo: null,
+                    comentario: null,
+                    cambios: null,
+                    expediente: { codigo: x.v.expedienteCodigo, relacion: x.v.relacion },
+                  },
           ),
         });
       },

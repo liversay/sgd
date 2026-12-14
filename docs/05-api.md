@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.21"
+version: "0.22"
 date: 2026-12-13
 ---
 
@@ -1116,3 +1116,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.19 | 2026-12-13 | Consulta y exportación de la bitácora (issue #26): `GET /auditoria/bitacora` con filtros y cursor `despuesDeId` (respuesta con `siguiente`), `GET …/:id` y `GET …/exportar` en streaming, que registra `bitacora.exportar` con los filtros y llega hasta el evento anterior al suyo |
 | 0.20 | 2026-12-13 | Anulación (issue #27): `POST …/acciones/anular` ya está implementada; quien tenga `TRAMITACION · ANULAR` con el alcance del documento la ejecuta en cualquier etapa, con motivo `ANULACION` y comentario; avisa al registrador (`ANULADO`). Un documento `FINALIZADO` responde `409` con «Un documento finalizado no se puede anular»; `accionesDisponibles` incluye `ANULAR` en `EN_TRAMITE` y `DEVUELTO` |
 | 0.21 | 2026-12-13 | Indicadores SIG (issue #28): las diez rutas de §5.16 están implementadas, más `GET /sig/indicadores/resumen` (tablero) y `GET /sig/oficinas`; `sig.exportar` deja el evento con el indicador y los filtros |
+| 0.22 | 2026-12-13 | Expedientes (issue #30): todas las rutas de `/expedientes` están implementadas; el detalle de un documento trae `expedientes` (con los demás documentos visibles de cada uno y `documentosOcultos`) y su línea de tiempo incluye los vínculos (`clase: EXPEDIENTE`). Para asociar hace falta poder ver el documento con `SEGUIMIENTO · VER`; el expediente inactivo no admite documentos (`409`); un `PATCH` de vínculo sin cambios responde `409` |

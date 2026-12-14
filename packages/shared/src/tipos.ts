@@ -22,6 +22,10 @@ export const CLAVES_CAMPOS_BASE = [
   'fecha_vencimiento',
 ] as const;
 
+/** Cómo se relaciona un documento con un expediente (BR-95). */
+export const RELACIONES_EXPEDIENTE = ['PRINCIPAL', 'ANEXO', 'RESPUESTA', 'REFERENCIA'] as const;
+export type RelacionExpediente = (typeof RELACIONES_EXPEDIENTE)[number];
+
 export type ClaseValor = (typeof CLASES_VALOR)[number];
 export type TipoDatoCampo = (typeof TIPOS_DATO_CAMPO)[number];
 

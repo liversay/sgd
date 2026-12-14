@@ -12,6 +12,7 @@ import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalog
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
 import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
 import type { ServicioAuditoria } from '../aplicacion/auditoria/servicio-auditoria.js';
+import type { ServicioExpedientes } from '../aplicacion/expedientes/servicio-expedientes.js';
 import type { ServicioSig } from '../aplicacion/sig/servicio-sig.js';
 import type { ServicioConsulta } from '../aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
@@ -36,6 +37,7 @@ import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
 import { crearRutasAuditoria } from './rutas/auditoria.js';
+import { crearRutasExpedientes } from './rutas/expedientes.js';
 import { crearRutasSig } from './rutas/sig.js';
 import { crearRutasConsulta } from './rutas/consulta.js';
 import { crearRutasNotificaciones } from './rutas/notificaciones.js';
@@ -68,6 +70,7 @@ export function crearApp({
   seguimiento,
   consulta,
   sig,
+  expedientes,
   integridad,
   notificaciones,
   repositorioTipos,
@@ -100,6 +103,7 @@ export function crearApp({
   seguimiento: ServicioSeguimiento;
   consulta: ServicioConsulta;
   sig: ServicioSig;
+  expedientes: ServicioExpedientes;
   integridad: ServicioAuditoria;
   notificaciones: ServicioNotificaciones;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
@@ -179,7 +183,11 @@ export function crearApp({
   // La consulta va antes: `/exportar` no puede caer en `/:id`.
   app.route('/api/v1', crearRutasConsulta(rbac, consulta));
   app.route('/api/v1', crearRutasSig(rbac, sig));
-  app.route('/api/v1', crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion));
+  app.route('/api/v1', crearRutasExpedientes(rbac, expedientes));
+  app.route(
+    '/api/v1',
+    crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion, expedientes),
+  );
   app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion, seguimiento));
   app.route('/api/v1', crearRutasAuditoria(rbac, integridad));
   app.route('/api/v1', crearRutasNotificaciones(rbac, notificaciones));

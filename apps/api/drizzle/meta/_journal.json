@@ -85,6 +85,13 @@
       "when": 1797213072020,
       "tag": "0011_sello_bitacora",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797215594290,
+      "tag": "0012_expedientes",
+      "breakpoints": true
     }
   ]
 }
