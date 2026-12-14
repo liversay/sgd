@@ -228,6 +228,33 @@ describe('TEC: indicadores del SIG (BR-80 a BR-83)', () => {
     expect(m.porTercero[0]!.monto).toBe('300.30');
   });
 
+  it('los grupos con nombre omiten los confidenciales ocultos pero el total los cuenta (BR-62)', () => {
+    const base = {
+      categoria: 'VALOR' as const,
+      claseValor: 'ORDEN_COMPRA' as const,
+      monto: '50.00',
+      subtipoId: 's',
+      subtipoNombre: 'Bienes',
+      terceroId: 't1',
+      terceroNombre: 'Proveedor',
+    };
+    const secreto = doc({ ...base, confidencial: true });
+    const abierto = doc(base);
+    const m = montosEnTramite([secreto, abierto], new Set([secreto.id])).datos as {
+      total: string;
+      porTercero: { documentos: number; monto: string }[];
+      porSubtipo: { documentos: number }[];
+    };
+    expect(m.total).toBe('100.00');
+    expect(m.porTercero).toEqual([expect.objectContaining({ documentos: 1, monto: '50.00' })]);
+    expect(m.porSubtipo[0]!.documentos).toBe(1);
+    const carga = cargaDeTrabajo(
+      [doc({ responsableId: 'x', responsableNombre: 'X', id: 'oculto' })],
+      contexto(['oculto']),
+    );
+    expect((carga.datos as { porUsuario: unknown[] }).porUsuario).toEqual([]);
+  });
+
   it('los vencimientos agrupan cobros y contratos en curso por tramo de días', () => {
     const v = (dias: number | null, extra: Partial<DocSig> = {}) =>
       doc({

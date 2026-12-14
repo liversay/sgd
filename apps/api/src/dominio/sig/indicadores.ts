@@ -248,7 +248,7 @@ export function cargaDeTrabajo(docs: DocSig[], c: ContextoSig): Resultado<unknow
   }));
   const porUsuario = new Map<string, { nombre: string; pendientes: number }>();
   for (const d of pendientes) {
-    if (!d.responsableId) continue;
+    if (!d.responsableId || c.ocultos.has(d.id)) continue;
     const u = porUsuario.get(d.responsableId) ?? {
       nombre: d.responsableNombre ?? d.responsableId,
       pendientes: 0,
@@ -301,12 +301,18 @@ export function devolucionesYRechazos(
 }
 
 /** Suma de montos en trámite, agrupada; todo en balboas, sin conversión (BR-81). */
-export function montosEnTramite(docs: DocSig[]): Resultado<unknown> {
+export function montosEnTramite(
+  docs: DocSig[],
+  ocultos: ReadonlySet<string> = new Set(),
+): Resultado<unknown> {
   const valor = docs.filter((d) => d.categoria === 'VALOR');
   const sumar = (xs: DocSig[]) => xs.filter(enCurso).reduce((s, d) => s + aCentavos(d.monto), 0);
-  const agrupar = (clave: (d: DocSig) => [string, string] | null) => {
+  // Los grupos con nombre (subtipo, tercero) no incluyen los confidenciales que el usuario no puede
+  // abrir: con un filtro estrecho revelarían su monto y su tercero (BR-62). Los totales sí los cuentan.
+  const agrupar = (clave: (d: DocSig) => [string, string] | null, conDetalle = false) => {
     const g = new Map<string, { nombre: string; xs: DocSig[] }>();
     for (const d of valor.filter(enCurso)) {
+      if (conDetalle && ocultos.has(d.id)) continue;
       const k = clave(d);
       if (!k) continue;
       const e = g.get(k[0]) ?? { nombre: k[1], xs: [] };
@@ -333,11 +339,13 @@ export function montosEnTramite(docs: DocSig[]): Resultado<unknown> {
     total: deCentavos(sumar(valor)),
     porClaseValor,
     porTipo: agrupar((d) => [d.tipoDocumentoId, d.tipoCodigo]),
-    porSubtipo: agrupar((d) =>
-      d.subtipoId ? [d.subtipoId, d.subtipoNombre ?? d.subtipoId] : null,
+    porSubtipo: agrupar(
+      (d) => (d.subtipoId ? [d.subtipoId, d.subtipoNombre ?? d.subtipoId] : null),
+      true,
     ),
-    porTercero: agrupar((d) =>
-      d.terceroId ? [d.terceroId, d.terceroNombre ?? d.terceroId] : null,
+    porTercero: agrupar(
+      (d) => (d.terceroId ? [d.terceroId, d.terceroNombre ?? d.terceroId] : null),
+      true,
     ),
   };
   return { datos, filas: porClaseValor };
@@ -391,7 +399,7 @@ export function resumen(docs: DocSig[], movs: MovSig[], c: ContextoSig) {
   const dr = devolucionesYRechazos(docs, movs).datos;
   const t = tiempos(docs, movs, c).datos as { promedioDiasHabiles: number };
   const cu = cumplimiento(docs, movs, c).datos as { porcentaje: number; meta: number };
-  const montos = montosEnTramite(docs).datos as { total: string };
+  const montos = montosEnTramite(docs, c.ocultos).datos as { total: string };
   const datos = {
     documentosRegistrados: docs.length,
     documentosAdministrativos: docs.filter((d) => d.categoria === 'ADMINISTRATIVO').length,

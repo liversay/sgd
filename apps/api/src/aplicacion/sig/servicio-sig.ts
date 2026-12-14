@@ -44,6 +44,9 @@ export type Indicador = (typeof INDICADORES)[number];
 /** Los indicadores que solo hablan de documentos de valor (`SIG · VER · VALOR`). */
 const SOLO_VALOR: readonly Indicador[] = ['montos-en-tramite', 'vencimientos'];
 
+/** Los indicadores que muestran documentos, usuarios, terceros o subtipos concretos. */
+const CON_DETALLE: readonly Indicador[] = ['carga-trabajo', 'montos-en-tramite'];
+
 export type FiltroSig = FiltroLecturaSig & { areaId?: string; agrupacion: Agrupacion };
 
 export type DependenciasSig = {
@@ -125,7 +128,8 @@ export function crearServicioSig(deps: DependenciasSig) {
     const movimientos: MovSig[] = movs.filter((m) => ids.has(m.documentoId));
 
     const ocultos = new Set<string>();
-    if (indicador === 'carga-trabajo') {
+    // Todo indicador con detalle (usuario, tercero, subtipo, documento) omite lo que no puede abrir.
+    if (CON_DETALLE.includes(indicador)) {
       for (const d of docs.filter((x) => x.confidencial)) {
         try {
           await detalleVisible(d.id, d.categoria, actor, permisos);
@@ -159,7 +163,7 @@ export function crearServicioSig(deps: DependenciasSig) {
       case 'devoluciones-rechazos':
         return devolucionesYRechazos(docs, movimientos);
       case 'montos-en-tramite':
-        return montosEnTramite(docs);
+        return montosEnTramite(docs, ocultos);
       case 'vencimientos':
         return vencimientos(docs, contexto);
       case 'anulados':

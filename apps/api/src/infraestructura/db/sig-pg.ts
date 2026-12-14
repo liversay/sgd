@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, type SQL } from 'drizzle-orm';
 import type { FiltroLecturaSig, RepositorioSig } from '../../aplicacion/sig/puertos.js';
 import type { DocSig, MovSig } from '../../dominio/sig/indicadores.js';
 import type { Conexion } from './conexion.js';
@@ -63,6 +63,14 @@ export class RepositorioSigPg implements RepositorioSig {
       .orderBy(asc(documento.creadoEn), asc(documento.id))
       .limit(tope);
 
+    // Solo los movimientos de los documentos leídos: el mismo filtro y el mismo tope.
+    const leidos = this.db
+      .select({ id: documento.id })
+      .from(documento)
+      .innerJoin(tipoDocumento, eq(tipoDocumento.id, documento.tipoDocumentoId))
+      .where(donde)
+      .orderBy(asc(documento.creadoEn), asc(documento.id))
+      .limit(tope);
     const movs = await this.db
       .select({
         documentoId: movimiento.documentoId,
@@ -76,10 +84,8 @@ export class RepositorioSigPg implements RepositorioSig {
         vencido: movimiento.vencido,
       })
       .from(movimiento)
-      .innerJoin(documento, eq(documento.id, movimiento.documentoId))
-      .innerJoin(tipoDocumento, eq(tipoDocumento.id, documento.tipoDocumentoId))
       .leftJoin(motivo, eq(motivo.id, movimiento.motivoId))
-      .where(donde)
+      .where(inArray(movimiento.documentoId, leidos))
       .orderBy(asc(movimiento.ocurridoEn));
 
     const ids = new Set(filas.map((f) => f.id));
