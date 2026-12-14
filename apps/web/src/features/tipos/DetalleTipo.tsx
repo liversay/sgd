@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAccion } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { PanelDetalle } from '@/components/ui/paneles';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { editarTipo, type TipoDocumento } from '@/lib/tipos-api';
 import { SeccionCampos } from './SeccionCampos';
@@ -14,48 +14,49 @@ export function DetalleTipo({
   tipo,
   puedeCrear,
   puedeEditar,
+  alCerrar,
 }: {
   tipo: TipoDocumento;
   puedeCrear: boolean;
   puedeEditar: boolean;
+  alCerrar?: () => void;
 }) {
   const cliente = useQueryClient();
   const puede = usePermiso();
-  const [error, setError] = useState('');
-  const cambiar = useMutation({
-    mutationFn: () => editarTipo(tipo.id, { confidencialPorDefecto: !tipo.confidencialPorDefecto }),
-    onSuccess: async () => {
-      setError('');
-      await cliente.invalidateQueries({ queryKey: ['tipos'] });
-    },
-    onError: (e) => setError(e.message),
+  const marcar = !tipo.confidencialPorDefecto;
+  const cambiar = useAccion({
+    fn: () => editarTipo(tipo.id, { confidencialPorDefecto: marcar }),
+    confirmacion: () => ({
+      titulo: marcar
+        ? `¿Marcar ${tipo.codigo} como confidencial?`
+        : `¿Quitar la marca de confidencial a ${tipo.codigo}?`,
+      mensaje: 'Solo afecta a los registros nuevos.',
+      confirmar: marcar ? 'Marcar como confidencial' : 'Quitar la marca',
+    }),
+    exito: () =>
+      marcar
+        ? `${tipo.codigo} quedó como confidencial.`
+        : `${tipo.codigo} dejó de ser confidencial.`,
+    alExito: () => cliente.invalidateQueries({ queryKey: ['tipos'] }),
   });
 
   return (
-    <section aria-labelledby="titulo-detalle-tipo" className="flex flex-col gap-4">
-      <h3 id="titulo-detalle-tipo" className="text-lg font-semibold">
-        {tipo.codigo} · {tipo.nombre}
-      </h3>
-      <Card>
-        <CardContent className="flex items-center justify-between gap-3">
-          <span>
-            Confidencial por defecto: <strong>{tipo.confidencialPorDefecto ? 'sí' : 'no'}</strong>
-            <span className="text-muted-foreground block text-sm">
-              Solo afecta a los registros nuevos.
-            </span>
-          </span>
-          {puedeEditar && (
-            <Button variant="outline" disabled={cambiar.isPending} onClick={() => cambiar.mutate()}>
-              {tipo.confidencialPorDefecto ? 'Quitar la marca' : 'Marcar como confidencial'}
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+    <PanelDetalle titulo={`${tipo.codigo} · ${tipo.nombre}`} {...(alCerrar && { alCerrar })}>
+      <div className="bg-muted flex flex-wrap items-center justify-between gap-4 p-4">
+        <span>
+          Confidencial por defecto: <strong>{tipo.confidencialPorDefecto ? 'sí' : 'no'}</strong>
+          <span className="text-muted-foreground block">Solo afecta a los registros nuevos.</span>
+        </span>
+        {puedeEditar && (
+          <Button
+            variant="secondary"
+            disabled={cambiar.pendiente}
+            onClick={() => void cambiar.pedir(undefined)}
+          >
+            {tipo.confidencialPorDefecto ? 'Quitar la marca' : 'Marcar como confidencial'}
+          </Button>
+        )}
+      </div>
       {tipo.categoria === 'VALOR' && (
         <SeccionSubtipos tipoId={tipo.id} puedeCrear={puedeCrear} puedeEditar={puedeEditar} />
       )}
@@ -73,6 +74,6 @@ export function DetalleTipo({
         puedeCrear={puedeCrear}
         puedeEditar={puedeEditar}
       />
-    </section>
+    </PanelDetalle>
   );
 }

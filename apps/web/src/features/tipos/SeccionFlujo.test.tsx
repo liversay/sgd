@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaTipos } from './PantallaTipos';
 
@@ -162,6 +162,7 @@ describe('SeccionFlujo (BR-30, BR-31, BR-38, BR-43)', () => {
       target: { value: 'r1' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versión' }));
+    await confirmarDialogo();
     expect(await screen.findByText('Oficina inactiva')).toBeTruthy();
     expect(publicados).toEqual([
       {
@@ -228,10 +229,11 @@ describe('SeccionFlujo (BR-30, BR-31, BR-38, BR-43)', () => {
     fireEvent.change(screen.getByLabelText('Monto desde de la etapa 2'), {
       target: { value: '10000' },
     });
-    fireEvent.change(screen.getByLabelText('Campos requeridos de la etapa 2'), {
+    fireEvent.change(screen.getByLabelText(/^Campos requeridos de la etapa 2/), {
       target: { value: 'monto, tercero_id' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versión' }));
+    await confirmarDialogo();
     await screen.findByText('Oficina inactiva');
     expect(publicados[0]).toMatchObject({
       etapas: [
@@ -269,6 +271,7 @@ describe('SeccionFlujo (BR-30, BR-31, BR-38, BR-43)', () => {
       target: { value: 'r1' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versión' }));
+    await confirmarDialogo();
     expect(await screen.findByText('El orden es consecutivo.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Publicar versión' })).toBeTruthy();
   });

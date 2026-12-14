@@ -1,11 +1,13 @@
 import { TIPOS_DATO_CAMPO, type TipoDatoCampo } from '@sgd/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useAccion, useFormulario } from '@/components/acciones';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Campo, Casilla } from '@/components/ui/campo';
+import { EstadosConsulta } from '@/components/ui/estados';
+import { Input, Select, Textarea } from '@/components/ui/input';
+import { ResumenErrores } from '@/components/ui/resumen-errores';
 import {
   crearCampo,
   editarCampo,
@@ -13,9 +15,8 @@ import {
   reordenarCampos,
   type Opcion,
 } from '@/lib/tipos-api';
+import { maximo, patron, requerido, valoresDe } from '@/lib/validacion';
 
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
 const esLista = (t: TipoDatoCampo) => t === 'lista' || t === 'lista_multiple';
 
 /** Una opción por línea: `VALOR | Etiqueta` (o solo el valor, que sirve de etiqueta). */
@@ -43,181 +44,244 @@ export function SeccionCampos({
   const cliente = useQueryClient();
   const clave = ['tipos', tipoId, 'campos'];
   const campos = useQuery({ queryKey: clave, queryFn: () => listarCampos(tipoId) });
-  const [error, setError] = useState('');
   const [tipoDato, setTipoDato] = useState<TipoDatoCampo>('texto');
   const refrescar = () => cliente.invalidateQueries({ queryKey: clave });
+  const formulario = useFormulario();
 
-  const crear = useMutation({
-    mutationFn: (c: Parameters<typeof crearCampo>[1]) => crearCampo(tipoId, c),
-    onSuccess: async () => {
-      setError('');
+  const crear = useAccion({
+    fn: ({ form: _form, ...c }: Parameters<typeof crearCampo>[1] & { form: HTMLFormElement }) =>
+      crearCampo(tipoId, c),
+    confirmacion: (c) => ({
+      titulo: '¿Crear el campo?',
+      mensaje: `«${c.etiqueta}» (${c.clave}), de tipo ${c.tipoDato}${c.obligatorio ? ', obligatorio' : ''}. Un campo no se puede eliminar, solo desactivar.`,
+      confirmar: 'Crear campo',
+    }),
+    exito: (_, c) => `Se creó el campo ${c.clave}.`,
+    alExito: async (_, c) => {
+      c.form.reset();
       await refrescar();
     },
-    onError: (e) => setError(e.message),
   });
-  const cambiar = useMutation({
-    mutationFn: ({ id, ...cambios }: { id: string; activo?: boolean; obligatorio?: boolean }) =>
-      editarCampo(tipoId, id, cambios),
-    onSuccess: async () => {
-      setError('');
-      await refrescar();
+  const cambiar = useAccion({
+    fn: (v: { id: string; clave: string; activo?: boolean; obligatorio?: boolean }) =>
+      editarCampo(tipoId, v.id, {
+        ...(v.activo !== undefined && { activo: v.activo }),
+        ...(v.obligatorio !== undefined && { obligatorio: v.obligatorio }),
+      }),
+    confirmacion: (v) => {
+      const accion =
+        v.activo === undefined
+          ? v.obligatorio
+            ? 'Hacer obligatorio'
+            : 'Hacer opcional'
+          : v.activo
+            ? 'Activar'
+            : 'Desactivar';
+      return {
+        titulo: `¿${accion} el campo ${v.clave}?`,
+        mensaje: 'Afecta a los registros nuevos. Los documentos existentes conservan sus datos.',
+        confirmar: `${accion} el campo`,
+        peligro: v.activo === false,
+      };
     },
-    onError: (e) => setError(e.message),
+    exito: (_, v) => `Se actualizó el campo ${v.clave}.`,
+    alExito: refrescar,
   });
-  const reordenar = useMutation({
-    mutationFn: (orden: string[]) => reordenarCampos(tipoId, orden),
-    onSuccess: async () => {
-      setError('');
-      await refrescar();
-    },
-    onError: (e) => setError(e.message),
+  const reordenar = useAccion({
+    fn: (v: { orden: string[]; clave: string; sentido: string }) =>
+      reordenarCampos(tipoId, v.orden),
+    confirmacion: (v) => ({
+      titulo: `¿${v.sentido} el campo ${v.clave}?`,
+      mensaje: 'Cambia el orden en que aparece en el formulario de registro.',
+      confirmar: `${v.sentido} el campo`,
+    }),
+    exito: (_, v) => `Se cambió el orden del campo ${v.clave}.`,
+    alExito: refrescar,
   });
 
   function mover(indice: number, delta: -1 | 1) {
-    const ids = (campos.data ?? []).map((c) => c.id);
+    const lista = campos.data ?? [];
+    const ids = lista.map((c) => c.id);
     const otro = indice + delta;
     if (otro < 0 || otro >= ids.length) return;
     [ids[indice], ids[otro]] = [ids[otro]!, ids[indice]!];
-    reordenar.mutate(ids);
+    void reordenar.pedir({
+      orden: ids,
+      clave: lista[indice]!.clave,
+      sentido: delta < 0 ? 'Subir' : 'Bajar',
+    });
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const d = new FormData(formulario);
-    crear.mutate(
+    const form = evento.currentTarget;
+    const v = valoresDe(form);
+    const ok = formulario.revisar(
       {
-        clave: String(d.get('clave')),
-        etiqueta: String(d.get('etiqueta')),
-        tipoDato,
-        obligatorio: d.get('obligatorio') === 'on',
-        ...(esLista(tipoDato) && { opciones: opcionesDe(String(d.get('opciones'))) }),
-        ...(String(d.get('ayuda')) && { ayuda: String(d.get('ayuda')) }),
+        'campo-clave': v.clave!,
+        'campo-etiqueta': v.etiqueta!,
+        ...(esLista(tipoDato) && { 'campo-opciones': v.opciones ?? '' }),
       },
-      { onSuccess: () => formulario.reset() },
+      {
+        'campo-clave': [
+          requerido('Escriba la clave del campo'),
+          maximo(50, 'La clave no puede pasar de 50 caracteres'),
+          patron(
+            /^[A-Za-z][A-Za-z0-9_]*$/,
+            'La clave empieza con letra y solo lleva letras, números y guion bajo',
+          ),
+        ],
+        'campo-etiqueta': [
+          requerido('Escriba la etiqueta del campo'),
+          maximo(120, 'La etiqueta no puede pasar de 120 caracteres'),
+        ],
+        ...(esLista(tipoDato) && { 'campo-opciones': [requerido('Escriba al menos una opción')] }),
+      },
     );
+    if (!ok) return;
+    void crear.pedir({
+      clave: v.clave!.trim(),
+      etiqueta: v.etiqueta!.trim(),
+      tipoDato,
+      obligatorio: v.obligatorio === 'on',
+      ...(esLista(tipoDato) && { opciones: opcionesDe(v.opciones!) }),
+      ...(v.ayuda && { ayuda: v.ayuda }),
+      form,
+    });
   }
 
   return (
     <section aria-labelledby="titulo-campos" className="flex flex-col gap-3">
-      <h4 id="titulo-campos" className="font-medium">
+      <h4 id="titulo-campos" className="text-xl">
         Campos adicionales
       </h4>
-      {campos.isPending && <p role="status">Cargando campos…</p>}
-      {campos.isError && (
-        <p role="alert" className="text-destructive">
-          No se pudieron cargar los campos.
-        </p>
-      )}
-      {campos.data && (
-        <Card>
-          <CardContent>
-            {campos.data.length === 0 && (
-              <p className="text-muted-foreground text-sm">
-                Este tipo no tiene campos adicionales.
-              </p>
-            )}
-            <ol className="flex flex-col gap-2">
-              {campos.data.map((c, i) => (
-                <li key={c.id} className="flex items-center justify-between gap-3">
-                  <span>
-                    <strong>{c.etiqueta}</strong> · <code>{c.clave}</code> · {c.tipoDato}{' '}
-                    {c.obligatorio && <Badge variant="secondary">obligatorio</Badge>}{' '}
-                    {!c.activo && <Badge variant="secondary">inactivo</Badge>}
+      <EstadosConsulta
+        consulta={campos}
+        textoVacio="Este tipo no tiene campos adicionales."
+        textoCarga="Cargando campos…"
+        textoError="No se pudieron cargar los campos."
+      >
+        {(filas) => (
+          <ol className="flex flex-col">
+            {filas.map((c, i) => (
+              <li
+                key={c.id}
+                className="border-border flex flex-wrap items-center justify-between gap-3 border-b py-3"
+              >
+                <span>
+                  <strong>{c.etiqueta}</strong> · <code>{c.clave}</code> · {c.tipoDato}{' '}
+                  {c.obligatorio && <Badge variant="default">obligatorio</Badge>}{' '}
+                  {!c.activo && <Badge variant="secondary">inactivo</Badge>}
+                </span>
+                {puedeEditar && (
+                  <span className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      disabled={reordenar.pendiente || i === 0}
+                      onClick={() => mover(i, -1)}
+                    >
+                      Subir <span className="sr-only">el campo {c.clave}</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      disabled={reordenar.pendiente || i === filas.length - 1}
+                      onClick={() => mover(i, 1)}
+                    >
+                      Bajar <span className="sr-only">el campo {c.clave}</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      disabled={cambiar.pendiente}
+                      onClick={() =>
+                        void cambiar.pedir({
+                          id: c.id,
+                          clave: c.clave,
+                          obligatorio: !c.obligatorio,
+                        })
+                      }
+                    >
+                      {c.obligatorio ? 'Hacer opcional' : 'Hacer obligatorio'}{' '}
+                      <span className="sr-only">el campo {c.clave}</span>
+                    </Button>
+                    <Button
+                      variant={c.activo ? 'warning' : 'secondary'}
+                      tamano="compacto"
+                      disabled={cambiar.pendiente}
+                      onClick={() =>
+                        void cambiar.pedir({ id: c.id, clave: c.clave, activo: !c.activo })
+                      }
+                    >
+                      {c.activo ? 'Desactivar' : 'Activar'}{' '}
+                      <span className="sr-only">el campo {c.clave}</span>
+                    </Button>
                   </span>
-                  {puedeEditar && (
-                    <span className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        disabled={reordenar.isPending || i === 0}
-                        onClick={() => mover(i, -1)}
-                      >
-                        Subir <span className="sr-only">el campo {c.clave}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={reordenar.isPending || i === campos.data.length - 1}
-                        onClick={() => mover(i, 1)}
-                      >
-                        Bajar <span className="sr-only">el campo {c.clave}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={cambiar.isPending}
-                        onClick={() => cambiar.mutate({ id: c.id, obligatorio: !c.obligatorio })}
-                      >
-                        {c.obligatorio ? 'Hacer opcional' : 'Hacer obligatorio'}{' '}
-                        <span className="sr-only">el campo {c.clave}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={cambiar.isPending}
-                        onClick={() => cambiar.mutate({ id: c.id, activo: !c.activo })}
-                      >
-                        {c.activo ? 'Desactivar' : 'Activar'}{' '}
-                        <span className="sr-only">el campo {c.clave}</span>
-                      </Button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </EstadosConsulta>
       {puedeCrear && (
-        <form onSubmit={enviar} className="flex flex-wrap items-end gap-3" aria-label="Nuevo campo">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="campo-clave">Clave del campo</Label>
-            <Input id="campo-clave" name="clave" required maxLength={50} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="campo-etiqueta">Etiqueta del campo</Label>
-            <Input id="campo-etiqueta" name="etiqueta" required maxLength={120} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="campo-tipo-dato">Tipo de dato</Label>
-            <select
-              id="campo-tipo-dato"
-              className={selector}
-              value={tipoDato}
-              onChange={(e) => setTipoDato(e.target.value as TipoDatoCampo)}
+        <div className="flex max-w-xl flex-col gap-4">
+          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
+          <form
+            onSubmit={enviar}
+            noValidate
+            className="flex flex-col gap-4"
+            aria-label="Nuevo campo"
+          >
+            <Campo
+              id="campo-clave"
+              etiqueta="Clave del campo"
+              ayuda="Identificador interno, por ejemplo numero_externo."
+              error={formulario.errores['campo-clave']}
             >
-              {TIPOS_DATO_CAMPO.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-          {esLista(tipoDato) && (
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="campo-opciones">Opciones (una por línea: VALOR | Etiqueta)</Label>
-              <textarea
+              {(p) => <Input {...p} name="clave" />}
+            </Campo>
+            <Campo
+              id="campo-etiqueta"
+              etiqueta="Etiqueta del campo"
+              ayuda="Lo que verá la persona al registrar."
+              error={formulario.errores['campo-etiqueta']}
+            >
+              {(p) => <Input {...p} name="etiqueta" />}
+            </Campo>
+            <Campo id="campo-tipo-dato" etiqueta="Tipo de dato">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={tipoDato}
+                  onChange={(e) => setTipoDato(e.target.value as TipoDatoCampo)}
+                >
+                  {TIPOS_DATO_CAMPO.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            {esLista(tipoDato) && (
+              <Campo
                 id="campo-opciones"
-                name="opciones"
-                required
-                rows={3}
-                className="border-input rounded-md border bg-transparent px-2 py-1 text-sm"
-              />
-            </div>
-          )}
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="campo-ayuda">Ayuda</Label>
-            <Input id="campo-ayuda" name="ayuda" maxLength={255} />
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="obligatorio" /> Obligatorio
-          </label>
-          <Button type="submit" disabled={crear.isPending}>
-            Crear campo
-          </Button>
-        </form>
+                etiqueta="Opciones (una por línea: VALOR | Etiqueta)"
+                error={formulario.errores['campo-opciones']}
+              >
+                {(p) => <Textarea {...p} name="opciones" rows={3} />}
+              </Campo>
+            )}
+            <Campo id="campo-ayuda" etiqueta="Ayuda" opcional>
+              {(p) => <Input {...p} name="ayuda" maxLength={255} />}
+            </Campo>
+            <Casilla name="obligatorio" etiqueta="Obligatorio" />
+            <Button type="submit" className="self-start" disabled={crear.pendiente}>
+              Crear campo
+            </Button>
+          </form>
+        </div>
       )}
     </section>
   );
