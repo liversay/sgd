@@ -73,6 +73,7 @@ const ACCIONES = [
   ['reenviar', 'REENVIAR'],
   ['reasignar', 'REASIGNAR'],
   ['archivar', 'ARCHIVAR'],
+  ['anular', 'ANULAR'],
 ] as const;
 
 /** docs/05 §5.6 y §5.7: acciones de trámite y bandejas por categoría. */

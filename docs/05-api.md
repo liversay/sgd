@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.19"
+version: "0.20"
 date: 2026-12-13
 ---
 
@@ -1110,3 +1110,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.17 | 2026-12-13 | Consulta de documentos (issue #24): `GET /documentos/{cat}` con filtros y paginación en memoria sobre las primeras 1000 filas visibles, `…/exportar` (CSV con BOM, sin fórmulas ejecutables, evento `documento.exportar`), `…/:id/movimientos` y `…/:id/linea-tiempo` (movimientos y ediciones; los vínculos con expedientes llegan con #30) |
 | 0.18 | 2026-12-13 | Verificación de integridad y sellos diarios (issue #25): `POST /auditoria/bitacora/verificaciones`, `GET /auditoria/sellos`, `…/:id` y `…/:id/descarga`; el sello se genera a las 23:59 de Panamá, avisa con `SELLO_BITACORA` (con `selloId`) y no deja evento propio. La consulta y la exportación siguen en #26 |
 | 0.19 | 2026-12-13 | Consulta y exportación de la bitácora (issue #26): `GET /auditoria/bitacora` con filtros y cursor `despuesDeId` (respuesta con `siguiente`), `GET …/:id` y `GET …/exportar` en streaming, que registra `bitacora.exportar` con los filtros y llega hasta el evento anterior al suyo |
+| 0.20 | 2026-12-13 | Anulación (issue #27): `POST …/acciones/anular` ya está implementada; quien tenga `TRAMITACION · ANULAR` con el alcance del documento la ejecuta en cualquier etapa, con motivo `ANULACION` y comentario; avisa al registrador (`ANULADO`). Un documento `FINALIZADO` responde `409` con «Un documento finalizado no se puede anular»; `accionesDisponibles` incluye `ANULAR` en `EN_TRAMITE` y `DEVUELTO` |
