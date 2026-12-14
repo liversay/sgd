@@ -63,10 +63,11 @@ export function montar(elemento: ReactNode): {
   return { cliente, container, unmount };
 }
 
-/** Responde el diálogo de confirmación que abre una acción: pulsa el botón que confirma. */
-export async function confirmarDialogo(nombre: string | RegExp = /./) {
+/** Responde el diálogo de confirmación que abre una acción: pulsa el botón que confirma (el último). */
+export async function confirmarDialogo(nombre?: string | RegExp) {
   const dialogo = await screen.findByRole('alertdialog');
-  fireEvent.click(within(dialogo).getByRole('button', { name: nombre }));
+  const botones = within(dialogo).getAllByRole('button', nombre ? { name: nombre } : {});
+  fireEvent.click(botones[botones.length - 1]!);
 }
 
 /** Cancela el diálogo de confirmación. */

@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaBandeja } from './PantallaBandeja';
 
@@ -128,6 +128,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
     fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Conforme' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({ ruta: 'aprobar', cuerpo: { comentario: 'Conforme' } });
     await screen.findByRole('group', { name: 'Acciones' });
@@ -141,6 +142,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
     fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'No procede' } });
     fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'rechazar',
@@ -160,6 +162,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.change(destino, { target: { value: 'origen' } });
     fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Falta el anexo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Devolver' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'devolver',
@@ -174,6 +177,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     await screen.findByRole('option', { name: 'Tomás Rey (LEG)' });
     fireEvent.change(screen.getByLabelText('Usuario de destino'), { target: { value: 'u2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({ ruta: 'reasignar', cuerpo: { usuarioDestinoId: 'u2' } });
   });
@@ -186,6 +190,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'm1' } });
     fireEvent.change(screen.getByLabelText('Comentario'), { target: { value: 'Duplicado' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anular' }));
+    await confirmarDialogo();
     await waitFor(() => expect(enviados).toHaveLength(1));
     expect(enviados[0]).toEqual({
       ruta: 'anular',
@@ -206,6 +211,7 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     await abrir();
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await confirmarDialogo();
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('Segregación de funciones')).toBeTruthy();
     expect(screen.getByRole('form', { name: 'Formulario para aprobar' })).toBeTruthy();
