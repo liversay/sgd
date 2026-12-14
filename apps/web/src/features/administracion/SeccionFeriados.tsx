@@ -1,11 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { FormEvent } from 'react';
+import { useAccion, useFormulario } from '@/components/acciones';
+import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Campo } from '@/components/ui/campo';
+import { EstadosConsulta } from '@/components/ui/estados';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { ResumenErrores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { crearFeriado, editarFeriado, listarFeriados } from '@/lib/administracion-api';
+import { fechaIso, maximo, requerido, valoresDe } from '@/lib/validacion';
 
 /** Días feriados (BR-46): se desactivan, nunca se borran (BR-50). */
 export function SeccionFeriados({
@@ -17,100 +22,143 @@ export function SeccionFeriados({
 }) {
   const cliente = useQueryClient();
   const feriados = useQuery({ queryKey: ['administracion', 'feriados'], queryFn: listarFeriados });
-  const [error, setError] = useState('');
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['administracion', 'feriados'] });
+  const formulario = useFormulario();
 
-  const crear = useMutation({
-    mutationFn: crearFeriado,
-    onSuccess: async () => {
-      setError('');
+  const crear = useAccion({
+    fn: (v: { fecha: string; descripcion: string; form: HTMLFormElement }) =>
+      crearFeriado({ fecha: v.fecha, descripcion: v.descripcion }),
+    confirmacion: (v) => ({
+      titulo: '¿Crear el feriado?',
+      mensaje: `${v.fecha} · ${v.descripcion}. Los plazos en curso se vuelven a calcular.`,
+      confirmar: 'Crear feriado',
+    }),
+    exito: (_, v) => `Se creó el feriado del ${v.fecha}.`,
+    alExito: async (_, v) => {
+      v.form.reset();
       await refrescar();
     },
-    onError: (e) => setError(e.message),
   });
-  const cambiar = useMutation({
-    mutationFn: ({ id, activo }: { id: string; activo: boolean }) => editarFeriado(id, { activo }),
-    onSuccess: async () => {
-      setError('');
-      await refrescar();
-    },
-    onError: (e) => setError(e.message),
+  const cambiar = useAccion({
+    fn: (v: { id: string; fecha: string; activo: boolean }) =>
+      editarFeriado(v.id, { activo: v.activo }),
+    confirmacion: (v) => ({
+      titulo: v.activo ? `¿Activar el feriado ${v.fecha}?` : `¿Desactivar el feriado ${v.fecha}?`,
+      mensaje: 'Los plazos en curso se vuelven a calcular. No se borra nada.',
+      confirmar: v.activo ? 'Activar feriado' : 'Desactivar feriado',
+      peligro: !v.activo,
+    }),
+    exito: (_, v) => `Se ${v.activo ? 'activó' : 'desactivó'} el feriado del ${v.fecha}.`,
+    alExito: refrescar,
   });
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const d = new FormData(formulario);
-    crear.mutate(
-      { fecha: String(d.get('fecha')), descripcion: String(d.get('descripcion')) },
-      { onSuccess: () => formulario.reset() },
+    const form = evento.currentTarget;
+    const v = valoresDe(form);
+    const ok = formulario.revisar(
+      { 'feriado-fecha': v.fecha!, 'feriado-descripcion': v.descripcion! },
+      {
+        'feriado-fecha': [
+          requerido('Elija la fecha del feriado'),
+          fechaIso('Escriba una fecha válida'),
+        ],
+        'feriado-descripcion': [
+          requerido('Escriba la descripción del feriado'),
+          maximo(200, 'La descripción no puede pasar de 200 caracteres'),
+        ],
+      },
     );
+    if (ok) void crear.pedir({ fecha: v.fecha!, descripcion: v.descripcion!.trim(), form });
   }
 
   return (
-    <section aria-labelledby="titulo-feriados" className="flex flex-col gap-3">
-      <h3 id="titulo-feriados" className="text-lg font-semibold">
-        Feriados
-      </h3>
-      {feriados.isPending && <p role="status">Cargando feriados…</p>}
-      {feriados.isError && (
-        <p role="alert" className="text-destructive">
-          No se pudieron cargar los feriados.
-        </p>
-      )}
-      {feriados.data && (
-        <Card>
-          <CardContent>
-            {feriados.data.length === 0 && (
-              <p className="text-muted-foreground text-sm">Todavía no hay feriados.</p>
-            )}
-            <ul className="flex flex-col gap-2">
-              {feriados.data.map((f) => (
-                <li key={f.id} className="flex items-center justify-between gap-3">
-                  <span>
-                    <strong>{f.fecha}</strong> · {f.descripcion}{' '}
-                    {!f.activo && <Badge variant="secondary">inactivo</Badge>}
-                  </span>
-                  {puedeEditar && (
-                    <Button
-                      variant="outline"
-                      disabled={cambiar.isPending}
-                      onClick={() => cambiar.mutate({ id: f.id, activo: !f.activo })}
-                    >
-                      {f.activo ? 'Desactivar' : 'Activar'}{' '}
-                      <span className="sr-only">el feriado {f.fecha}</span>
-                    </Button>
-                  )}
-                </li>
+    <Seccion2
+      id="titulo-feriados"
+      titulo="Feriados"
+      descripcion="No cuentan como días hábiles al calcular los plazos."
+    >
+      <EstadosConsulta
+        consulta={feriados}
+        textoVacio="Todavía no hay feriados."
+        textoCarga="Cargando feriados…"
+        textoError="No se pudieron cargar los feriados."
+      >
+        {(filas) => (
+          <Tabla titulo="Feriados">
+            <thead>
+              <tr>
+                <Th>Fecha</Th>
+                <Th>Descripción</Th>
+                <Th>Estado</Th>
+                <Th>
+                  <span className="sr-only">Acciones</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr key={f.id}>
+                  <Td>
+                    <strong>{f.fecha}</strong>
+                  </Td>
+                  <Td>{f.descripcion}</Td>
+                  <Td>
+                    <Badge variant={f.activo ? 'success' : 'secondary'}>
+                      {f.activo ? 'activo' : 'inactivo'}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    {puedeEditar && (
+                      <Button
+                        variant={f.activo ? 'warning' : 'secondary'}
+                        tamano="compacto"
+                        disabled={cambiar.pendiente}
+                        onClick={() =>
+                          void cambiar.pedir({ id: f.id, fecha: f.fecha, activo: !f.activo })
+                        }
+                      >
+                        {f.activo ? 'Desactivar' : 'Activar'}{' '}
+                        <span className="sr-only">el feriado {f.fecha}</span>
+                      </Button>
+                    )}
+                  </Td>
+                </tr>
               ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+            </tbody>
+          </Tabla>
+        )}
+      </EstadosConsulta>
       {puedeCrear && (
-        <form
-          onSubmit={enviar}
-          className="flex flex-wrap items-end gap-3"
-          aria-label="Nuevo feriado"
-        >
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="feriado-fecha">Fecha del feriado</Label>
-            <Input id="feriado-fecha" name="fecha" type="date" required />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="feriado-descripcion">Descripción del feriado</Label>
-            <Input id="feriado-descripcion" name="descripcion" required maxLength={200} />
-          </div>
-          <Button type="submit" disabled={crear.isPending}>
-            Crear feriado
-          </Button>
-        </form>
+        <div className="flex max-w-xl flex-col gap-4">
+          <h3 className="text-xl">Nuevo feriado</h3>
+          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
+          <form
+            onSubmit={enviar}
+            noValidate
+            className="flex flex-col gap-4"
+            aria-label="Nuevo feriado"
+          >
+            <Campo
+              id="feriado-fecha"
+              etiqueta="Fecha del feriado"
+              error={formulario.errores['feriado-fecha']}
+            >
+              {(p) => <Input {...p} name="fecha" type="date" />}
+            </Campo>
+            <Campo
+              id="feriado-descripcion"
+              etiqueta="Descripción del feriado"
+              error={formulario.errores['feriado-descripcion']}
+            >
+              {(p) => <Input {...p} name="descripcion" />}
+            </Campo>
+            <Button type="submit" className="self-start" disabled={crear.pendiente}>
+              Crear feriado
+            </Button>
+          </form>
+        </div>
       )}
-    </section>
+    </Seccion2>
   );
 }

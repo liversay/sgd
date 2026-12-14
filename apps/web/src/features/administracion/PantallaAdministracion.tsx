@@ -1,12 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { Puede, SinAcceso } from '@/features/autorizacion/Puede';
+import { useState } from 'react';
+import { Pagina } from '@/components/marco';
+import { EstadoCarga, EstadoError } from '@/components/ui/estados';
+import { Pestanas } from '@/components/ui/navegacion';
+import { SinAcceso } from '@/features/autorizacion/Puede';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
-import { listarRoles } from '@/lib/seguridad-api';
 import { listarUsuariosAdmin } from '@/lib/administracion-api';
+import { irAInicio } from '@/lib/formato';
+import { listarRoles } from '@/lib/seguridad-api';
 import { SeccionFeriados } from './SeccionFeriados';
 import { SeccionMotivos } from './SeccionMotivos';
-import { SeccionParametros } from './SeccionParametros';
 import { SeccionOficinas } from './SeccionOficinas';
+import { SeccionParametros } from './SeccionParametros';
 import { SeccionTerceros } from './SeccionTerceros';
 import { SeccionUsuarios } from './SeccionUsuarios';
 
@@ -20,7 +25,22 @@ export function PantallaAdministracion() {
 
 function Contenido() {
   const puede = usePermiso();
+  const verAdmin = puede('ADMINISTRACION', 'VER');
   const verUsuarios = puede('SEGURIDAD', 'VER');
+  const pestanas = [
+    ...(verAdmin ? [{ id: 'oficinas', etiqueta: 'Oficinas' }] : []),
+    ...(verUsuarios ? [{ id: 'usuarios', etiqueta: 'Usuarios' }] : []),
+    ...(verAdmin
+      ? [
+          { id: 'terceros', etiqueta: 'Terceros' },
+          { id: 'feriados', etiqueta: 'Feriados' },
+          { id: 'motivos', etiqueta: 'Motivos' },
+          { id: 'parametros', etiqueta: 'Parámetros' },
+        ]
+      : []),
+  ];
+  const [elegida, setElegida] = useState<string | null>(null);
+  const activa = pestanas.some((p) => p.id === elegida) ? elegida! : pestanas[0]!.id;
   // Los usuarios y los roles alimentan los selectores de las oficinas y del alta.
   const usuarios = useQuery({
     queryKey: ['administracion', 'usuarios'],
@@ -34,47 +54,55 @@ function Contenido() {
   });
 
   return (
-    <div className="flex flex-col gap-8">
-      <h2 className="text-xl font-semibold">Administración</h2>
-      <Puede modulo="ADMINISTRACION" accion="VER">
-        <SeccionOficinas
-          usuarios={usuarios.data ?? []}
-          puedeCrear={puede('ADMINISTRACION', 'CREAR') && verUsuarios}
-          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
-        />
-      </Puede>
-      {verUsuarios &&
-        (usuarios.isError || roles.isError ? (
-          <p role="alert" className="text-destructive">
-            No se pudieron cargar los usuarios.
-          </p>
-        ) : usuarios.data && roles.data ? (
-          <SeccionUsuarios
-            usuarios={usuarios.data}
-            roles={roles.data}
-            puedeCrear={puede('SEGURIDAD', 'CREAR')}
-            puedeEditar={puede('SEGURIDAD', 'EDITAR')}
+    <Pagina
+      titulo="Administración"
+      descripcion="Catálogos y parámetros que usa todo el sistema."
+      migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Administración' }]}
+    >
+      <Pestanas
+        etiqueta="Secciones de administración"
+        pestanas={pestanas}
+        activa={activa}
+        alCambiar={setElegida}
+      >
+        {activa === 'oficinas' ? (
+          <SeccionOficinas
+            usuarios={usuarios.data ?? []}
+            puedeCrear={puede('ADMINISTRACION', 'CREAR') && verUsuarios}
+            puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
+          />
+        ) : activa === 'usuarios' ? (
+          usuarios.isError || roles.isError ? (
+            <EstadoError mensaje="No se pudieron cargar los usuarios." />
+          ) : usuarios.data && roles.data ? (
+            <SeccionUsuarios
+              usuarios={usuarios.data}
+              roles={roles.data}
+              puedeCrear={puede('SEGURIDAD', 'CREAR')}
+              puedeEditar={puede('SEGURIDAD', 'EDITAR')}
+            />
+          ) : (
+            <EstadoCarga texto="Cargando usuarios…" />
+          )
+        ) : activa === 'terceros' ? (
+          <SeccionTerceros
+            puedeCrear={puede('ADMINISTRACION', 'CREAR', 'VALOR')}
+            puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
+          />
+        ) : activa === 'feriados' ? (
+          <SeccionFeriados
+            puedeCrear={puede('ADMINISTRACION', 'CREAR')}
+            puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
+          />
+        ) : activa === 'motivos' ? (
+          <SeccionMotivos
+            puedeCrear={puede('ADMINISTRACION', 'CREAR')}
+            puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
           />
         ) : (
-          <p role="status">Cargando usuarios…</p>
-        ))}
-      <Puede modulo="ADMINISTRACION" accion="VER">
-        <SeccionTerceros
-          puedeCrear={puede('ADMINISTRACION', 'CREAR', 'VALOR')}
-          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
-        />
-      </Puede>
-      <Puede modulo="ADMINISTRACION" accion="VER">
-        <SeccionFeriados
-          puedeCrear={puede('ADMINISTRACION', 'CREAR')}
-          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
-        />
-        <SeccionMotivos
-          puedeCrear={puede('ADMINISTRACION', 'CREAR')}
-          puedeEditar={puede('ADMINISTRACION', 'EDITAR')}
-        />
-        <SeccionParametros puedeConfigurar={puede('ADMINISTRACION', 'CONFIGURAR')} />
-      </Puede>
-    </div>
+          <SeccionParametros puedeConfigurar={puede('ADMINISTRACION', 'CONFIGURAR')} />
+        )}
+      </Pestanas>
+    </Pagina>
   );
 }
