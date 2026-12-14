@@ -1,4 +1,5 @@
 import { versionesPg } from '../../src/infraestructura/db/versiones-pg.js';
+import { crearMonitorProcesos } from '../../src/aplicacion/procesos.js';
 import { crearServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
 import { RepositorioDocumentosPg } from '../../src/infraestructura/db/documentos-pg.js';
 import { crearServicioExtraccion } from '../../src/aplicacion/extraccion/servicio-extraccion.js';
@@ -68,6 +69,10 @@ export function prepararApi({
   confiarEnProxy?: boolean;
 }) {
   const db = crearConexion(urlApp);
+  // docs/13 fase 4: las pruebas ejecutan los procesos a mano; el log se descarta.
+  const procesos = crearMonitorProcesos({ reloj, nuevoId: uuidV7, escribir: () => {} });
+  procesos.registrar('plazos', 15 * 60_000);
+  procesos.registrar('sello', 60_000);
   const auditoria = {
     unidadDeTrabajo: crearUnidadDeTrabajo(db.$client),
     bitacora: crearBitacoraPg(reloj),
@@ -213,6 +218,7 @@ export function prepararApi({
     sig,
     expedientes,
     integridad,
+    procesos,
     notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,
@@ -253,7 +259,15 @@ export function prepararApi({
     origenesConfiables: [ORIGEN],
     confiarEnProxy,
   });
-  return { app, auth, plazos, integridad, recalculosPedidos, cerrar: () => db.$client.end() };
+  return {
+    app,
+    auth,
+    plazos,
+    integridad,
+    procesos,
+    recalculosPedidos,
+    cerrar: () => db.$client.end(),
+  };
 }
 
 /** Correo único: las pruebas de un archivo comparten la base del worker. */

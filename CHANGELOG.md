@@ -5,6 +5,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+- **Procesos automáticos** ([docs/13](docs/13-plan-de-mejora.md), fase 4): el job de plazos y el sello diario dejan una línea JSON en el log por cada ejecución que falla o que hace algo, con `proceso`, `ejecucionId` y duración. `GET /api/v1/auditoria/procesos` (`AUDITORIA · VER`) y la pantalla de Auditoría muestran si están al día, atrasados o con fallos. `docs/05` v0.26 y `docs/09` v0.24 (CA-AUD-05 y 06).
+
 ### Cambiado
 - **Rendimiento web** ([docs/13](docs/13-plan-de-mejora.md), fase 3): cada sección de la SPA se descarga al abrirla (`React.lazy`), y el script inicial baja de 166 a 132 KB con gzip. Las consultas valen 30 s (la sesión se comprueba siempre), no se reintentan ante un 4xx y toda edición guardada las marca como vencidas. El job `build` falla si la carga inicial pasa de 160 KB o una sección de 40 KB (`pnpm presupuesto`, `docs/10` v0.7).
 

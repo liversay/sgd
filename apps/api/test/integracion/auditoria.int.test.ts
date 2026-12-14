@@ -302,3 +302,36 @@ describe('sello diario (BR-72, BR-73, BR-75)', () => {
     expect(otro.status).toBe(422);
   });
 });
+
+describe('procesos automáticos (docs/13 fase 4)', () => {
+  it('CA-AUD-05: quien audita ve cuándo corrieron el job de plazos y el sello, y si fallaron', async () => {
+    reloj.fijar(pa('2026-12-15 10:00'));
+    await api.procesos.ejecutar('plazos', () => api.plazos.ejecutar());
+    await api.procesos.ejecutar('sello', () => Promise.reject(new Error('lock_timeout')));
+
+    const r = await llamar(audInes.cookie, 'GET', '/auditoria/procesos');
+    expect(r.status).toBe(200);
+    const { datos } = (await r.json()) as { datos: Record<string, unknown>[] };
+    expect(datos).toEqual([
+      expect.objectContaining({
+        nombre: 'plazos',
+        situacion: 'OK',
+        intervaloMinutos: 15,
+        ultimoExito: pa('2026-12-15 10:00').toISOString(),
+        fallos: 0,
+      }),
+      expect.objectContaining({
+        nombre: 'sello',
+        situacion: 'FALLANDO',
+        ultimoFallo: pa('2026-12-15 10:00').toISOString(),
+        ultimoError: 'lock_timeout',
+        fallos: 1,
+      }),
+    ]);
+  });
+
+  it('CA-AUD-06: sin AUDITORIA · VER el estado de los procesos responde 403 (BR-61)', async () => {
+    const r = await llamar(regAna.cookie, 'GET', '/auditoria/procesos');
+    expect(r.status).toBe(403);
+  });
+});

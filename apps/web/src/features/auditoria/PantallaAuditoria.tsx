@@ -16,12 +16,28 @@ import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
   consultarBitacora,
   eventoDeBitacora,
+  listarProcesos,
   listarSellos,
   rutaDescargaSello,
   rutaExportacionBitacora,
   verificarBitacora,
   type FiltroBitacora,
+  type Proceso,
 } from '@/lib/auditoria-api';
+
+const NOMBRE_PROCESO: Record<Proceso['nombre'], string> = {
+  plazos: 'Recálculo de plazos y semáforos',
+  sello: 'Sello diario de la bitácora',
+};
+const SITUACION: Record<
+  Proceso['situacion'],
+  { texto: string; variante: 'success' | 'secondary' | 'destructive' | 'warning' }
+> = {
+  OK: { texto: 'Al día', variante: 'success' },
+  SIN_EJECUTAR: { texto: 'Sin ejecutar', variante: 'secondary' },
+  FALLANDO: { texto: 'Con fallos', variante: 'destructive' },
+  ATRASADO: { texto: 'Atrasado', variante: 'warning' },
+};
 
 /** Bitácora, sellos diarios y verificación de integridad (docs/05 §5.14 y §6.8; BR-70 a BR-75). */
 export function PantallaAuditoria() {
@@ -47,6 +63,7 @@ export function PantallaAuditoria() {
     enabled: seleccionado !== null,
   });
   const sellos = useQuery({ queryKey: ['sellos'], queryFn: listarSellos, retry: false });
+  const procesos = useQuery({ queryKey: ['procesos'], queryFn: listarProcesos, retry: false });
   const verificar = useMutation({
     mutationFn: () => verificarBitacora(),
     onSuccess: (r) =>
@@ -130,6 +147,45 @@ export function PantallaAuditoria() {
           )}
         </Seccion2>
       )}
+
+      <Seccion2
+        id="titulo-procesos"
+        titulo="Procesos automáticos"
+        descripcion="Cómo les fue desde que se inició el servidor."
+      >
+        <EstadosConsulta
+          consulta={procesos}
+          textoVacio="El servidor no informa procesos."
+          textoCarga="Cargando los procesos…"
+        >
+          {(filas) => (
+            <ul className="flex flex-col" aria-label="Procesos automáticos">
+              {filas.map((p) => (
+                <li key={p.nombre} className="border-border flex flex-col gap-1 border-b py-2">
+                  <span className="flex flex-wrap items-center gap-3">
+                    <span className="font-medium">{NOMBRE_PROCESO[p.nombre]}</span>
+                    <Badge variant={SITUACION[p.situacion].variante}>
+                      {SITUACION[p.situacion].texto}
+                    </Badge>
+                  </span>
+                  <span className="text-muted-foreground text-sm">
+                    {p.ultimoExito
+                      ? `Última ejecución correcta: ${fechaHora(p.ultimoExito)}`
+                      : 'Todavía no hay una ejecución correcta'}{' '}
+                    · cada {p.intervaloMinutos} min · {p.fallos} fallos en {p.ejecuciones}{' '}
+                    ejecuciones
+                  </span>
+                  {p.situacion === 'FALLANDO' && p.ultimoFallo && (
+                    <span className="text-destructive text-sm">
+                      Último fallo: {fechaHora(p.ultimoFallo)} · {p.ultimoError}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </EstadosConsulta>
+      </Seccion2>
 
       <Seccion2
         id="titulo-sellos"

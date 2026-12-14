@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.23"
+version: "0.24"
 date: 2026-12-14
 ---
 
@@ -2735,6 +2735,31 @@ Esquema del escenario: Cualquier exportación deja un evento en la bitácora
     | adm.carlos | el listado de documentos de una búsqueda     | tipo = MEMO, estado = DEVUELTO       |
 ```
 
+### CA-AUD-05 · Estado de los procesos automáticos
+
+**Issue:** plan de mejora (fase 4) · **Verifica:** —
+
+```gherkin
+Escenario: Quien audita ve si el job de plazos y el sello están corriendo
+  Dado el usuario "aud.ines" con "AUDITORIA · VER"
+  Y el job de plazos terminó bien a las "2026-12-15 10:00"
+  Y el último intento del sello falló con "lock_timeout"
+  Cuando consulta los procesos automáticos
+  Entonces el job de plazos aparece "al día", con su última ejecución correcta y su intervalo
+  Y el sello aparece "con fallos", con la hora y el mensaje del último fallo
+```
+
+### CA-AUD-06 · Procesos automáticos sin permiso
+
+**Issue:** plan de mejora (fase 4) · **Verifica:** BR-61
+
+```gherkin
+Escenario: Sin AUDITORIA · VER no se ve el estado de los procesos
+  Dado el usuario "reg.ana" sin "AUDITORIA · VER"
+  Cuando consulta los procesos automáticos
+  Entonces la API responde 403
+```
+
 ---
 
 ## 19. Anulación (#27)
@@ -3191,7 +3216,7 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | BR-51 | Anulación: estados, permiso por alcance, motivo y comentario | CA-RBAC-07, CA-CFG-03, CA-EXP-04, CA-ANU-01, CA-ANU-02, CA-ANU-03, CA-ANU-04, CA-ANU-07, CA-ANU-08 | 9 |
 | BR-52 | Edición solo en DEVUELTO por quien quedó a cargo | CA-TIP-10, CA-RADM-12, CA-RADM-14, CA-TRA-10, CA-TRA-18, CA-TRA-19, CA-TRA-23 | 7 |
 | BR-60 | Permiso módulo + acción + alcance + alcance de oficina, sin nombres de rol | CA-INF-02, CA-RBAC-01, CA-RBAC-02, CA-RBAC-03, CA-RBAC-04, CA-RBAC-07, CA-RBAC-08, CA-CAT-02, CA-CAT-03, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-GEX-01, CA-GEX-05, CA-BIT-06, CA-ANU-04 | 16 |
-| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-AUT-06, CA-RBAC-02, CA-RBAC-05, CA-CFG-05, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-TRA-17, CA-GEX-05, CA-BIT-06, CA-AUD-03, CA-ANU-03, CA-SIG-04 | 17 |
+| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-AUT-06, CA-RBAC-02, CA-RBAC-05, CA-CFG-05, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-TRA-17, CA-GEX-05, CA-BIT-06, CA-AUD-03, CA-AUD-06, CA-ANU-03, CA-SIG-04 | 18 |
 | BR-62 | Visibilidad, confidencialidad y 404 | CA-RBAC-03, CA-RBAC-09, CA-RADM-13, CA-SEG-01, CA-EXP-01, CA-EXP-02, CA-EXP-03, CA-GEX-02, CA-GEX-04, CA-SIG-06 | 10 |
 | BR-63 | Cambios de configuración y bloqueos en la bitácora | CA-AUT-07, CA-AUT-08, CA-RBAC-01, CA-RBAC-05, CA-RBAC-06, CA-RBAC-08, CA-CAT-02, CA-CFG-01, CA-CFG-05, CA-TIP-01, CA-TIP-04, CA-TIP-09, CA-TIP-12, CA-TIP-13, CA-EXT-01, CA-FLU-01, CA-FLU-04 | 17 |
 | BR-64 | Sin registro público; bloqueo por intentos fallidos y reinicio del contador | CA-AUT-06, CA-AUT-07, CA-AUT-08, CA-CFG-06 | 4 |
@@ -3238,3 +3263,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.21 | 2026-12-13 | CA-SIG-01 a 08 se exigen (issue #28). El conjunto sembrado se inserta por SQL; CA-SIG-06 prueba el detalle oculto con la carga de trabajo de un documento en trámite hecho confidencial, porque ningún indicador lista los finalizados; CA-SIG-05 registra el tipo nuevo `OC2` con la API |
 | 0.22 | 2026-12-13 | CA-GEX-01 a 05, CA-EXP-01 y CA-EXP-04 se exigen (issues #30, #24, #27). CA-GEX-04 usa `SEGUIMIENTO · VER · ADMINISTRATIVO` (no `EXPEDIENTES · VER`) para la usuaria que no ve la OC, porque la visibilidad del documento la decide el permiso de seguimiento (docs/05 §5.14). CA-EXP-01 se prueba con el detalle del documento y la línea de tiempo del expediente |
 | 0.23 | 2026-12-14 | Sección 21: CA-CON-01 a 07, ediciones concurrentes con `If-Match` (`412` si la versión cambió, `428` si falta), del plan de mejora ([13](13-plan-de-mejora.md) fase 1). Se exigen CA-CON-01 a 05; CA-CON-06 se prueba en el servicio de documentos y CA-CON-07 en la pantalla de Administración |
+| 0.24 | 2026-12-14 | CA-AUD-05 y 06: estado de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4); se exigen |

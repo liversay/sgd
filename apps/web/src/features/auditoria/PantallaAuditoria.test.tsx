@@ -61,6 +61,36 @@ function servir(acciones: PermisoEfectivo['accion'][], consultas: string[] = [])
         ],
       }),
     ),
+    http.get('*/api/v1/auditoria/procesos', () =>
+      HttpResponse.json({
+        datos: [
+          {
+            nombre: 'plazos',
+            situacion: 'OK',
+            intervaloMinutos: 15,
+            ultimoInicio: '2026-12-01T15:00:00Z',
+            ultimoExito: '2026-12-01T15:00:01Z',
+            ultimoFallo: null,
+            ultimoError: null,
+            ultimaDuracionMs: 900,
+            ejecuciones: 4,
+            fallos: 0,
+          },
+          {
+            nombre: 'sello',
+            situacion: 'FALLANDO',
+            intervaloMinutos: 1,
+            ultimoInicio: '2026-12-01T15:01:00Z',
+            ultimoExito: null,
+            ultimoFallo: '2026-12-01T15:01:00Z',
+            ultimoError: 'lock_timeout',
+            ultimaDuracionMs: 2000,
+            ejecuciones: 3,
+            fallos: 3,
+          },
+        ],
+      }),
+    ),
     http.post('*/api/v1/auditoria/bitacora/verificaciones', () =>
       HttpResponse.json({
         datos: {
@@ -169,5 +199,17 @@ describe('PantallaAuditoria (BR-71, BR-72, BR-73, BR-75)', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: /recálculos automáticos/ }));
     expect(await within(tabla).findByText('Cambió el semáforo de un plazo')).toBeTruthy();
+  });
+
+  it('TEC: muestra el estado de los procesos automáticos y el último fallo', async () => {
+    servir(['VER']);
+    montar(<PantallaAuditoria />);
+    const lista = await screen.findByRole('list', { name: 'Procesos automáticos' });
+    const [plazos, sello] = within(lista).getAllByRole('listitem');
+    expect(within(plazos!).getByText('Al día')).toBeTruthy();
+    expect(plazos!.textContent).toContain('cada 15 min · 0 fallos en 4 ejecuciones');
+    expect(within(sello!).getByText('Con fallos')).toBeTruthy();
+    expect(sello!.textContent).toContain('Todavía no hay una ejecución correcta');
+    expect(sello!.textContent).toContain('lock_timeout');
   });
 });
