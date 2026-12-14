@@ -41,8 +41,7 @@ export function SeccionReglas({
   const formulario = useFormulario();
 
   const crear = useAccion({
-    fn: ({ form: _form, regla }: { regla: NuevaRegla; form: HTMLFormElement }) =>
-      crearRegla(tipoId, regla),
+    fn: (v: { regla: NuevaRegla; form: HTMLFormElement }) => crearRegla(tipoId, v.regla),
     confirmacion: ({ regla }) => ({
       titulo: '¿Crear la regla de extracción?',
       mensaje: `Para el campo «${regla.campo}».`,

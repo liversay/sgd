@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
@@ -28,8 +28,8 @@ export function SeccionSubtipos({
   const formulario = useFormulario();
 
   const crear = useAccion({
-    fn: ({ form: _form, ...s }: { codigo: string; nombre: string; form: HTMLFormElement }) =>
-      crearSubtipo(tipoId, s),
+    fn: (s: { codigo: string; nombre: string; form: HTMLFormElement }) =>
+      crearSubtipo(tipoId, sinFormulario(s)),
     confirmacion: (s) => ({
       titulo: '¿Crear el subtipo?',
       mensaje: `${s.codigo} · ${s.nombre}`,

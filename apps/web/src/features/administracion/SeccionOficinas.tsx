@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,15 +35,8 @@ export function SeccionOficinas({
   const nombreDe = (id: string | null) => usuarios.find((u) => u.id === id)?.nombreCompleto;
 
   const crear = useAccion({
-    fn: ({
-      form: _form,
-      ...a
-    }: {
-      codigo: string;
-      nombre: string;
-      jefeUsuarioId: string;
-      form: HTMLFormElement;
-    }) => crearArea(a),
+    fn: (a: { codigo: string; nombre: string; jefeUsuarioId: string; form: HTMLFormElement }) =>
+      crearArea(sinFormulario(a)),
     confirmacion: (v) => ({
       titulo: '¿Crear la oficina?',
       mensaje: `${v.codigo} · ${v.nombre}, con ${nombreDe(v.jefeUsuarioId) ?? 'el usuario elegido'} como jefe.`,

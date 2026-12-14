@@ -55,3 +55,10 @@ export function useFormulario() {
   };
   return { errores, intento, revisar, limpiar: () => setErrores({}) };
 }
+
+/** Los datos sin la referencia al `<form>`, que solo sirve para vaciarlo tras guardar. */
+export function sinFormulario<T extends { form: HTMLFormElement }>(datos: T): Omit<T, 'form'> {
+  const copia: Partial<T> = { ...datos };
+  delete copia.form;
+  return copia as Omit<T, 'form'>;
+}

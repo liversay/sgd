@@ -1,7 +1,7 @@
 import { CATEGORIAS, CLASES_VALOR, type CategoriaDocumento, type ClaseValor } from '@sgd/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,8 +38,8 @@ export function SeccionTipos({
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['tipos'] });
 
   const crear = useAccion({
-    fn: ({ form: _form, ...t }: Parameters<typeof crearTipo>[0] & { form: HTMLFormElement }) =>
-      crearTipo(t),
+    fn: (t: Parameters<typeof crearTipo>[0] & { form: HTMLFormElement }) =>
+      crearTipo(sinFormulario(t)),
     confirmacion: (t) => ({
       titulo: '¿Crear el tipo de documento?',
       mensaje: `${t.codigo} · ${t.nombre} (${CATEGORIA[t.categoria]}).`,

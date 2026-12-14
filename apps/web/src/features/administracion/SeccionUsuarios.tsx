@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,7 +48,7 @@ export function SeccionUsuarios({
   };
 
   const crear = useAccion({
-    fn: ({ form: _form, ...u }: Alta & { form: HTMLFormElement }) => crearUsuario(u),
+    fn: (u: Alta & { form: HTMLFormElement }) => crearUsuario(sinFormulario(u)),
     sensible: true,
     confirmacion: (v) => ({
       titulo: '¿Crear el usuario?',

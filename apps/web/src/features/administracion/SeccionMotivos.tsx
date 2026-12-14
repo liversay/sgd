@@ -1,7 +1,7 @@
 import { TIPOS_MOTIVO } from '@sgd/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,15 +33,8 @@ export function SeccionMotivos({
   const formulario = useFormulario();
 
   const crear = useAccion({
-    fn: ({
-      form: _form,
-      ...m
-    }: {
-      tipo: Motivo['tipo'];
-      codigo: string;
-      descripcion: string;
-      form: HTMLFormElement;
-    }) => crearMotivo(m),
+    fn: (m: { tipo: Motivo['tipo']; codigo: string; descripcion: string; form: HTMLFormElement }) =>
+      crearMotivo(sinFormulario(m)),
     confirmacion: (v) => ({
       titulo: '¿Crear el motivo?',
       mensaje: `${ETIQUETA[v.tipo]} · ${v.codigo}: ${v.descripcion}`,

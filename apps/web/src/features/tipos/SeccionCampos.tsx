@@ -1,7 +1,7 @@
 import { TIPOS_DATO_CAMPO, type TipoDatoCampo } from '@sgd/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Campo, Casilla } from '@/components/ui/campo';
@@ -49,8 +49,8 @@ export function SeccionCampos({
   const formulario = useFormulario();
 
   const crear = useAccion({
-    fn: ({ form: _form, ...c }: Parameters<typeof crearCampo>[1] & { form: HTMLFormElement }) =>
-      crearCampo(tipoId, c),
+    fn: (c: Parameters<typeof crearCampo>[1] & { form: HTMLFormElement }) =>
+      crearCampo(tipoId, sinFormulario(c)),
     confirmacion: (c) => ({
       titulo: '¿Crear el campo?',
       mensaje: `«${c.etiqueta}» (${c.clave}), de tipo ${c.tipoDato}${c.obligatorio ? ', obligatorio' : ''}. Un campo no se puede eliminar, solo desactivar.`,

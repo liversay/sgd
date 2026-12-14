@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { useAccion, useFormulario } from '@/components/acciones';
+import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,8 +28,8 @@ export function SeccionTerceros({
   const formulario = useFormulario();
 
   const crear = useAccion({
-    fn: ({ form: _form, ...t }: Parameters<typeof crearTercero>[0] & { form: HTMLFormElement }) =>
-      crearTercero(t),
+    fn: (t: Parameters<typeof crearTercero>[0] & { form: HTMLFormElement }) =>
+      crearTercero(sinFormulario(t)),
     confirmacion: (t) => ({
       titulo: '¿Crear el tercero?',
       mensaje: `${t.razonSocial} · ${t.tipoIdentificacion} ${t.identificacion}`,
