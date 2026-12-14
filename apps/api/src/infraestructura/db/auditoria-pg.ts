@@ -1,7 +1,10 @@
-import { and, asc, desc, eq, gt, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, lte, sql, type SQL } from 'drizzle-orm';
 import type { Transaccion } from '../../aplicacion/bitacora/puertos.js';
 import type {
+  EventoConsultado,
+  FiltroBitacora,
   FiltroSellos,
+  OpcionesDeConsulta,
   RepositorioAuditoria,
   SelloFila,
 } from '../../aplicacion/auditoria/puertos.js';
@@ -10,6 +13,7 @@ import { CANDADO_BITACORA } from './bitacora-pg.js';
 import type { Conexion } from './conexion.js';
 import {
   bitacora,
+  documento,
   notificacion,
   permiso,
   rol,
@@ -125,6 +129,99 @@ export class RepositorioAuditoriaPg implements RepositorioAuditoria {
     await ejecutorDe(tx)
       .insert(notificacion)
       .values(avisos.map((a) => ({ ...a, tipo: 'SELLO_BITACORA' as const })));
+  }
+
+  private seleccionarEventos(donde: SQL | undefined) {
+    return this.db
+      .select({
+        id: bitacora.id,
+        ocurridoEn: bitacora.ocurridoEn,
+        usuarioId: bitacora.usuarioId,
+        nombre: usuario.nombreCompleto,
+        accion: bitacora.accion,
+        entidad: bitacora.entidad,
+        entidadId: bitacora.entidadId,
+        documentoId: bitacora.documentoId,
+        numero: documento.numero,
+        antes: bitacora.antes,
+        despues: bitacora.despues,
+        ip: bitacora.ip,
+        userAgent: bitacora.userAgent,
+        hashAnterior: bitacora.hashAnterior,
+        hash: bitacora.hash,
+      })
+      .from(bitacora)
+      .leftJoin(usuario, eq(usuario.id, bitacora.usuarioId))
+      .leftJoin(documento, eq(documento.id, bitacora.documentoId))
+      .where(donde);
+  }
+
+  private aEvento(f: {
+    id: number;
+    ocurridoEn: Date;
+    usuarioId: string | null;
+    nombre: string | null;
+    accion: string;
+    entidad: string;
+    entidadId: string;
+    documentoId: string | null;
+    numero: string | null;
+    antes: unknown;
+    despues: unknown;
+    ip: string | null;
+    userAgent: string | null;
+    hashAnterior: string;
+    hash: string;
+  }): EventoConsultado {
+    return {
+      id: f.id,
+      ocurridoEn: f.ocurridoEn,
+      usuario: f.usuarioId ? { id: f.usuarioId, nombreCompleto: f.nombre ?? '' } : null,
+      accion: f.accion,
+      entidad: f.entidad,
+      entidadId: f.entidadId,
+      documentoId: f.documentoId,
+      documentoNumero: f.numero,
+      antes: f.antes,
+      despues: f.despues,
+      ip: f.ip,
+      userAgent: f.userAgent,
+      hashAnterior: f.hashAnterior,
+      hash: f.hash,
+    };
+  }
+
+  async consultarBitacora(f: FiltroBitacora, o: OpcionesDeConsulta): Promise<EventoConsultado[]> {
+    const c: SQL[] = [];
+    if (f.usuarioId) c.push(eq(bitacora.usuarioId, f.usuarioId));
+    if (f.entidad) c.push(eq(bitacora.entidad, f.entidad));
+    if (f.entidadId) c.push(eq(bitacora.entidadId, f.entidadId));
+    if (f.documentoId) c.push(eq(bitacora.documentoId, f.documentoId));
+    if (f.numeroDocumento) c.push(eq(documento.numero, f.numeroDocumento));
+    if (f.accion) c.push(eq(bitacora.accion, f.accion));
+    if (f.ocurridoDesde) c.push(gte(bitacora.ocurridoEn, f.ocurridoDesde));
+    if (f.ocurridoHasta) c.push(lte(bitacora.ocurridoEn, f.ocurridoHasta));
+    if (o.despuesDeId !== undefined)
+      c.push(o.orden === 'asc' ? gt(bitacora.id, o.despuesDeId) : lt(bitacora.id, o.despuesDeId));
+    if (o.hastaId !== undefined) c.push(lte(bitacora.id, o.hastaId));
+    const filas = await this.seleccionarEventos(and(...c))
+      .orderBy(o.orden === 'asc' ? asc(bitacora.id) : desc(bitacora.id))
+      .limit(o.limite);
+    return filas.map((x) => this.aEvento(x));
+  }
+
+  async eventoConsultado(id: number) {
+    const [f] = await this.seleccionarEventos(eq(bitacora.id, id));
+    return f ? this.aEvento(f) : null;
+  }
+
+  async ultimoEventoId(): Promise<number> {
+    const [f] = await this.db
+      .select({ id: bitacora.id })
+      .from(bitacora)
+      .orderBy(desc(bitacora.id))
+      .limit(1);
+    return f?.id ?? 0;
   }
 
   async listarSellos(filtro: FiltroSellos): Promise<SelloFila[]> {

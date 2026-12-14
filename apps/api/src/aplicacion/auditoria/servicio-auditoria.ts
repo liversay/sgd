@@ -3,7 +3,13 @@ import { fechaEnPanama } from '../../dominio/documentos/plazo.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import type { Bitacora, ContextoAuditoria, UnidadDeTrabajo } from '../bitacora/puertos.js';
 import { ErrorDeValidacion, ErrorNoEncontrado } from '../errores.js';
-import type { FiltroSellos, RepositorioAuditoria, SelloFila } from './puertos.js';
+import type {
+  EventoConsultado,
+  FiltroBitacora,
+  FiltroSellos,
+  RepositorioAuditoria,
+  SelloFila,
+} from './puertos.js';
 
 export type DependenciasAuditoria = {
   unidadDeTrabajo: UnidadDeTrabajo;
@@ -40,6 +46,48 @@ function sello(entrada: unknown): { ultimoBitacoraId: number; ultimoHash: string
     throw aviso('sello.ultimoHash', 'El hash son 64 caracteres hexadecimales en minúscula.');
   return { ultimoBitacoraId: s.ultimoBitacoraId, ultimoHash: s.ultimoHash };
 }
+
+/** Una celda de CSV: comillas dobles y sin fórmulas que Excel ejecutaría (BR-74). */
+function celda(valor: unknown): string {
+  let t =
+    valor === null || valor === undefined
+      ? ''
+      : typeof valor === 'object'
+        ? JSON.stringify(valor)
+        : String(valor);
+  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+}
+
+const ENCABEZADO_CSV = [
+  'id',
+  'ocurridoEn',
+  'usuario',
+  'accion',
+  'entidad',
+  'entidadId',
+  'documentoNumero',
+  'antes',
+  'despues',
+  'ip',
+  'hash',
+];
+const lineaCsv = (e: EventoConsultado) =>
+  [
+    e.id,
+    e.ocurridoEn.toISOString(),
+    e.usuario?.nombreCompleto,
+    e.accion,
+    e.entidad,
+    e.entidadId,
+    e.documentoNumero,
+    e.antes,
+    e.despues,
+    e.ip,
+    e.hash,
+  ]
+    .map(celda)
+    .join(',');
 
 /** docs/05 §6.8 y §5.14: verificación de la cadena y sello diario (BR-72, BR-73, BR-75). */
 export function crearServicioAuditoria({
@@ -138,6 +186,66 @@ export function crearServicioAuditoria({
           usuarios.map((usuarioId) => ({ id: nuevoId(), usuarioId, selloId: id, creadaEn: ahora })),
         );
         return { id, ...fila };
+      });
+    },
+
+    /** Consulta con cursor por id (BR-74). */
+    async consultar(
+      filtro: FiltroBitacora,
+      opciones: { orden: 'asc' | 'desc'; despuesDeId?: number; limite: number },
+    ) {
+      const filas = await repositorio.consultarBitacora(filtro, {
+        ...opciones,
+        limite: opciones.limite + 1,
+      });
+      const hayMas = filas.length > opciones.limite;
+      const pagina = hayMas ? filas.slice(0, opciones.limite) : filas;
+      return { eventos: pagina, siguiente: hayMas ? pagina.at(-1)!.id : null };
+    },
+
+    async evento(id: number): Promise<EventoConsultado> {
+      const e = await repositorio.eventoConsultado(id);
+      if (!e) throw new ErrorNoEncontrado('El evento no existe.');
+      return e;
+    },
+
+    /**
+     * CSV de lo filtrado, en orden de id y por lotes (BR-74). Deja primero el evento
+     * `bitacora.exportar` con los filtros; la exportación llega hasta el evento anterior.
+     */
+    async exportar(filtro: FiltroBitacora, actor: Actor): Promise<ReadableStream<Uint8Array>> {
+      const hastaId = await repositorio.ultimoEventoId();
+      await unidadDeTrabajo.ejecutar(async (tx) => {
+        await bitacora.registrar(
+          tx,
+          {
+            usuarioId: actor.usuarioId,
+            accion: 'bitacora.exportar',
+            entidad: 'bitacora',
+            entidadId: 'exportacion',
+            despues: JSON.parse(JSON.stringify({ filtros: filtro })) as Record<string, never>,
+          },
+          actor.contexto,
+        );
+      });
+      const codificador = new TextEncoder();
+      let cursor = 0;
+      let primero = true;
+      return new ReadableStream<Uint8Array>({
+        async pull(control) {
+          const lote = await repositorio.consultarBitacora(filtro, {
+            orden: 'asc',
+            despuesDeId: cursor,
+            hastaId,
+            limite: LOTE,
+          });
+          let texto = primero ? `\uFEFF${ENCABEZADO_CSV.join(',')}\r\n` : '';
+          primero = false;
+          for (const e of lote) texto += `${lineaCsv(e)}\r\n`;
+          if (texto) control.enqueue(codificador.encode(texto));
+          if (lote.length < LOTE) control.close();
+          else cursor = lote.at(-1)!.id;
+        },
       });
     },
 
