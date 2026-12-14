@@ -5,13 +5,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TarjetaResumen } from '@/components/ui/paneles';
 import { EstadoCarga } from '@/components/ui/estados';
-import { EstadoSistema } from '@/features/salud/EstadoSistema';
 import { useSesion } from '@/features/autenticacion/useSesion';
 import { SEMAFORO, fecha } from '@/lib/formato';
 import { listarBandeja, resumenDeBandejas, type ElementoBandeja } from '@/lib/tramitacion-api';
 import type { DefSeccion } from './secciones';
 
-/** Inicio: qué se puede hacer, qué espera una acción y si el sistema responde. */
+/** Inicio: qué se puede hacer y qué espera una acción. */
 export function PantallaInicio({
   secciones,
   verBandeja,
@@ -142,15 +141,6 @@ export function PantallaInicio({
           Su usuario todavía no tiene permisos. Pida al administrador que le asigne un rol.
         </p>
       )}
-
-      <section aria-labelledby="titulo-estado" className="flex flex-col gap-2">
-        <h2 id="titulo-estado" className="text-lg">
-          Estado del sistema
-        </h2>
-        <div>
-          <EstadoSistema />
-        </div>
-      </section>
     </Pagina>
   );
 }
