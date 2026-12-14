@@ -5,6 +5,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [1.0.0] - 2026-12-14
+
+Primera versión completa: el backlog M0–M4 (issues #1 a #34) implementado, más la fase 1 del plan de mejora ([docs/13](docs/13-plan-de-mejora.md)).
+
 ### Añadido
 - Monorepo pnpm (`apps/api`, `apps/web`, `packages/shared`, `e2e`) con TypeScript estricto, ESLint y Prettier (#14).
 - `GET /api/v1/salud`, público, con comprobación de PostgreSQL (`200`/`503`), `X-Request-Id` y cabeceras de seguridad; documentado en `docs/05-api.md` v0.4.
@@ -36,6 +40,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Pantallas web de consulta y seguimiento, avisos, auditoría, indicadores, expedientes y la acción «Anular».
 
 ### Cambiado
+- `docs/04` v0.13, `docs/05` v0.25 y `docs/06` v0.11 sin notas de issues ya cerrados; las diferencias que siguen entre contrato e implementación quedan marcadas como **pendientes** (fase 2 del plan de mejora).
 - **Ediciones concurrentes** ([docs/13](docs/13-plan-de-mejora.md), fase 1): todo `PATCH` y `PUT` exige `If-Match` con la versión leída. Sin la cabecera responde `428 PRECONDICION_REQUERIDA`, y si otra persona cambió el registro, `412 EDICION_CONCURRENTE`, sin aplicar nada. La comprobación se hace con la fila bloqueada en la misma transacción. Los listados traen `actualizadoEn` y la SPA lo envía; ante un `412` avisa y recarga los datos. `docs/05` v0.24 y `docs/09` v0.23 (CA-CON-01 a 07).
 - **Reglas de trámite:** toda acción (aprobar, rechazar, devolver, reenviar, reasignar, archivar y anular) exige un comentario de al menos 20 caracteres, en la API (`422 muy_corto`) y en la interfaz (BR-33). Se elimina la segregación de funciones (BR-37): un mismo usuario puede registrar, revisar y aprobar un documento. `docs/03`, `05`, `06`, `07`, `09` y `10` al día.
 - **Interfaz:** los montos se escriben y se muestran como `100,000.00`; la consulta de documentos no lista nada hasta que se busca con un criterio; la bandeja busca por número; Seguridad se organiza en apartados (roles, nuevo rol, permisos por rol, roles de los usuarios) con buscador de usuarios por nombre; la flecha de los selectores tiene aire al borde.

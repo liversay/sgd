@@ -1,7 +1,7 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.12"
-date: 2026-12-13
+version: "0.13"
+date: 2026-12-14
 ---
 
 # Modelo de datos
@@ -148,7 +148,7 @@ erDiagram
 
 **Índices:** `(categoria, estado)`, `(tipo_documento_id)`, `(area_actual_id, semaforo)`, `(area_origen_id)`, `(pdf_origen_sha256)`, `(tercero_id)`, `(creado_en)`, GIN sobre `datos_extra` y un índice de texto (`to_tsvector('spanish', asunto || descripcion)`) para la búsqueda.
 
-> **Hoy (#19):** `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` nacen en la migración `0008`, porque el registro necesita un flujo vigente y una primera etapa. La **configuración** de flujos (alta de versiones, umbrales y advertencias de BR-43) sigue siendo de #21. `sgd_app` puede `SELECT`, `INSERT` y `UPDATE` esas tablas, salvo `movimiento`, que solo admite `SELECT` e `INSERT` (BR-39). Los índices de §3.2 están, salvo el de texto (`to_tsvector`), que llega con la consulta. `notificacion` nace en la migración `0009` (#22): `sgd_app` puede `SELECT` e `INSERT`, y `UPDATE` solo de `leida`.
+> **Detalles de la implementación:** `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` nacen en la migración `0008`. `sgd_app` puede `SELECT`, `INSERT` y `UPDATE` esas tablas, salvo `movimiento`, que solo admite `SELECT` e `INSERT` (BR-39). Los índices de §3.2 están, salvo el de texto (`to_tsvector`): **pendiente**, ver [13](13-plan-de-mejora.md) fase 5. `notificacion` nace en la migración `0009`: `sgd_app` puede `SELECT` e `INSERT`, y `UPDATE` solo de `leida`.
 
 **`secuencia_documento`** (BR-02): `anio smallint PK`, `ultimo integer`. Se incrementa dentro de la transacción del registro con `INSERT INTO secuencia_documento (anio, ultimo) VALUES ($1, 1) ON CONFLICT (anio) DO UPDATE SET ultimo = secuencia_documento.ultimo + 1 RETURNING ultimo`. Así el año nuevo se crea sin carreras, y como un rollback deshace el incremento, no quedan huecos. El año se calcula con la hora de Panamá (BR-90).
 
@@ -289,3 +289,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.10 | 2026-12-13 | `notificacion.etapa_id` y el índice único `notificacion_config_flujo` (migración `0010`, issue #23) |
 | 0.11 | 2026-12-13 | `sello_bitacora` y `notificacion.sello_id` (migración `0011`, issue #25) |
 | 0.12 | 2026-12-13 | `expediente`, `documento_expediente`, `secuencia_expediente` y el tipo `relacion_expediente` (migración `0012`, issue #30); `sgd_app` no tiene `DELETE` sobre ellas |
+| 0.13 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): la nota de §3.2 deja de remitir a issues cerrados y marca como pendiente el índice de texto |
