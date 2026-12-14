@@ -11,6 +11,7 @@ import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
 import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
+import type { ServicioAuditoria } from '../aplicacion/auditoria/servicio-auditoria.js';
 import type { ServicioConsulta } from '../aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ServicioTramitacion } from '../aplicacion/tramitacion/servicio-tramitacion.js';
@@ -33,6 +34,7 @@ import { crearRutasSalud } from './rutas/salud.js';
 import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
+import { crearRutasAuditoria } from './rutas/auditoria.js';
 import { crearRutasConsulta } from './rutas/consulta.js';
 import { crearRutasNotificaciones } from './rutas/notificaciones.js';
 import { crearRutasTramitacion } from './rutas/tramitacion.js';
@@ -63,6 +65,7 @@ export function crearApp({
   tramitacion,
   seguimiento,
   consulta,
+  integridad,
   notificaciones,
   repositorioTipos,
   configuracion,
@@ -93,6 +96,7 @@ export function crearApp({
   tramitacion: ServicioTramitacion;
   seguimiento: ServicioSeguimiento;
   consulta: ServicioConsulta;
+  integridad: ServicioAuditoria;
   notificaciones: ServicioNotificaciones;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
   /** Feriados, motivos y parámetros (docs/05 §5.14). */
@@ -172,6 +176,7 @@ export function crearApp({
   app.route('/api/v1', crearRutasConsulta(rbac, consulta));
   app.route('/api/v1', crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion));
   app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion, seguimiento));
+  app.route('/api/v1', crearRutasAuditoria(rbac, integridad));
   app.route('/api/v1', crearRutasNotificaciones(rbac, notificaciones));
   app.route('/api/v1', crearRutasFlujos(rbac, flujos, repositorioTipos));
   app.route('/api/v1', crearRutasConfiguracion(rbac, configuracion));

@@ -1,5 +1,7 @@
 import { crearServicioNotificaciones } from './aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioAuditoria } from './aplicacion/auditoria/servicio-auditoria.js';
+import { RepositorioAuditoriaPg } from './infraestructura/db/auditoria-pg.js';
 import { crearServicioConsulta } from './aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from './aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from './infraestructura/db/notificaciones-pg.js';
@@ -130,6 +132,12 @@ try {
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
   });
+  const integridad = crearServicioAuditoria({
+    ...auditoria,
+    repositorio: new RepositorioAuditoriaPg(conexion),
+    reloj,
+    nuevoId: uuidV7,
+  });
   const notificaciones = crearServicioNotificaciones({
     repositorio: new RepositorioNotificacionesPg(conexion),
     detalleVisible: documentos.detalle,
@@ -158,6 +166,7 @@ try {
     tramitacion,
     seguimiento,
     consulta,
+    integridad,
     notificaciones,
     verificadorBd,
     auth,
@@ -214,6 +223,12 @@ try {
   const temporizador = setInterval(correrJob, minutos * 60_000);
   temporizador.unref();
   correrJob();
+  // BR-75: cada minuto se mira si ya son las 23:59 de Panamá y falta el sello del día.
+  const sellador = setInterval(
+    () => void integridad.sellarSiCorresponde().catch((e: unknown) => console.error('Sello:', e)),
+    60_000,
+  );
+  sellador.unref();
   const servidor = serve({ fetch: app.fetch, port: puerto }, ({ port }) =>
     console.log(`API escuchando en el puerto ${port}.`),
   );
@@ -221,6 +236,7 @@ try {
   // En el contenedor, node es el PID 1: sin manejador ignora la señal y Docker lo mata a los 10 s.
   const detener = () => {
     clearInterval(temporizador);
+    clearInterval(sellador);
     servidor.close(() => {
       void conexion.$client.end().then(() => console.log('API detenida.'));
     });

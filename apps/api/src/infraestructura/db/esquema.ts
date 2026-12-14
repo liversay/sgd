@@ -597,6 +597,19 @@ export const movimiento = pgTable(
   ],
 );
 
+/**
+ * Sello diario de la bitácora (BR-75): el último id y hash de las 23:59 de Panamá, que el auditor
+ * guarda fuera del sistema. Solo se inserta; un trigger rechaza cambiarlo o borrarlo (BR-71).
+ */
+export const selloBitacora = pgTable('sello_bitacora', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  generadoEn: fecha('generado_en').notNull(),
+  ultimoBitacoraId: bigint('ultimo_bitacora_id', { mode: 'number' }).notNull(),
+  ultimoHash: char('ultimo_hash', { length: 64 }).notNull(),
+  /** Los usuarios avisados (ids). */
+  notificados: jsonb('notificados').$type<string[]>().notNull(),
+});
+
 export const tipoNotificacionEnum = pgEnum('tipo_notificacion', TIPOS_NOTIFICACION);
 
 /** Aviso a un usuario (BR-48, BR-75). Solo se inserta; lo único que cambia es `leida`. */
@@ -610,6 +623,8 @@ export const notificacion = pgTable(
     documentoId: uuid('documento_id').references(() => documento.id),
     /** La etapa afectada por un aviso `CONFIG_FLUJO` (BR-43). */
     etapaId: uuid('etapa_id').references(() => etapa.id),
+    /** El sello avisado en un `SELLO_BITACORA` (BR-75). */
+    selloId: bigint('sello_id', { mode: 'number' }).references(() => selloBitacora.id),
     tipo: tipoNotificacionEnum('tipo').notNull(),
     leida: boolean('leida').default(false).notNull(),
     creadaEn: fecha('creada_en').defaultNow().notNull(),

@@ -11,6 +11,7 @@ const aviso = (id: string, doc: string | null): NotificacionFila => ({
   id,
   tipo: 'ASIGNADO',
   leida: false,
+  selloId: null,
   creadaEn: new Date(),
   documento: doc ? { id: doc, numero: doc, categoria: 'ADMINISTRATIVO' } : null,
   etapa: null,

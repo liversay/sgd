@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.10"
+version: "0.11"
 date: 2026-12-13
 ---
 
@@ -213,7 +213,7 @@ Las tablas **de Better Auth** (`user`, `session`, `account`, `verification`) las
 
 Si `categoria` y `tipo_documento_id` son ambos null, el alcance es *todos*. `CHECK (categoria IS NULL OR tipo_documento_id IS NULL)` (BR-60). Única: `UNIQUE NULLS NOT DISTINCT (rol_id, modulo, accion, categoria, tipo_documento_id)` (PostgreSQL 15 o superior).
 
-**`notificacion`** (BR-48, BR-75): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`, `SELLO_BITACORA`, `CONFIG_FLUJO`), `documento_id` null para los avisos que no son de un documento, `etapa_id` (solo `CONFIG_FLUJO`, con un índice único por usuario y etapa para no repetir el aviso), `leida boolean`, `creada_en`.
+**`notificacion`** (BR-48, BR-75): `id`, `usuario_id`, `documento_id`, `tipo` (`ASIGNADO`, `POR_VENCER`, `VENCIDO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO`, `ANULADO`, `SELLO_BITACORA`, `CONFIG_FLUJO`), `documento_id` null para los avisos que no son de un documento, `sello_id` (solo `SELLO_BITACORA`), `etapa_id` (solo `CONFIG_FLUJO`, con un índice único por usuario y etapa para no repetir el aviso), `leida boolean`, `creada_en`.
 
 ### 3.5 Bitácora
 
@@ -255,7 +255,7 @@ Los valores se normalizan **antes** de sellar y se guardan tal como se sellaron:
 | `user_agent` | Misma limpieza que los textos y recortado a 255 caracteres (puntos de código) |
 | `antes`, `despues` | Solo un objeto, un arreglo o `null` (un texto, número o booleano suelto se rechaza). Se pasan por `JSON.stringify` y `JSON.parse`, y las claves y textos de todos los niveles se limpian como los demás textos |
 
-**`sello_bitacora`** (BR-75): `id`, `generado_en`, `ultimo_bitacora_id`, `ultimo_hash`, `notificados` (jsonb con los usuarios avisados). Es el registro de los sellos diarios de las 23:59, hora de Panamá, que los auditores descargan y guardan fuera del sistema.
+**`sello_bitacora`** (BR-75, migración `0011`, solo inserción con trigger como la bitácora): `id`, `generado_en`, `ultimo_bitacora_id`, `ultimo_hash`, `notificados` (jsonb con los usuarios avisados). Es el registro de los sellos diarios de las 23:59, hora de Panamá, que los auditores descargan y guardan fuera del sistema.
 
 ## 4. Decisión: columnas base fijas + `jsonb` para los campos adicionales
 
@@ -287,3 +287,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.8 | 2026-12-13 | `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` (issue #19), con las restricciones `CHECK` por categoría, el índice GIN de `datos_extra` y `movimiento` solo con `SELECT` e `INSERT` para `sgd_app` |
 | 0.9 | 2026-12-13 | `notificacion` (issue #22), de solo inserción salvo la columna `leida`, con el tipo `tipo_notificacion` y el índice `(usuario_id, leida, creada_en)` |
 | 0.10 | 2026-12-13 | `notificacion.etapa_id` y el índice único `notificacion_config_flujo` (migración `0010`, issue #23) |
+| 0.11 | 2026-12-13 | `sello_bitacora` y `notificacion.sello_id` (migración `0011`, issue #25) |
