@@ -130,7 +130,7 @@ export function PantallaAuditoria() {
           onSubmit={buscar}
           noValidate
           aria-label="Filtros"
-          className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3"
         >
           {campo('accion', 'Acción')}
           {campo('entidad', 'Entidad')}

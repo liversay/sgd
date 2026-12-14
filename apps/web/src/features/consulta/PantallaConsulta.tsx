@@ -111,7 +111,7 @@ export function PantallaConsulta() {
             onSubmit={buscar}
             noValidate
             aria-label="Filtros"
-            className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"
           >
             <Campo id="filtro-numero" etiqueta="Número" error={errores['filtro-numero']}>
               {(p) => (
@@ -260,7 +260,7 @@ function TablaResultados({
       <tbody>
         {ordenadas.map((f) => (
           <tr key={f.id}>
-            <Td className="font-bold">{f.numero}</Td>
+            <Td className="font-semibold">{f.numero}</Td>
             <Td>{f.tipo.nombre}</Td>
             <Td>{titulo(f)}</Td>
             <Td>
@@ -380,7 +380,7 @@ function Seguimiento({
       <h4 className="text-lg">Línea de tiempo</h4>
       {linea.isPending && <EstadoCarga texto="Cargando la línea de tiempo…" />}
       {linea.isError && <EstadoError mensaje={linea.error.message} />}
-      <ol className="border-border flex flex-col border-l-4" aria-label="Línea de tiempo">
+      <ol className="border-border flex flex-col border-l-2" aria-label="Línea de tiempo">
         {linea.data?.map((x, i) => (
           <li key={`${x.ocurridoEn}-${i}`} className="py-2 pl-4">
             <span className="text-muted-foreground block text-sm">{fechaHora(x.ocurridoEn)}</span>

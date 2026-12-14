@@ -1,3 +1,4 @@
+import { Inbox, Lock } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,7 @@ export function EstadoCarga({
     >
       <span
         aria-hidden="true"
-        className="border-border border-t-primary size-5 animate-spin rounded-full border-[3px] motion-reduce:animate-none"
+        className="border-input border-t-primary size-4 animate-spin rounded-full border-2 motion-reduce:animate-none"
       />
       {texto}
     </p>
@@ -36,8 +37,14 @@ export function EstadoVacio({
   children?: ReactNode;
 }) {
   return (
-    <div className="border-border flex flex-col items-start gap-2 border-2 border-dashed p-5">
-      {titulo && <h3 className="text-lg">{titulo}</h3>}
+    <div className="tarjeta flex flex-col items-center gap-3 px-6 py-10 text-center">
+      <span
+        aria-hidden="true"
+        className="bg-muted text-muted-foreground grid size-11 place-items-center rounded-full"
+      >
+        <Inbox className="size-5" />
+      </span>
+      {titulo && <h3 className="text-base">{titulo}</h3>}
       <p className="text-muted-foreground">{texto}</p>
       {children}
     </div>
@@ -53,8 +60,8 @@ export function EstadoError({
   alReintentar?: () => void;
 }) {
   return (
-    <div className="border-destructive flex flex-col items-start gap-3 border-[5px] p-4">
-      <p role="alert" className="font-bold">
+    <div className="border-destructive/25 bg-destructive-suave flex flex-col items-start gap-3 rounded-lg border p-4">
+      <p role="alert" className="text-destructive font-medium">
         {mensaje}
       </p>
       {alReintentar && (
@@ -69,8 +76,14 @@ export function EstadoError({
 /** Sin permiso: lo dice sin rodeos y no ofrece acciones. */
 export function SinPermiso({ texto }: { texto?: string }) {
   return (
-    <div role="alert" className="border-border flex flex-col gap-2 border-2 p-5">
-      <h2 className="text-xl">No tiene acceso a esta sección</h2>
+    <div role="alert" className="tarjeta flex flex-col items-center gap-2 px-6 py-12 text-center">
+      <span
+        aria-hidden="true"
+        className="bg-muted text-muted-foreground mb-2 grid size-12 place-items-center rounded-full"
+      >
+        <Lock className="size-5" />
+      </span>
+      <h2 className="text-lg">No tiene acceso a esta sección</h2>
       <p>
         {texto ??
           'Su usuario no tiene permiso para ver esta sección. Si lo necesita, pida acceso al administrador del sistema.'}

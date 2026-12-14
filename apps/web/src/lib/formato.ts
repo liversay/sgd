@@ -1,14 +1,22 @@
 /** Textos y formatos comunes de las pantallas: fechas en hora de Panamá, estados y semáforo. */
 export const fecha = (iso: string | null | undefined) =>
   iso
-    ? new Date(iso).toLocaleDateString('es-PA', { timeZone: 'America/Panama', dateStyle: 'medium' })
+    ? new Date(iso).toLocaleDateString('es-PA', {
+        timeZone: 'America/Panama',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
     : '—';
 
 export const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString('es-PA', {
     timeZone: 'America/Panama',
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   });
 
 type Variante = 'default' | 'secondary' | 'success' | 'warning' | 'destructive';

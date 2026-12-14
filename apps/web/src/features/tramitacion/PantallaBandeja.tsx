@@ -224,7 +224,7 @@ function TablaBandeja({
       <tbody>
         {ordenadas.map((e) => (
           <tr key={e.id}>
-            <Td className="font-bold">{e.numero}</Td>
+            <Td className="font-semibold">{e.numero}</Td>
             <Td>{e.tipo.nombre}</Td>
             <Td>
               {titulo(e)}

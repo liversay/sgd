@@ -2,21 +2,33 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
-/** Tarjeta de resumen: un dato grande con su nombre y, si hace falta, una nota. */
+/** Tarjeta de resumen: el nombre del dato, un número grande y, si hace falta, un icono. */
 export function TarjetaResumen({
   etiqueta,
   valor,
   nota,
+  icono,
 }: {
   etiqueta: string;
   valor: ReactNode;
   nota?: string;
+  icono?: ReactNode;
 }) {
   return (
-    <div className="border-border flex flex-col gap-1 border-2 p-4">
-      <dt className="text-muted-foreground">{etiqueta}</dt>
-      <dd className="text-3xl leading-none font-bold">{valor}</dd>
-      {nota && <dd className="text-muted-foreground text-sm">{nota}</dd>}
+    <div className="tarjeta flex flex-col gap-2 p-5">
+      <dt className="text-muted-foreground flex items-center justify-between gap-3 text-sm font-medium">
+        {etiqueta}
+        {icono && (
+          <span
+            aria-hidden="true"
+            className="bg-primary-suave text-primary grid size-8 place-items-center rounded-md [&_svg]:size-4"
+          >
+            {icono}
+          </span>
+        )}
+      </dt>
+      <dd className="text-3xl leading-none font-semibold tracking-tight">{valor}</dd>
+      {nota && <dd className="text-muted-foreground text-xs">{nota}</dd>}
     </div>
   );
 }
@@ -45,18 +57,18 @@ export function PanelDetalle({
     <section
       ref={ref}
       tabIndex={-1}
-      className={cn('border-primary border-t-[5px] border-x-2 border-b-2 outline-none', className)}
+      className={cn('tarjeta entrar shadow-md outline-none', className)}
       {...props}
     >
-      <div className="border-border flex items-start justify-between gap-4 border-b px-5 py-3">
-        <h3 className="text-xl">{titulo}</h3>
+      <div className="border-border flex items-center justify-between gap-4 border-b px-6 py-4">
+        <h3 className="text-lg">{titulo}</h3>
         {alCerrar && (
           <Button variant="secondary" tamano="compacto" onClick={alCerrar}>
             {etiquetaCerrar}
           </Button>
         )}
       </div>
-      <div className="flex flex-col gap-4 p-5">{children}</div>
+      <div className="flex flex-col gap-5 p-6">{children}</div>
     </section>
   );
 }
@@ -70,7 +82,7 @@ export function ListaResumen({ filas }: { filas: [string, ReactNode][] }) {
           key={clave}
           className="border-border grid gap-1 border-b py-2 sm:grid-cols-[14rem_1fr] sm:gap-4"
         >
-          <dt className="font-bold">{clave}</dt>
+          <dt className="text-muted-foreground">{clave}</dt>
           <dd>{valor}</dd>
         </div>
       ))}
@@ -80,5 +92,5 @@ export function ListaResumen({ filas }: { filas: [string, ReactNode][] }) {
 
 /** Texto que explica algo sin interrumpir: borde azul a la izquierda, como el «inset text» de GOV.UK. */
 export function Nota({ children }: { children: ReactNode }) {
-  return <div className="border-border border-l-[10px] py-1 pl-4">{children}</div>;
+  return <div className="bg-primary-suave rounded-md px-4 py-3 text-[#2b3aa8]">{children}</div>;
 }

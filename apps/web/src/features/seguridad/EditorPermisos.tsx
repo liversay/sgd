@@ -172,7 +172,10 @@ export function EditorPermisos({
             const oficinas = oficinasAdmitidas(cat, p.modulo, p.accion);
             return (
               <tr key={clave(p)}>
-                <th scope="row" className="border-border border-b px-3 py-2.5 align-top font-bold">
+                <th
+                  scope="row"
+                  className="border-border border-b px-3 py-2.5 align-top font-semibold"
+                >
                   {nombre}
                 </th>
                 <Td>
@@ -224,8 +227,8 @@ export function EditorPermisos({
 
       {puedeConfigurar && (
         <>
-          <fieldset className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
-            <legend className="mb-1 text-lg font-bold">Añadir permiso</legend>
+          <fieldset className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <legend className="mb-1 text-base font-semibold">Añadir permiso</legend>
             <Campo id="nuevo-modulo" etiqueta="Módulo">
               {(p) => (
                 <Select

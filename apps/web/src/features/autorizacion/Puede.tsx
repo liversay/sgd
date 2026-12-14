@@ -22,7 +22,7 @@ export function Puede({
 
 export function SinAcceso() {
   return (
-    <p role="alert" className="border-border border-2 p-5">
+    <p role="alert" className="tarjeta p-6">
       Sin acceso: su usuario no tiene permiso para ver esta sección. Si lo necesita, pida acceso al
       administrador del sistema.
     </p>

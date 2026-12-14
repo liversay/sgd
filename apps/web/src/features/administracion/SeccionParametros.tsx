@@ -91,13 +91,13 @@ function FilaParametro({
       aria-label={`Parámetro ${p.clave}`}
     >
       <span className="max-w-lg">
-        <code className="font-bold">{p.clave}</code>
+        <code className="font-semibold">{p.clave}</code>
         <span className="text-muted-foreground block">{p.descripcion}</span>
       </span>
       {editable ? (
         <span className="flex flex-col items-end gap-1">
           {error && (
-            <span role="alert" className="text-destructive font-bold">
+            <span role="alert" className="text-destructive font-semibold">
               {error}
             </span>
           )}

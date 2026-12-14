@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Pagina } from '@/components/marco';
+import { ArrowRight, CircleAlert, Clock, Inbox, Undo2 } from 'lucide-react';
+import { ICONOS, Pagina } from '@/components/marco';
 import { TarjetaResumen } from '@/components/ui/paneles';
 import { EstadoCarga } from '@/components/ui/estados';
 import { EstadoSistema } from '@/features/salud/EstadoSistema';
@@ -28,14 +29,12 @@ export function PantallaInicio({
 
   return (
     <Pagina
-      titulo="Inicio"
-      descripcion={
-        perfil ? `Hola, ${perfil.nombreCompleto}. Esto es lo que puede hacer hoy.` : undefined
-      }
+      titulo={perfil ? `Hola, ${perfil.nombreCompleto.split(' ')[0]}` : 'Inicio'}
+      descripcion="Su trabajo pendiente y lo que puede hacer en el sistema."
     >
       {verBandeja && (
         <section aria-labelledby="titulo-pendientes" className="flex flex-col gap-3">
-          <h2 id="titulo-pendientes" className="text-2xl">
+          <h2 id="titulo-pendientes" className="text-lg">
             Su trabajo pendiente
           </h2>
           {resumen.isPending && <EstadoCarga texto="Cargando su resumen…" />}
@@ -44,17 +43,33 @@ export function PantallaInicio({
           )}
           {resumen.data && (
             <dl className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
-              <TarjetaResumen etiqueta="Pendientes" valor={suma((r) => r.total)} />
-              <TarjetaResumen etiqueta="Por vencer" valor={suma((r) => r.porSemaforo.POR_VENCER)} />
-              <TarjetaResumen etiqueta="Vencidos" valor={suma((r) => r.porSemaforo.VENCIDO)} />
-              <TarjetaResumen etiqueta="Devueltos a su oficina" valor={suma((r) => r.devueltos)} />
+              <TarjetaResumen
+                etiqueta="Pendientes"
+                icono={<Inbox />}
+                valor={suma((r) => r.total)}
+              />
+              <TarjetaResumen
+                etiqueta="Por vencer"
+                icono={<Clock />}
+                valor={suma((r) => r.porSemaforo.POR_VENCER)}
+              />
+              <TarjetaResumen
+                etiqueta="Vencidos"
+                icono={<CircleAlert />}
+                valor={suma((r) => r.porSemaforo.VENCIDO)}
+              />
+              <TarjetaResumen
+                etiqueta="Devueltos a su oficina"
+                icono={<Undo2 />}
+                valor={suma((r) => r.devueltos)}
+              />
             </dl>
           )}
         </section>
       )}
 
       <section aria-labelledby="titulo-secciones" className="flex flex-col gap-3">
-        <h2 id="titulo-secciones" className="text-2xl">
+        <h2 id="titulo-secciones" className="text-lg">
           Qué puede hacer
         </h2>
         {secciones.length === 0 ? (
@@ -62,21 +77,39 @@ export function PantallaInicio({
             Su usuario todavía no tiene permisos. Pida al administrador que le asigne un rol.
           </p>
         ) : (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4">
-            {secciones.map((s) => (
-              <li key={s.id} className="border-border flex flex-col gap-1 border-t-4 pt-3">
-                <a href={`#/${s.id}`} className="text-xl font-bold">
-                  {s.etiqueta}
-                </a>
-                <p className="text-muted-foreground">{s.descripcion}</p>
-              </li>
-            ))}
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
+            {secciones.map((x) => {
+              const Icono = ICONOS[x.id]!;
+              return (
+                <li key={x.id} className="flex">
+                  <a
+                    href={`#/${x.id}`}
+                    className="tarjeta group text-foreground hover:border-primary/40 flex w-full flex-col gap-3 p-5 no-underline transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="bg-primary-suave text-primary grid size-10 place-items-center rounded-lg"
+                    >
+                      <Icono className="size-5" />
+                    </span>
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      {x.etiqueta}
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="text-primary size-4 opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100"
+                      />
+                    </span>
+                    <span className="text-muted-foreground text-sm">{x.descripcion}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
 
       <section aria-labelledby="titulo-estado" className="flex flex-col gap-2">
-        <h2 id="titulo-estado" className="text-2xl">
+        <h2 id="titulo-estado" className="text-lg">
           Estado del sistema
         </h2>
         <div>

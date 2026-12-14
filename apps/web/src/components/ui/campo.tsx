@@ -34,24 +34,18 @@ export function Campo({
     .filter(Boolean)
     .join(' ');
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-1.5',
-        error && 'border-l-[5px] border-destructive pl-3',
-        className,
-      )}
-    >
+    <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={id}>
         {etiqueta}
         {opcional && <span className="text-muted-foreground font-normal"> (opcional)</span>}
       </Label>
       {ayuda && (
-        <p id={`${id}-ayuda`} className="text-muted-foreground text-base leading-snug">
+        <p id={`${id}-ayuda`} className="text-muted-foreground text-[0.8125rem] leading-snug">
           {ayuda}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="text-destructive font-bold">
+        <p id={`${id}-error`} className="text-destructive text-[0.8125rem] font-medium">
           <span className="sr-only">Error: </span>
           {error}
         </p>
@@ -87,16 +81,16 @@ export function Grupo({
       id={id}
       tabIndex={-1}
       {...(ids && { 'aria-describedby': ids })}
-      className={cn('flex flex-col gap-1.5', error && 'border-l-[5px] border-destructive pl-3')}
+      className="flex flex-col gap-1.5"
     >
-      <legend className="text-base leading-tight font-bold">{leyenda}</legend>
+      <legend className="text-sm leading-tight font-medium">{leyenda}</legend>
       {ayuda && (
         <p id={`${id}-ayuda`} className="text-muted-foreground leading-snug">
           {ayuda}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="text-destructive font-bold">
+        <p id={`${id}-error`} className="text-destructive text-[0.8125rem] font-medium">
           <span className="sr-only">Error: </span>
           {error}
         </p>
@@ -107,7 +101,7 @@ export function Grupo({
 }
 
 const opcion =
-  'flex min-h-11 items-center gap-3 py-1 text-base cursor-pointer [&>input]:size-6 [&>input]:shrink-0 [&>input]:accent-primary [&>input]:cursor-pointer';
+  'flex min-h-9 items-center gap-2.5 py-1 text-sm cursor-pointer [&>input]:size-[1.05rem] [&>input]:shrink-0 [&>input]:accent-primary [&>input]:cursor-pointer';
 
 export function Casilla({
   etiqueta,

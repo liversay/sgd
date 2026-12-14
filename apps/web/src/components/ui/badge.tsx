@@ -2,17 +2,18 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Etiqueta de estado de GOV.UK: fondo tintado, texto oscuro, mayúsculas pequeñas y en negrita. */
+/** Etiqueta de estado: píldora tintada con un punto; el texto siempre dice el estado. */
 const badgeVariants = cva(
-  'inline-flex w-fit items-center px-2 py-0.5 text-sm leading-tight font-bold tracking-wide uppercase whitespace-nowrap',
+  'inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ' +
+    'before:size-1.5 before:rounded-full before:bg-current',
   {
     variants: {
       variant: {
-        default: 'bg-[#d2e2f1] text-[#144e81]',
-        secondary: 'bg-[#eeefef] text-[#282d30]',
-        destructive: 'bg-[#f6d7d2] text-[#942514]',
-        success: 'bg-[#cce2d8] text-[#005a30]',
-        warning: 'bg-[#fff7bf] text-[#594d00]',
+        default: 'bg-primary-suave text-[#2b3aa8] ring-[#c9d0fb]',
+        secondary: 'bg-muted text-[#475467] ring-[#d9dee8]',
+        destructive: 'bg-destructive-suave text-[#a61f13] ring-[#fecdc9]',
+        success: 'bg-success-suave text-[#05603a] ring-[#abefc6]',
+        warning: 'bg-[#fffaeb] text-[#93370d] ring-[#fedf89]',
       },
     },
     defaultVariants: { variant: 'default' },

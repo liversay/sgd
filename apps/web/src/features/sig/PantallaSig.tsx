@@ -136,7 +136,7 @@ export function PantallaSig() {
       <form
         aria-label="Filtros"
         noValidate
-        className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-3 lg:grid-cols-5"
+        className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-3 lg:grid-cols-5"
         onSubmit={(e) => {
           e.preventDefault();
           const { desde, hasta } = borrador;
@@ -228,7 +228,7 @@ export function PantallaSig() {
       </form>
 
       <section aria-label={`Indicador ${indicador}`} className="flex flex-col gap-4">
-        <h2 className="text-2xl">{actual}</h2>
+        <h2 className="text-lg">{actual}</h2>
         <EstadosConsulta
           consulta={datos}
           vacio={() => false}

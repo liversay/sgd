@@ -63,7 +63,7 @@ function Formulario({ categoria }: { categoria: CategoriaDocumento }) {
   }
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <h2 className="text-2xl">{TITULO[categoria]}</h2>
+      <h2 className="text-lg">{TITULO[categoria]}</h2>
       <Campo
         id="tipo"
         etiqueta="Tipo"
@@ -234,8 +234,8 @@ function DatosDelTipo({
 
   if (registrado) {
     return (
-      <div className="border-success flex flex-col items-start gap-3 border-[5px] p-5">
-        <h3 className="text-2xl">Documento registrado</h3>
+      <div className="tarjeta flex flex-col items-start gap-3 p-6">
+        <h3 className="text-lg">Documento registrado</h3>
         <p role="status">
           Documento registrado con el número <strong>{registrado}</strong>. Su trámite ya empezó.
         </p>
@@ -263,7 +263,7 @@ function DatosDelTipo({
     >
       <ResumenErrores errores={errores} version={intento} />
       {tipo.tieneReglasExtraccion && (
-        <div className="bg-muted flex flex-col gap-2 p-4">
+        <div className="tarjeta flex flex-col gap-2 p-5">
           <Campo
             id="pdf"
             etiqueta="Cargar un PDF para prellenar los datos"
@@ -290,7 +290,7 @@ function DatosDelTipo({
       )}
       {avisos.map((a) => (
         <Nota key={a}>
-          <p role="status" className="font-bold">
+          <p role="status" className="font-semibold">
             {a}
           </p>
         </Nota>
@@ -373,7 +373,10 @@ function DatosDelTipo({
       />
 
       {error && (
-        <p role="alert" className="border-destructive border-[5px] p-4 font-bold">
+        <p
+          role="alert"
+          className="bg-destructive-suave text-destructive rounded-md p-4 font-medium"
+        >
           {error}
         </p>
       )}
@@ -505,11 +508,8 @@ function ProveedorAcreedor({
   if (nuevo) {
     const poner = (campo: keyof TerceroNuevo, v: string) => alCrear({ ...nuevo, [campo]: v });
     return (
-      <fieldset
-        className="border-border flex flex-col gap-4 border-2 p-4"
-        aria-label="Tercero nuevo"
-      >
-        <legend className="px-1 font-bold">{etiqueta}: tercero nuevo</legend>
+      <fieldset className="tarjeta flex flex-col gap-4 p-5" aria-label="Tercero nuevo">
+        <legend className="px-1 font-semibold">{etiqueta}: tercero nuevo</legend>
         <Campo id="tercero-tipo" etiqueta="Tipo de identificación" error={errores['tercero-tipo']}>
           {(p) => (
             <Input

@@ -1,3 +1,4 @@
+import { Bell } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -94,15 +95,17 @@ export function CampanaNotificaciones() {
   return (
     <div ref={raiz} className="relative">
       <Button
-        variant="link"
-        className="text-white hover:text-white focus-visible:text-foreground"
+        variant="secondary"
+        tamano="compacto"
+        className="relative"
         aria-expanded={abierta}
         aria-label={`Notificaciones, ${total} sin leer`}
         onClick={() => setAbierta(!abierta)}
       >
+        <Bell aria-hidden="true" />
         Avisos
         {total > 0 && (
-          <span className="bg-primary ml-2 inline-block min-w-6 px-1.5 text-center text-sm font-bold text-white no-underline">
+          <span className="bg-destructive absolute -top-2 -right-2 grid min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-bold text-white">
             {total}
           </span>
         )}
@@ -110,7 +113,7 @@ export function CampanaNotificaciones() {
       {abierta && (
         <section
           aria-label="Notificaciones"
-          className="bg-background text-foreground border-foreground absolute right-0 z-40 mt-3 flex max-h-[28rem] w-[26rem] max-w-[90vw] flex-col gap-3 overflow-y-auto border-2 p-4"
+          className="tarjeta entrar absolute right-0 z-40 mt-2 flex max-h-[28rem] w-[26rem] max-w-[90vw] flex-col gap-3 overflow-y-auto p-4 shadow-md"
         >
           <EstadosConsulta
             consulta={lista}
@@ -124,7 +127,7 @@ export function CampanaNotificaciones() {
                     key={n.id}
                     className="border-border flex items-start justify-between gap-3 border-b py-2 last:border-b-0"
                   >
-                    <span className={n.leida ? 'text-muted-foreground' : 'font-bold'}>
+                    <span className={n.leida ? 'text-muted-foreground' : 'font-semibold'}>
                       {descripcion(n)}
                       <span className="text-muted-foreground block text-sm font-normal">
                         {fecha(n.creadaEn)}

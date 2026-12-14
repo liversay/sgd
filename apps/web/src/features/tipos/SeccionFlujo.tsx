@@ -137,11 +137,11 @@ export function SeccionFlujo({
         </p>
       )}
       {vigente.data && (
-        <div className="border-border flex flex-col gap-3 border-2 p-4">
+        <div className="tarjeta flex flex-col gap-3 p-5">
           <p>
             Versión vigente: <strong>{vigente.data.flujo.version}</strong>
           </p>
-          <ol className="border-border flex flex-col border-l-4">
+          <ol className="border-border flex flex-col border-l-2">
             {vigente.data.flujo.etapas.map((e) => (
               <li key={e.id} className="py-1 pl-3">
                 {e.orden}. {e.nombre} · {nombreDe(oficinas.data, e.areaId)} ·{' '}
@@ -163,7 +163,7 @@ export function SeccionFlujo({
       )}
       {avisos?.map((a) => (
         <Nota key={`${a.codigo}-${a.etapaOrden}`}>
-          <p role="status" className="font-bold">
+          <p role="status" className="font-semibold">
             {a.mensaje}
           </p>
         </Nota>
@@ -189,8 +189,8 @@ export function SeccionFlujo({
         >
           <ResumenErrores errores={formulario.errores} version={formulario.intento} />
           {filas.map((f, i) => (
-            <fieldset key={i} className="border-border flex flex-col gap-4 border-2 p-4">
-              <legend className="px-1 text-lg font-bold">Etapa {i + 1}</legend>
+            <fieldset key={i} className="tarjeta flex flex-col gap-4 p-5">
+              <legend className="px-1 text-base font-semibold">Etapa {i + 1}</legend>
               <div className="grid gap-4 lg:grid-cols-3">
                 <Campo
                   id={`etapa-${i}-nombre`}
