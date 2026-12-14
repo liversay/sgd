@@ -1,6 +1,6 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.10"
+version: "0.11"
 date: 2026-12-14
 ---
 
@@ -84,7 +84,7 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 | Expiración | **8 horas** (`expiresIn`), una jornada laboral. La sesión se renueva al usarla, como máximo una vez por hora (`updateAge`). El campo `rememberMe` que envíe el cliente se ignora |
 | Inactividad | La SPA cierra la sesión después de 30 minutos sin actividad, contados entre todas las pestañas, también si al recargar o reabrir la página el plazo ya venció. Si el cierre falla, oculta el contenido y reintenta. Es un control del navegador: el servidor no mide la inactividad y rechaza la sesión cuando expira |
 | Cierre de sesión | `POST /api/auth/sign-out` borra la sesión en la base de datos y la cookie. La SPA limpia la caché de TanStack Query |
-| Revocación | Al desactivar un usuario, al cambiar o restablecer su contraseña o al bloquearlo se revocan sus sesiones. Hoy (#15) se revocan al bloquearlo (si el intento que bloquea trae la contraseña correcta, se cierran las anteriores y queda la nueva); a un usuario inactivo `/api/v1` lo rechaza en cada petición, y el resto llega con #17 |
+| Revocación | Al desactivar un usuario, al restablecer su contraseña o al bloquearlo se revocan sus sesiones; al cambiar su propia contraseña se cierran las demás y queda la actual. Si el intento que bloquea trae la contraseña correcta, se cierran las anteriores y queda la nueva. Además, a un usuario inactivo `/api/v1` lo rechaza en cada petición |
 | Caché de cookie | Desactivada: la sesión se consulta en la base en cada petición, así una sesión cerrada o revocada deja de valer al instante (CA-AUT-04) |
 
 ### 2.6 Bloqueo por intentos fallidos (BR-64)
@@ -96,7 +96,7 @@ El desbloqueo manual (`POST /usuarios/:id/desbloquear`) y el restablecimiento de
 - Al bloquearse la cuenta se **revocan sus sesiones abiertas** (§2.5). Consecuencia: quien conozca un correo puede cerrar la sesión de esa persona y bloquearla fallando 5 veces.
 - El bloqueo y el desbloqueo se registran en la bitácora (BR-63), en la misma transacción que el contador (BR-70): `usuario.bloquear` como evento del sistema (`usuario_id` nulo) y `usuario.desbloquear`, también del sistema, en el primer intento posterior al vencimiento o cuando un inicio correcto levanta el bloqueo (incluido el que fija el propio intento al ser el último permitido). Un bloqueo que vence sin que la cuenta se vuelva a usar no deja evento.
 - Cada inicio de sesión rechazado por credenciales (contraseña incorrecta, correo inexistente, cuenta bloqueada o inactiva, cuerpo inválido) deja una línea en el log de la aplicación: `[X-Request-Id] Inicio de sesión rechazado: ip=… usuario=…`, con `desconocida` o `desconocido` si falta el dato, y sin correo ni contraseña. El `429` del límite (§8.4) y el `403` de CSRF no cuentan como intentos, y un `415` por tipo de contenido tampoco deja línea. La respuesta al cliente no cambia.
-- **Pendiente:** el desbloqueo manual (#17), que registrará `usuario.desbloquear` con su actor, y la tabla `parametro` (#29): hasta entonces rigen los valores por defecto de BR-90.
+- El desbloqueo manual (`POST /usuarios/:id/desbloquear`) registra `usuario.desbloquear` con el administrador como actor. `login_max_intentos` y `login_bloqueo_minutos` se leen de `parametro` en cada intento.
 - Se implementa con los *hooks* de Better Auth sobre el endpoint de inicio de sesión. El hook *before* rechaza si la cuenta está bloqueada, si no tiene perfil o si está inactiva; si no, **reserva el intento antes de verificar la contraseña** (lo cuenta como fallido de forma atómica), de modo que en paralelo no se verifiquen más de `login_max_intentos` contraseñas. El hook *after* reinicia el contador si la contraseña era correcta, también en el último intento permitido, y registra en esa misma transacción el desbloqueo (si lo hubo) y `sesion.iniciar` (§8.8). Las sesiones se revocan en el hook *before*, en cuanto la reserva fija el bloqueo y antes de verificar: así vale aunque la petición falle después, y si ese intento era correcto se cierran las sesiones anteriores y la nueva se conserva. Complementa la limitación por IP de §8.4.
 
 ## 3. Modelo RBAC
@@ -676,3 +676,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.8 | 2026-12-13 | Tipos y campos (issue #18): el alcance por tipo de documento (`tipo_documento_id`) ya se puede otorgar a un rol; `TIPOS_CAMPOS · VER` filtra el listado a lo que el permiso alcanza |
 | 0.9 | 2026-12-13 | `PDF_FIRMA_SECRET` es opcional: sin ella la clave de firma se deriva de `BETTER_AUTH_SECRET` (issue #32) |
 | 0.10 | 2026-12-14 | Se retira la segregación de funciones (BR-37): fila 8 de amenazas como riesgo aceptado, verificación 3 de §4.1 y pasadas eliminadas, comentario obligatorio de 20 caracteres (BR-33) |
+| 0.11 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): §2.5 y §2.6 describen la revocación y el desbloqueo manual implementados; fuera las notas de issues cerrados (#15, #17, #29) |

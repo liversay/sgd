@@ -2,7 +2,7 @@
 
 | Versión | Fecha | Estado |
 | --- | --- | --- |
-| 0.2 | 2026-12-14 | Fase 1 hecha |
+| 0.3 | 2026-12-14 | Fases 1 y 2 hechas |
 
 Este plan sale de una revisión completa de la aplicación cuando el backlog M0–M4 ya estaba cerrado. En ese momento, el typecheck pasaba limpio, las 839 pruebas unitarias y web estaban en verde y `pnpm audit --prod` no encontraba vulnerabilidades. El plan no agrega funciones nuevas: corrige diferencias con la especificación y prepara el sistema para crecer.
 
@@ -30,9 +30,18 @@ Este plan sale de una revisión completa de la aplicación cuando el backlog M0�
 
 **Orden:** la fase 1 va primero porque es la única que corrige un defecto. La 2 conviene hacerla en la misma tanda. Las fases 3 y 5 son de bajo riesgo. La 6 queda para el final, porque toca mucho código que hoy funciona.
 
+### Diferencias que quedan fuera de las fases
+
+Al poner la documentación al día (fase 2) aparecieron diferencias entre el contrato y el código que ninguna fase cubre. Quedan marcadas como **pendientes** en [05](05-api.md) y piden una decisión de alcance antes de implementarlas:
+
+- La consulta de documentos no admite `claseValor`, `fechaVencimientoDesde`, `fechaVencimientoHasta` ni `orden`.
+- `POST …/extraer` no tiene el límite de peticiones (`429`).
+- `GET /tipos-documento/:id/esquema-formulario` no admite `documentoId`.
+
 ## 3. Historial
 
 | Versión | Fecha | Cambios |
 | --- | --- | --- |
 | 0.1 | 2026-12-14 | Primera versión, a partir de la revisión de la aplicación |
 | 0.2 | 2026-12-14 | Fase 1 hecha: `If-Match` obligatorio en la API (`428` y `412`), versión en los listados y la SPA, CA-CON-01 a 07 en [09 §21](09-criterios-de-aceptacion.md) |
+| 0.3 | 2026-12-14 | Fase 2 hecha: [04](04-modelo-de-datos.md) v0.13, [05](05-api.md) v0.25 y [06](06-seguridad-rbac.md) v0.11 sin notas de issues cerrados; CHANGELOG cerrado como 1.0.0; diferencias que quedan fuera de las fases |
