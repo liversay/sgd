@@ -17,6 +17,7 @@ import { RepositorioConfiguracionPg } from '../../src/infraestructura/db/configu
 import { crearServicioCatalogos } from '../../src/aplicacion/catalogos/servicio-catalogos.js';
 import { crearServicioNotificaciones } from '../../src/aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from '../../src/aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioConsulta } from '../../src/aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from '../../src/aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from '../../src/infraestructura/db/notificaciones-pg.js';
 import { crearServicioTramitacion } from '../../src/aplicacion/tramitacion/servicio-tramitacion.js';
@@ -130,6 +131,11 @@ export function prepararApi({
     plazoOficinaDias,
     porcentajeAviso,
   });
+  const consulta = crearServicioConsulta({
+    ...auditoria,
+    tramitacion: repositorioTramitacion,
+    detalleVisible: documentos.detalle,
+  });
   const notificaciones = crearServicioNotificaciones({
     repositorio: new RepositorioNotificacionesPg(db),
     detalleVisible: documentos.detalle,
@@ -168,6 +174,7 @@ export function prepararApi({
     flujos,
     tramitacion,
     seguimiento,
+    consulta,
     notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),
     auth,

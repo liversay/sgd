@@ -146,6 +146,11 @@ export class RepositorioTramitacionEnMemoria implements RepositorioTramitacion {
   async liberarDeUsuarioTx(): Promise<string[]> {
     return this.liberados;
   }
+  consultas: unknown[] = [];
+  async consultar(filtro: unknown): Promise<ElementoBandeja[]> {
+    this.consultas.push(filtro);
+    return this.filas;
+  }
   async bandeja(filtro: unknown): Promise<ElementoBandeja[]> {
     this.ultimoFiltro = filtro;
     return this.filas;

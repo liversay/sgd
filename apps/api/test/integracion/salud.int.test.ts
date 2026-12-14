@@ -1,5 +1,6 @@
 import type { ServicioFlujos } from '../../src/aplicacion/flujos/servicio-flujos.js';
 import type { ServicioNotificaciones } from '../../src/aplicacion/notificaciones/servicio-notificaciones.js';
+import type { ServicioConsulta } from '../../src/aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../../src/aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ServicioTramitacion } from '../../src/aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioDocumentos } from '../../src/aplicacion/documentos/servicio-documentos.js';
@@ -43,6 +44,7 @@ const deSesion = {
   flujos: {} as ServicioFlujos,
   tramitacion: {} as ServicioTramitacion,
   seguimiento: {} as ServicioSeguimiento,
+  consulta: {} as ServicioConsulta,
   notificaciones: {} as ServicioNotificaciones,
   repositorioTipos: { tipoPorId: async () => null },
   configuracion: {} as ServicioConfiguracion,

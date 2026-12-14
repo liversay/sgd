@@ -1,5 +1,6 @@
 import { crearServicioNotificaciones } from './aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
+import { crearServicioConsulta } from './aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from './aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from './infraestructura/db/notificaciones-pg.js';
 import { crearServicioTramitacion } from './aplicacion/tramitacion/servicio-tramitacion.js';
@@ -124,6 +125,11 @@ try {
     plazoOficinaDias,
     porcentajeAviso,
   });
+  const consulta = crearServicioConsulta({
+    ...auditoria,
+    tramitacion: repositorioTramitacion,
+    detalleVisible: documentos.detalle,
+  });
   const notificaciones = crearServicioNotificaciones({
     repositorio: new RepositorioNotificacionesPg(conexion),
     detalleVisible: documentos.detalle,
@@ -151,6 +157,7 @@ try {
     flujos,
     tramitacion,
     seguimiento,
+    consulta,
     notificaciones,
     verificadorBd,
     auth,

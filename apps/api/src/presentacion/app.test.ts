@@ -1,5 +1,6 @@
 import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
 import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
+import type { ServicioConsulta } from '../aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ServicioTramitacion } from '../aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioDocumentos } from '../aplicacion/documentos/servicio-documentos.js';
@@ -37,6 +38,7 @@ const sinSesion = {
   flujos: {} as ServicioFlujos,
   tramitacion: {} as ServicioTramitacion,
   seguimiento: {} as ServicioSeguimiento,
+  consulta: {} as ServicioConsulta,
   notificaciones: {} as ServicioNotificaciones,
   repositorioTipos: { tipoPorId: async () => null },
   configuracion: {} as ServicioConfiguracion,

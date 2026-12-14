@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.16"
+version: "0.17"
 date: 2026-12-13
 ---
 
@@ -3158,3 +3158,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.14 | 2026-12-13 | CA-FLU-01 a 05 se exigen; de CA-FLU-06 se prueban las advertencias al configurar y al desactivar una oficina, y las notificaciones `CONFIG_FLUJO` del job de plazos se completan con #23 (issue #21) |
 | 0.15 | 2026-12-13 | CA-TRA-01 a 23 se exigen; las pruebas de la bandeja del registrador y de las acciones usan las rutas reales, y los avisos se comprueban en `notificacion` porque sus endpoints llegan con #23 (issue #22) |
 | 0.16 | 2026-12-13 | CA-SEG-01 a 09, CA-CFG-02 y CA-FLU-06 se exigen; de CA-SEG-09 no se prueba la fila `ANULADO`, que llega con #27 (issue #23) |
+| 0.17 | 2026-12-13 | CA-EXP-02 y CA-EXP-03 se exigen; CA-EXP-01 espera a los expedientes (#30) y CA-EXP-04 a la anulación (#27). Del CA-EXP-02 no se prueba la fila del proveedor/acreedor ni el rol de auditoría de CA-EXP-03 (issue #24) |

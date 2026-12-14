@@ -11,6 +11,7 @@ import type { RepositorioPermisos } from '../aplicacion/seguridad/puertos.js';
 import type { ServicioCatalogos } from '../aplicacion/catalogos/servicio-catalogos.js';
 import type { ServicioConfiguracion } from '../aplicacion/configuracion/servicio-configuracion.js';
 import type { ServicioNotificaciones } from '../aplicacion/notificaciones/servicio-notificaciones.js';
+import type { ServicioConsulta } from '../aplicacion/tramitacion/servicio-consulta.js';
 import type { ServicioSeguimiento } from '../aplicacion/tramitacion/servicio-seguimiento.js';
 import type { ServicioTramitacion } from '../aplicacion/tramitacion/servicio-tramitacion.js';
 import type { ServicioFlujos } from '../aplicacion/flujos/servicio-flujos.js';
@@ -32,6 +33,7 @@ import { crearRutasSalud } from './rutas/salud.js';
 import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
+import { crearRutasConsulta } from './rutas/consulta.js';
 import { crearRutasNotificaciones } from './rutas/notificaciones.js';
 import { crearRutasTramitacion } from './rutas/tramitacion.js';
 import { crearRutasFlujos } from './rutas/flujos.js';
@@ -60,6 +62,7 @@ export function crearApp({
   flujos,
   tramitacion,
   seguimiento,
+  consulta,
   notificaciones,
   repositorioTipos,
   configuracion,
@@ -89,6 +92,7 @@ export function crearApp({
   /** Acciones de trámite y bandejas (docs/05 §5.6 y §5.7). */
   tramitacion: ServicioTramitacion;
   seguimiento: ServicioSeguimiento;
+  consulta: ServicioConsulta;
   notificaciones: ServicioNotificaciones;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
   /** Feriados, motivos y parámetros (docs/05 §5.14). */
@@ -164,6 +168,8 @@ export function crearApp({
   app.route('/api/v1', crearRutasCatalogos(rbac, catalogos, flujos));
   app.route('/api/v1', crearRutasTipos(rbac, tipos));
   app.route('/api/v1', crearRutasExtraccion(rbac, extraccion, repositorioTipos));
+  // La consulta va antes: `/exportar` no puede caer en `/:id`.
+  app.route('/api/v1', crearRutasConsulta(rbac, consulta));
   app.route('/api/v1', crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion));
   app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion, seguimiento));
   app.route('/api/v1', crearRutasNotificaciones(rbac, notificaciones));
