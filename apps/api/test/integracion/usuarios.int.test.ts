@@ -19,7 +19,13 @@ let admin: { id: string; cookie: string };
 
 beforeAll(async () => {
   base = await crearBaseDeWorker();
-  api = prepararApi({ urlApp: base.urlApp, limiteActivo: false });
+  // Las pruebas de BR-64 cambian la contraseña más de 3 veces por minuto; el límite de
+  // docs/06 §8.4 se prueba en limites.int.test.ts.
+  api = prepararApi({
+    urlApp: base.urlApp,
+    limiteActivo: false,
+    limites: { contrasena: { limite: 100, ventanaMs: 60_000 } },
+  });
   admin = await entrar('ADMIN');
 });
 afterAll(async () => {

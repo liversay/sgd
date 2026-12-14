@@ -46,6 +46,7 @@ import { VerificadorBaseDatosPg } from '../../src/infraestructura/db/verificador
 import { RelojSistema } from '../../src/infraestructura/reloj-sistema.js';
 import { crearApp } from '../../src/presentacion/app.js';
 import { ParametrosEnMemoria } from '../falsos/parametros-en-memoria.js';
+import type { LimitesApi } from '../../src/presentacion/middleware/limite-usuario.js';
 import { consultar, entornoPrueba } from './entorno.js';
 
 export const ORIGEN = entornoPrueba.TRUSTED_ORIGINS!;
@@ -60,6 +61,7 @@ export function prepararApi({
   parametros = new ParametrosEnMemoria(),
   limiteActivo = false,
   confiarEnProxy = false,
+  limites,
 }: {
   urlApp: string;
   secreto?: string;
@@ -67,6 +69,8 @@ export function prepararApi({
   parametros?: Parametros;
   limiteActivo?: boolean;
   confiarEnProxy?: boolean;
+  /** Los límites por usuario de docs/06 §8.4 que la prueba necesita cambiar. */
+  limites?: Partial<LimitesApi>;
 }) {
   const db = crearConexion(urlApp);
   // docs/13 fase 4: las pruebas ejecutan los procesos a mano; el log se descarta.
@@ -211,6 +215,7 @@ export function prepararApi({
     nuevoId: uuidV7,
   });
   const app = crearApp({
+    limites,
     flujos,
     tramitacion,
     seguimiento,

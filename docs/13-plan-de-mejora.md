@@ -2,7 +2,7 @@
 
 | Versión | Fecha | Estado |
 | --- | --- | --- |
-| 0.8 | 2026-12-14 | Las seis fases y los pendientes del contrato hechos |
+| 0.9 | 2026-12-14 | Las seis fases, los pendientes del contrato y los límites de peticiones hechos |
 
 Este plan sale de una revisión completa de la aplicación cuando el backlog M0–M4 ya estaba cerrado. En ese momento, el typecheck pasaba limpio, las 839 pruebas unitarias y web estaban en verde y `pnpm audit --prod` no encontraba vulnerabilidades. El plan no agrega funciones nuevas: corrige diferencias con la especificación y prepara el sistema para crecer.
 
@@ -38,7 +38,7 @@ Al poner la documentación al día (fase 2) aparecieron tres diferencias entre e
 - `POST …/extraer` responde `429` después de 20 peticiones por minuto del mismo usuario.
 - `GET /tipos-documento/:id/esquema-formulario` admite `documentoId`, y la corrección de un devuelto muestra en solo lectura los campos que el tipo ya no usa.
 
-Siguen sin implementar los otros límites de [06 §8.4](06-seguridad-rbac.md): cambio de contraseña, general de `/api/v1` y exportaciones.
+Después se completaron los otros límites de [06 §8.4](06-seguridad-rbac.md): cambio de contraseña (3 por minuto), exportaciones (10 por hora) y el general de `/api/v1` (300 por minuto), todos por usuario (CA-AUT-09, CA-AUT-10 y CA-AUD-07).
 
 ## 3. Historial
 
@@ -52,3 +52,4 @@ Siguen sin implementar los otros límites de [06 §8.4](06-seguridad-rbac.md): c
 | 0.6 | 2026-12-14 | Fase 5 hecha: migración `0013` con `pg_trgm`, `unaccent`, la función `sgd_normalizar` e índices trigrama sobre número, asunto, descripción, remitente y destinatario; la consulta, la bandeja y la exportación de documentos buscan sin tildes ni mayúsculas ([04 §3.2](04-modelo-de-datos.md)) |
 | 0.7 | 2026-12-14 | Fase 6 hecha. `dominio/tramitacion/`: máquina de estados (`estados.ts`), a quién le toca un documento (`responsable.ts`), campos requeridos y comentario mínimo (`requisitos.ts`) y siguiente etapa (`etapas.ts`, antes en `dominio/documentos/`), todo con pruebas. `servicio-documentos` se parte en `categorias.ts`, `datos-valor.ts`, `visibilidad.ts` y `comun.ts`. `PantallaInicio` tiene pruebas. La E2E revisa la accesibilidad con axe ([10 §7.1](10-estrategia-de-pruebas.md)), que encontró y dejó corregidos el nombre accesible del logo y de la campana de avisos (WCAG 2.5.3) y la animación de entrada sin «reducir movimiento» |
 | 0.8 | 2026-12-14 | Los tres pendientes del contrato, implementados |
+| 0.9 | 2026-12-14 | Los límites de peticiones que faltaban, implementados |

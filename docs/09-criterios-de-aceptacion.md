@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.25"
+version: "0.26"
 date: 2026-12-14
 ---
 
@@ -334,6 +334,32 @@ Escenario: El administrador desbloquea una cuenta antes de que venza el bloqueo
   Entonces usuario.bloqueado_hasta de "reg.ana" queda nulo
   Y "reg.ana" puede iniciar sesión de inmediato con su contraseña correcta
   Y la bitácora tiene un evento de desbloqueo con el usuario "adm.carlos" y el bloqueo en "antes"
+```
+
+### CA-AUT-09 · Límite de cambios de contraseña
+
+**Issue:** plan de mejora, límites de peticiones · **Verifica:** BR-64
+
+```gherkin
+Escenario: El cuarto cambio de contraseña de un minuto responde 429
+  Dado que "reg.ana" intentó cambiar su contraseña 3 veces en el último minuto
+  Cuando lo intenta otra vez
+  Entonces la respuesta es 429 con el código "DEMASIADAS_SOLICITUDES" y la cabecera Retry-After en segundos
+  Y ese intento no se suma a sus intentos fallidos
+  Y "reg.ana" puede seguir usando el resto del sistema
+```
+
+### CA-AUT-10 · Límite general de peticiones
+
+**Issue:** plan de mejora, límites de peticiones · **Verifica:** BR-61
+
+```gherkin
+Escenario: La petición 301 de un minuto responde 429
+  Dado que "reg.ana" hizo 300 peticiones a la API en el último minuto
+  Cuando hace otra
+  Entonces la respuesta es 429 con el código "DEMASIADAS_SOLICITUDES" y la cabecera Retry-After en segundos
+  Y "rev.luis" puede seguir usando la API, porque el límite es de cada usuario
+  Y la comprobación de salud, que no exige sesión, no cuenta
 ```
 
 ---
@@ -2834,6 +2860,19 @@ Escenario: Sin AUDITORIA · VER no se ve el estado de los procesos
   Entonces la API responde 403
 ```
 
+### CA-AUD-07 · Límite de exportaciones
+
+**Issue:** plan de mejora, límites de peticiones · **Verifica:** BR-74
+
+```gherkin
+Escenario: La exportación número 11 de una hora responde 429
+  Dado que "aud.pedro" exportó 10 CSV en la última hora, entre documentos, expedientes y bitácora
+  Cuando exporta otro, de cualquier módulo, también del SIG
+  Entonces la respuesta es 429 con el código "DEMASIADAS_SOLICITUDES" y la cabecera Retry-After en segundos
+  Y puede seguir consultando los listados sin exportarlos
+  Y otro auditor puede seguir exportando
+```
+
 ---
 
 ## 19. Anulación (#27)
@@ -3290,16 +3329,16 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | BR-51 | Anulación: estados, permiso por alcance, motivo y comentario | CA-RBAC-07, CA-CFG-03, CA-EXP-04, CA-ANU-01, CA-ANU-02, CA-ANU-03, CA-ANU-04, CA-ANU-07, CA-ANU-08 | 9 |
 | BR-52 | Edición solo en DEVUELTO por quien quedó a cargo | CA-TIP-10, CA-RADM-12, CA-RADM-14, CA-TRA-10, CA-TRA-18, CA-TRA-19, CA-TRA-23 | 7 |
 | BR-60 | Permiso módulo + acción + alcance + alcance de oficina, sin nombres de rol | CA-INF-02, CA-RBAC-01, CA-RBAC-02, CA-RBAC-03, CA-RBAC-04, CA-RBAC-07, CA-RBAC-08, CA-CAT-02, CA-CAT-03, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-GEX-01, CA-GEX-05, CA-BIT-06, CA-ANU-04 | 16 |
-| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-AUT-06, CA-RBAC-02, CA-RBAC-05, CA-CFG-05, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-TRA-17, CA-GEX-05, CA-BIT-06, CA-AUD-03, CA-AUD-06, CA-ANU-03, CA-SIG-04 | 18 |
+| BR-61 | Denegado por defecto | CA-AUT-02, CA-AUT-03, CA-AUT-04, CA-AUT-05, CA-AUT-06, CA-RBAC-02, CA-RBAC-05, CA-CFG-05, CA-RVAL-07, CA-EXT-06, CA-TRA-11, CA-TRA-17, CA-GEX-05, CA-BIT-06, CA-AUD-03, CA-AUD-06, CA-ANU-03, CA-SIG-04, CA-AUT-10 | 19 |
 | BR-62 | Visibilidad, confidencialidad y 404 | CA-RBAC-03, CA-RBAC-09, CA-RADM-13, CA-SEG-01, CA-EXP-01, CA-EXP-02, CA-EXP-03, CA-GEX-02, CA-GEX-04, CA-SIG-06 | 10 |
 | BR-63 | Cambios de configuración y bloqueos en la bitácora | CA-AUT-07, CA-AUT-08, CA-RBAC-01, CA-RBAC-05, CA-RBAC-06, CA-RBAC-08, CA-CAT-02, CA-CFG-01, CA-CFG-05, CA-TIP-01, CA-TIP-04, CA-TIP-09, CA-TIP-12, CA-TIP-13, CA-EXT-01, CA-FLU-01, CA-FLU-04 | 17 |
-| BR-64 | Sin registro público; bloqueo por intentos fallidos y reinicio del contador | CA-AUT-06, CA-AUT-07, CA-AUT-08, CA-CFG-06 | 4 |
+| BR-64 | Sin registro público; bloqueo por intentos fallidos y reinicio del contador | CA-AUT-06, CA-AUT-07, CA-AUT-08, CA-CFG-06, CA-AUT-09 | 5 |
 | BR-65 | Los jefes solo ven su oficina (PROPIA frente a TODAS) | CA-RBAC-08, CA-RBAC-09, CA-GEX-04, CA-SIG-07 | 4 |
 | BR-70 | Bitácora en la misma transacción | CA-RBAC-01, CA-RBAC-06, CA-CAT-01, CA-CAT-05, CA-CFG-01, CA-CFG-02, CA-CFG-05, CA-RADM-01, CA-RADM-11, CA-RADM-12, CA-RADM-14, CA-EXT-08, CA-GEX-01, CA-GEX-02, CA-GEX-03, CA-BIT-01, CA-BIT-04, CA-AUD-02, CA-AUD-04, CA-ANU-01 | 20 |
 | BR-71 | Bitácora de solo inserción | CA-INF-02, CA-BIT-02 | 2 |
 | BR-72 | Cadena de hash | CA-BIT-03, CA-BIT-05, CA-BIT-08, CA-BIT-09 | 4 |
 | BR-73 | Verificación de integridad (AUDITORIA · VERIFICAR) | CA-BIT-04, CA-BIT-05, CA-BIT-06, CA-BIT-08, CA-BIT-09 | 5 |
-| BR-74 | Consulta, exportación CSV y registro de toda exportación | CA-AUD-01, CA-AUD-02, CA-AUD-03, CA-AUD-04 | 4 |
+| BR-74 | Consulta, exportación CSV y registro de toda exportación | CA-AUD-01, CA-AUD-02, CA-AUD-03, CA-AUD-04, CA-AUD-07 | 5 |
 | BR-75 | Sello diario como anclaje externo | CA-BIT-07, CA-BIT-08, CA-BIT-09 | 3 |
 | BR-80 | Indicadores solo de datos registrados | CA-SIG-01, CA-SIG-03, CA-SIG-04, CA-SIG-05, CA-SIG-06, CA-SIG-07, CA-SIG-08 | 7 |
 | BR-81 | Montos del SIG en B/., sin conversión | CA-SIG-01, CA-SIG-03, CA-SIG-05 | 3 |
@@ -3339,3 +3378,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.23 | 2026-12-14 | Sección 21: CA-CON-01 a 07, ediciones concurrentes con `If-Match` (`412` si la versión cambió, `428` si falta), del plan de mejora ([13](13-plan-de-mejora.md) fase 1). Se exigen CA-CON-01 a 05; CA-CON-06 se prueba en el servicio de documentos y CA-CON-07 en la pantalla de Administración |
 | 0.24 | 2026-12-14 | CA-AUD-05 y 06: estado de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4); se exigen |
 | 0.25 | 2026-12-14 | Pendientes del contrato ([13](13-plan-de-mejora.md)): CA-SEG-10 y 11 (filtros de valor y `orden` de la consulta), CA-EXT-09 (límite de extracciones) y CA-TIP-14 (esquema del formulario con `documentoId`) |
+| 0.26 | 2026-12-14 | CA-AUT-09, CA-AUT-10 y CA-AUD-07: límites de cambio de contraseña, general y de exportaciones ([06 §8.4](06-seguridad-rbac.md)) |

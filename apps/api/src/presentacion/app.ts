@@ -29,6 +29,12 @@ import type { Auth } from '../infraestructura/auth/crear-auth.js';
 import { csrf } from './middleware/csrf.js';
 import { ipCliente } from './middleware/ip-cliente.js';
 import { limiteAuth } from './middleware/limite-auth.js';
+import {
+  LIMITES,
+  crearLimitador,
+  limitePorUsuario,
+  type LimitesApi,
+} from './middleware/limite-usuario.js';
 import { crearRbac } from './middleware/rbac.js';
 import { sesion } from './middleware/sesion.js';
 import { crearRutasAuth } from './rutas/auth.js';
@@ -83,8 +89,11 @@ export function crearApp({
   confiarEnProxy = false,
   tiempoMaximoSaludMs = 2000,
   dirEstaticos,
+  limites,
 }: {
   verificadorBd: VerificadorBaseDatos;
+  /** Para pruebas: cambia alguno de los límites de peticiones de docs/06 §8.4. */
+  limites?: Partial<LimitesApi>;
   auth: Auth;
   perfiles: RepositorioPerfiles;
   /** Roles y permisos efectivos de quien hace la petición (docs/06 §6.1). */
@@ -178,12 +187,27 @@ export function crearApp({
   // `salud` es pública: se registra antes de exigir sesión y responde sin llegar a ese middleware.
   app.route('/api/v1/salud', crearRutasSalud(verificadorBd, tiempoMaximoSaludMs));
   app.use('/api/v1/*', sesion({ auth, perfiles }));
+  // Límites por usuario (docs/06 §8.4), en memoria: valen para una sola instancia de la API.
+  const limite = { ...LIMITES, ...limites };
+  app.use('/api/v1/*', limitePorUsuario(crearLimitador(limite.general)));
+  const contrasena = limitePorUsuario(crearLimitador(limite.contrasena));
+  const exportaciones = limitePorUsuario(crearLimitador(limite.exportaciones));
+  app.use('/api/v1/*', (c, next) => {
+    if (c.req.method === 'POST' && c.req.path === '/api/v1/sesion/contrasena') {
+      return contrasena(c, next);
+    }
+    if (c.req.method === 'GET' && c.req.path.endsWith('/exportar')) return exportaciones(c, next);
+    return next();
+  });
   app.route('/api/v1/sesion', crearRutasSesion(rbac, usuarios, configuracion));
   app.route('/api/v1', crearRutasUsuarios(rbac, usuarios));
   app.route('/api/v1', crearRutasSeguridad(rbac, seguridad));
   app.route('/api/v1', crearRutasCatalogos(rbac, catalogos, flujos));
   app.route('/api/v1', crearRutasTipos(rbac, tipos));
-  app.route('/api/v1', crearRutasExtraccion(rbac, extraccion, repositorioTipos));
+  app.route(
+    '/api/v1',
+    crearRutasExtraccion(rbac, extraccion, repositorioTipos, crearLimitador(limite.extraccion)),
+  );
   // La consulta va antes: `/exportar` no puede caer en `/:id`.
   app.route('/api/v1', crearRutasConsulta(rbac, consulta));
   app.route('/api/v1', crearRutasSig(rbac, sig));

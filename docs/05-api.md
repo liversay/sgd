@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.28"
+version: "0.29"
 date: 2026-12-14
 ---
 
@@ -118,7 +118,7 @@ Todos los errores usan la misma estructura:
 | 422 | `VALIDACION` | El cuerpo no cumple el esquema Zod (campos base o adicionales); siempre trae `detalles` | BR-13 a BR-20, BR-22 |
 | 422 | `REGLA_NEGOCIO` | Los datos son válidos pero violan una regla de dominio; siempre trae `regla` (p. ej. un PDF sin texto seleccionable, una oficina activa sin jefe) | BR-06, BR-08, BR-12, BR-15, BR-25, BR-30, BR-33, BR-35, BR-37, BR-38, BR-41, BR-42, BR-60… |
 | 428 | `PRECONDICION_REQUERIDA` | Un `PATCH` o `PUT` sin `If-Match` (§1, Concurrencia) | — |
-| 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, extracción de PDF, exportaciones) | — |
+| 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, cambio de contraseña, extracción de PDF, exportaciones y el general de `/api/v1`, [06 §8.4](06-seguridad-rbac.md)); trae `Retry-After` en segundos | — |
 | 500 | `ERROR_INTERNO` | Error no controlado; el detalle técnico solo va al log | — |
 | 503 | `SERVICIO_NO_DISPONIBLE` | Base de datos no disponible | — |
 
@@ -1128,3 +1128,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.26 | 2026-12-14 | `GET /auditoria/procesos` (estado del job de plazos y del sello) y log JSON de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4) |
 | 0.27 | 2026-12-14 | §2.2: `q` y los filtros de texto de documentos no distinguen tildes ni mayúsculas y usan índices trigrama ([13](13-plan-de-mejora.md) fase 5) |
 | 0.28 | 2026-12-14 | Se implementan los pendientes del contrato: `claseValor`, `fechaVencimientoDesde`/`Hasta` y `orden` en la consulta (§5.2, §5.3), el límite de `/extraer` (§5.5) y `documentoId` en `esquema-formulario` (§6.7). Las notas «Pendiente» pasan a «Detalles de la implementación» |
+| 0.29 | 2026-12-14 | §2: `429` también por el cambio de contraseña y por el límite general de `/api/v1` |
