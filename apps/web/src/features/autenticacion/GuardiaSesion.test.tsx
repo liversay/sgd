@@ -82,7 +82,7 @@ describe('GuardiaSesion', () => {
     expect(await botonCerrar()).toBeDefined();
   });
 
-  it('BR-61: al iniciar sesión se ve el estado del sistema y el botón de cierre', async () => {
+  it('BR-61: al iniciar sesión se ve el inicio y el botón de cierre', async () => {
     servidorConSesion(false);
     montar(<App />);
     await formulario();
@@ -94,14 +94,14 @@ describe('GuardiaSesion', () => {
     });
     fireEvent.click(await formulario());
 
-    expect(await screen.findByText('Base de datos: conectada')).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeDefined();
     expect(await botonCerrar()).toBeDefined();
   });
 
   it('CA-AUT-04: cerrar sesión llama a sign-out, limpia la caché y vuelve al formulario', async () => {
     const { estado } = servidorConSesion(true);
     const { cliente } = montar(<App />);
-    await screen.findByText('Base de datos: conectada');
+    await botonCerrar();
     cliente.setQueryData(['documentos'], ['secreto']);
 
     fireEvent.click(await botonCerrar());
@@ -109,7 +109,6 @@ describe('GuardiaSesion', () => {
     expect(await formulario()).toBeDefined();
     expect(estado.cierres).toBe(1);
     expect(cliente.getQueryData(['documentos'])).toBeUndefined();
-    expect(cliente.getQueryData(['salud'])).toBeUndefined();
     expect(cliente.getQueryData(['sesion'])).toBeNull();
   });
 

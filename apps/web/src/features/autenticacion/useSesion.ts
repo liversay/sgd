@@ -25,7 +25,7 @@ export function useSesion() {
     retry: false,
     // Siempre vencida: cada vuelta a la pestaña comprueba que la sesión siga valiendo (BR-61).
     staleTime: 0,
-    // El servidor puede estar en la red local: ver EstadoSistema.
+    // El servidor puede estar en la red local: sin esto, el navegador sin internet pausa la consulta.
     networkMode: 'always',
   });
 }

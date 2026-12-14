@@ -111,7 +111,8 @@ describe('PantallaInicio', () => {
   it('TEC: sin bandeja no pide el resumen ni ofrece registrar', async () => {
     const pedidas = servir();
     montar(<PantallaInicio secciones={SECCION('consulta')} verBandeja={false} />);
-    await screen.findByRole('heading', { name: 'Estado del sistema' });
+    await screen.findByRole('heading', { name: 'Hola, Ana', level: 1 });
+    expect(screen.queryByRole('heading', { name: 'Estado del sistema' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Su trabajo pendiente' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Registrar un documento' })).toBeNull();
     expect(pedidas).toEqual([]);

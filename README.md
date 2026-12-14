@@ -105,7 +105,7 @@ La arquitectura prevista está en [docs/02-arquitectura.md §6](docs/02-arquitec
    docker compose up --build
    ```
 
-4. Abrir <http://localhost:3000> e iniciar sesión con el administrador. La URL del navegador debe coincidir exactamente con una de `TRUSTED_ORIGINS`: con `127.0.0.1` o un nombre de la red local se responde `403`. Con Docker Desktop (y con `localhost` en Linux) todos los clientes llegan a la API con la IP de la puerta de enlace de Docker y comparten el límite de 5 inicios de sesión por minuto. Al entrar, la SPA muestra «Base de datos: conectada». La verificación de salud, pública, es `GET http://localhost:3000/api/v1/salud`. Antes de aceptar peticiones, el contenedor aplica las migraciones y crea el administrador (si ya existe, no cambia nada).
+4. Abrir <http://localhost:3000> e iniciar sesión con el administrador. La URL del navegador debe coincidir exactamente con una de `TRUSTED_ORIGINS`: con `127.0.0.1` o un nombre de la red local se responde `403`. Con Docker Desktop (y con `localhost` en Linux) todos los clientes llegan a la API con la IP de la puerta de enlace de Docker y comparten el límite de 5 inicios de sesión por minuto. La verificación de salud, pública, es `GET http://localhost:3000/api/v1/salud`. Antes de aceptar peticiones, el contenedor aplica las migraciones y crea el administrador (si ya existe, no cambia nada).
 
 5. Después de instalar, **vaciar `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD`** en `.env` y recrear el contenedor (`docker compose up -d`): así la contraseña no queda en el archivo ni en la configuración del contenedor. Además, un valor no válido que quede ahí impide arrancar.
 
