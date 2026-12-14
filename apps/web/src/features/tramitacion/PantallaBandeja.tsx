@@ -9,6 +9,7 @@ import { Pestanas } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
 import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
+import { SEMAFORO, estadoDe, fecha, irAInicio } from '@/lib/formato';
 import {
   documentoDeTramite,
   listarBandeja,
@@ -18,12 +19,6 @@ import {
 } from '@/lib/tramitacion-api';
 import { ETIQUETAS, PanelAccion } from './PanelAccion';
 
-const SEMAFORO: Record<string, { texto: string; variante: 'success' | 'warning' | 'destructive' }> =
-  {
-    EN_TIEMPO: { texto: 'En tiempo', variante: 'success' },
-    POR_VENCER: { texto: 'Por vencer', variante: 'warning' },
-    VENCIDO: { texto: 'Vencido', variante: 'destructive' },
-  };
 const ACCIONES: AccionTramite[] = [
   'aprobar',
   'rechazar',
@@ -46,11 +41,6 @@ const VISTAS: Record<VistaBandeja, string> = {
 
 const titulo = (e: ElementoBandeja) =>
   e.categoria === 'VALOR' ? (e.tercero?.razonSocial ?? '') : (e.asunto ?? '');
-const fecha = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString('es-PA', { timeZone: 'America/Panama', dateStyle: 'medium' })
-    : '—';
-
 /** Bandejas de lo que espera una acción del usuario y panel de acciones del documento (BR-35, BR-36, BR-41). */
 export function PantallaBandeja() {
   const puede = usePermiso();
@@ -88,10 +78,7 @@ export function PantallaBandeja() {
     <Pagina
       titulo="Bandeja"
       descripcion="Los documentos que esperan una acción suya o de su oficina."
-      migas={[
-        { texto: 'Inicio', alIr: () => (window.location.hash = '#/inicio') },
-        { texto: 'Bandeja' },
-      ]}
+      migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Bandeja' }]}
     >
       <Pestanas
         etiqueta="Categoría de documentos"
@@ -138,7 +125,12 @@ export function PantallaBandeja() {
             >
               <ListaResumen
                 filas={[
-                  ['Estado', detalle.data.estado],
+                  [
+                    'Estado',
+                    <Badge key="e" variant={estadoDe(detalle.data.estado).variante}>
+                      {estadoDe(detalle.data.estado).texto}
+                    </Badge>,
+                  ],
                   [
                     'Etapa',
                     detalle.data.etapaActual

@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ESTADOS_DOCUMENTO, SEMAFOROS, type CategoriaDocumento } from '@sgd/shared';
+import { Pagina } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Campo } from '@/components/ui/campo';
+import { EstadoCarga, EstadoError, EstadosConsulta } from '@/components/ui/estados';
+import { Input, Select } from '@/components/ui/input';
+import { Paginacion, Pestanas } from '@/components/ui/navegacion';
+import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
   consultarDocumentos,
@@ -14,13 +20,12 @@ import {
   type FilaConsulta,
   type FiltroConsulta,
 } from '@/lib/consulta-api';
+import { SEMAFORO, estadoDe, fecha, fechaHora, irAInicio } from '@/lib/formato';
+import { maximo, patron, validar } from '@/lib/validacion';
 
-const selector =
-  'border-input h-9 rounded-md border bg-transparent px-2 text-sm focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none';
-const SEMAFORO: Record<string, string> = {
-  EN_TIEMPO: 'En tiempo',
-  POR_VENCER: 'Por vencer',
-  VENCIDO: 'Vencido',
+const NOMBRE_CATEGORIA: Record<CategoriaDocumento, string> = {
+  ADMINISTRATIVO: 'Administrativos',
+  VALOR: 'De valor',
 };
 const ACCION: Record<string, string> = {
   REGISTRAR: 'Registrado',
@@ -32,8 +37,6 @@ const ACCION: Record<string, string> = {
   ARCHIVAR: 'Archivado',
   ANULAR: 'Anulado',
 };
-const fecha = (iso: string) =>
-  new Date(iso).toLocaleString('es-PA', { timeZone: 'America/Panama' });
 const titulo = (f: FilaConsulta) =>
   f.categoria === 'VALOR' ? (f.tercero?.razonSocial ?? '') : (f.asunto ?? '');
 
@@ -46,6 +49,8 @@ export function PantallaConsulta() {
   const [categoria, setCategoria] = useState<CategoriaDocumento>(categorias[0] ?? 'ADMINISTRATIVO');
   const [borrador, setBorrador] = useState<FiltroConsulta>({});
   const [filtro, setFiltro] = useState<FiltroConsulta>({});
+  const [errores, setErrores] = useState<Errores>({});
+  const [intento, setIntento] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
 
@@ -54,19 +59,21 @@ export function PantallaConsulta() {
     queryFn: () => consultarDocumentos(categoria, filtro, pagina),
     retry: false,
   });
-  const seguimiento = useQuery({
-    queryKey: ['seguimiento', categoria, seleccionado],
-    queryFn: () => seguimientoDe(categoria, seleccionado!),
-    enabled: seleccionado !== null,
-  });
-  const linea = useQuery({
-    queryKey: ['linea-tiempo', categoria, seleccionado],
-    queryFn: () => lineaDeTiempo(categoria, seleccionado!),
-    enabled: seleccionado !== null,
-  });
 
   const buscar = (e: FormEvent) => {
     e.preventDefault();
+    const encontrados = validar(
+      { 'filtro-numero': borrador.numero ?? '', 'filtro-texto': borrador.q ?? '' },
+      {
+        'filtro-numero': [
+          patron(/^[A-Za-z0-9-]*$/, 'El número solo lleva letras, dígitos y guiones'),
+        ],
+        'filtro-texto': [maximo(200, 'El texto de búsqueda no puede pasar de 200 caracteres')],
+      },
+    );
+    setErrores(encontrados);
+    setIntento((n) => n + 1);
+    if (Object.keys(encontrados).length > 0) return;
     setFiltro(borrador);
     setPagina(1);
     setSeleccionado(null);
@@ -78,194 +85,314 @@ export function PantallaConsulta() {
   };
   const cambio = (campo: keyof FiltroConsulta, valor: string) =>
     setBorrador({ ...borrador, [campo]: valor });
-  const paginacion = lista.data?.paginacion;
-  const s = seguimiento.data;
+  const limpiar = () => {
+    setBorrador({});
+    setFiltro({});
+    setErrores({});
+    setPagina(1);
+    setSeleccionado(null);
+  };
 
   return (
-    <section aria-labelledby="titulo-consulta" className="flex flex-col gap-4">
-      <h2 id="titulo-consulta" className="text-xl font-semibold">
-        Consulta de documentos
-      </h2>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Categoría a consultar">
-        {categorias.map((c) => (
-          <Button
-            key={c}
-            variant={categoria === c ? 'default' : 'outline'}
-            onClick={() => cambiarCategoria(c)}
+    <Pagina
+      titulo="Consulta de documentos"
+      descripcion="Busque un documento, vea dónde está, quién responde y cuánto plazo le queda."
+      migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Consulta' }]}
+    >
+      <Pestanas
+        etiqueta="Categoría a consultar"
+        pestanas={categorias.map((c) => ({ id: c.toLowerCase(), etiqueta: NOMBRE_CATEGORIA[c] }))}
+        activa={categoria.toLowerCase()}
+        alCambiar={(id) => cambiarCategoria(id.toUpperCase() as CategoriaDocumento)}
+      >
+        <div className="flex flex-col gap-5">
+          <ResumenErrores errores={errores} version={intento} />
+          <form
+            onSubmit={buscar}
+            noValidate
+            aria-label="Filtros"
+            className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            {c === 'VALOR' ? 'De valor' : 'Administrativos'}
-          </Button>
-        ))}
-      </div>
+            <Campo id="filtro-numero" etiqueta="Número" error={errores['filtro-numero']}>
+              {(p) => (
+                <Input
+                  {...p}
+                  value={borrador.numero ?? ''}
+                  onChange={(e) => cambio('numero', e.target.value)}
+                />
+              )}
+            </Campo>
+            <Campo id="filtro-texto" etiqueta="Texto" error={errores['filtro-texto']}>
+              {(p) => (
+                <Input
+                  {...p}
+                  value={borrador.q ?? ''}
+                  onChange={(e) => cambio('q', e.target.value)}
+                />
+              )}
+            </Campo>
+            <Campo id="filtro-estado" etiqueta="Estado">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={borrador.estado ?? ''}
+                  onChange={(e) => cambio('estado', e.target.value)}
+                >
+                  <option value="">Todos</option>
+                  {ESTADOS_DOCUMENTO.map((x) => (
+                    <option key={x} value={x}>
+                      {estadoDe(x).texto}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <Campo id="filtro-semaforo" etiqueta="Semáforo">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={borrador.semaforo ?? ''}
+                  onChange={(e) => cambio('semaforo', e.target.value)}
+                >
+                  <option value="">Todos</option>
+                  {SEMAFOROS.map((x) => (
+                    <option key={x} value={x}>
+                      {SEMAFORO[x]!.texto}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
+            <div className="flex flex-wrap gap-3 lg:col-span-4">
+              <Button type="submit">Buscar</Button>
+              <Button variant="secondary" onClick={limpiar}>
+                Limpiar filtros
+              </Button>
+              {puede('SEGUIMIENTO', 'EXPORTAR', categoria) && (
+                <Button
+                  variant="secondary"
+                  onClick={() => window.open(rutaExportacion(categoria, filtro))}
+                >
+                  Exportar CSV
+                </Button>
+              )}
+            </div>
+          </form>
 
-      <form onSubmit={buscar} aria-label="Filtros" className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Número
-          <Input
-            aria-label="Número"
-            value={borrador.numero ?? ''}
-            onChange={(e) => cambio('numero', e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Texto
-          <Input
-            aria-label="Texto"
-            value={borrador.q ?? ''}
-            onChange={(e) => cambio('q', e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Estado
-          <select
-            className={selector}
-            aria-label="Estado"
-            value={borrador.estado ?? ''}
-            onChange={(e) => cambio('estado', e.target.value)}
+          <EstadosConsulta
+            consulta={lista}
+            vacio={(d) => d.datos.length === 0}
+            textoVacio="No hay documentos que coincidan."
+            textoCarga="Buscando documentos…"
           >
-            <option value="">Todos</option>
-            {ESTADOS_DOCUMENTO.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Semáforo
-          <select
-            className={selector}
-            aria-label="Semáforo"
-            value={borrador.semaforo ?? ''}
-            onChange={(e) => cambio('semaforo', e.target.value)}
-          >
-            <option value="">Todos</option>
-            {SEMAFOROS.map((x) => (
-              <option key={x} value={x}>
-                {SEMAFORO[x]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button type="submit">Buscar</Button>
-        {puede('SEGUIMIENTO', 'EXPORTAR', categoria) && (
-          <Button variant="outline" onClick={() => window.open(rutaExportacion(categoria, filtro))}>
-            Exportar CSV
-          </Button>
-        )}
-      </form>
+            {(d) => (
+              <>
+                <p aria-live="polite" className="text-muted-foreground">
+                  {d.paginacion.total} documento(s) encontrados.
+                </p>
+                <TablaResultados filas={d.datos} alAbrir={setSeleccionado} />
+                <Paginacion
+                  pagina={d.paginacion.pagina}
+                  totalPaginas={d.paginacion.totalPaginas}
+                  alCambiar={setPagina}
+                />
+              </>
+            )}
+          </EstadosConsulta>
 
-      {lista.isError && (
-        <p role="alert" className="text-destructive">
-          {lista.error.message}
-        </p>
-      )}
-      {lista.data && lista.data.datos.length === 0 && (
-        <p className="text-muted-foreground">No hay documentos que coincidan.</p>
-      )}
-      <ul className="flex flex-col gap-2">
-        {lista.data?.datos.map((f) => (
-          <li key={f.id}>
-            <Card className="py-3">
-              <CardContent className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-col">
-                  <strong>{f.numero}</strong>
-                  <span className="text-muted-foreground text-sm">
-                    {f.tipo.nombre} · {titulo(f)} · {f.estado}
-                    {f.areaActual ? ` · ${f.areaActual.nombre}` : ''}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {f.semaforo && (
-                    <Badge variant={f.semaforo === 'VENCIDO' ? 'destructive' : 'secondary'}>
-                      {SEMAFORO[f.semaforo]}
-                    </Badge>
-                  )}
-                  <Button
-                    variant="outline"
-                    aria-label={`Ver seguimiento de ${f.numero}`}
-                    onClick={() => setSeleccionado(f.id)}
-                  >
-                    Seguimiento
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </li>
+          {seleccionado && (
+            <Seguimiento
+              key={seleccionado}
+              categoria={categoria}
+              id={seleccionado}
+              alCerrar={() => setSeleccionado(null)}
+            />
+          )}
+        </div>
+      </Pestanas>
+    </Pagina>
+  );
+}
+
+function TablaResultados({
+  filas,
+  alAbrir,
+}: {
+  filas: FilaConsulta[];
+  alAbrir: (id: string) => void;
+}) {
+  const {
+    orden,
+    alternar,
+    filas: ordenadas,
+  } = useOrden(filas, (f, k) =>
+    k === 'asunto'
+      ? titulo(f)
+      : k === 'vence'
+        ? f.oficinaVenceEn
+        : k === 'estado'
+          ? f.estado
+          : f.numero,
+  );
+  return (
+    <Tabla titulo="Documentos encontrados">
+      <thead>
+        <tr>
+          <ThOrdenable clave="numero" orden={orden} alOrdenar={alternar}>
+            Número
+          </ThOrdenable>
+          <Th>Tipo</Th>
+          <ThOrdenable clave="asunto" orden={orden} alOrdenar={alternar}>
+            Asunto o tercero
+          </ThOrdenable>
+          <ThOrdenable clave="estado" orden={orden} alOrdenar={alternar}>
+            Estado
+          </ThOrdenable>
+          <Th>Oficina</Th>
+          <ThOrdenable clave="vence" orden={orden} alOrdenar={alternar}>
+            Plazo
+          </ThOrdenable>
+          <Th>
+            <span className="sr-only">Acciones</span>
+          </Th>
+        </tr>
+      </thead>
+      <tbody>
+        {ordenadas.map((f) => (
+          <tr key={f.id}>
+            <Td className="font-bold">{f.numero}</Td>
+            <Td>{f.tipo.nombre}</Td>
+            <Td>{titulo(f)}</Td>
+            <Td>
+              <Badge variant={estadoDe(f.estado).variante}>{estadoDe(f.estado).texto}</Badge>
+            </Td>
+            <Td>{f.areaActual?.nombre ?? '—'}</Td>
+            <Td>
+              {f.semaforo && (
+                <Badge variant={SEMAFORO[f.semaforo]!.variante}>
+                  {SEMAFORO[f.semaforo]!.texto}
+                </Badge>
+              )}
+              <span className="text-muted-foreground block text-sm">{fecha(f.oficinaVenceEn)}</span>
+            </Td>
+            <Td>
+              <Button
+                variant="secondary"
+                tamano="compacto"
+                aria-label={`Ver seguimiento de ${f.numero}`}
+                onClick={() => alAbrir(f.id)}
+              >
+                Seguimiento
+              </Button>
+            </Td>
+          </tr>
         ))}
-      </ul>
-      {paginacion && paginacion.totalPaginas > 1 && (
-        <div className="flex items-center gap-2" role="navigation" aria-label="Páginas">
-          <Button variant="outline" disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
-            Anterior
-          </Button>
-          <span className="text-sm">
-            Página {paginacion.pagina} de {paginacion.totalPaginas}
-          </span>
-          <Button
-            variant="outline"
-            disabled={pagina >= paginacion.totalPaginas}
-            onClick={() => setPagina(pagina + 1)}
-          >
-            Siguiente
-          </Button>
+      </tbody>
+    </Tabla>
+  );
+}
+
+function Seguimiento({
+  categoria,
+  id,
+  alCerrar,
+}: {
+  categoria: CategoriaDocumento;
+  id: string;
+  alCerrar: () => void;
+}) {
+  const seguimiento = useQuery({
+    queryKey: ['seguimiento', categoria, id],
+    queryFn: () => seguimientoDe(categoria, id),
+    retry: false,
+  });
+  const linea = useQuery({
+    queryKey: ['linea-tiempo', categoria, id],
+    queryFn: () => lineaDeTiempo(categoria, id),
+    retry: false,
+  });
+
+  if (seguimiento.isPending) return <EstadoCarga texto="Cargando el seguimiento…" />;
+  if (seguimiento.isError) return <EstadoError mensaje={seguimiento.error.message} />;
+  const s = seguimiento.data;
+  return (
+    <PanelDetalle
+      titulo={s.documento.numero}
+      aria-label={`Seguimiento de ${s.documento.numero}`}
+      alCerrar={alCerrar}
+    >
+      <ListaResumen
+        filas={[
+          [
+            'Estado',
+            <Badge key="e" variant={estadoDe(s.estado).variante}>
+              {estadoDe(s.estado).texto}
+            </Badge>,
+          ],
+          [
+            'Etapa',
+            s.etapa
+              ? `Etapa ${s.etapa.orden}: ${s.etapa.nombre}`
+              : s.conElRegistrador
+                ? 'Con el registrador'
+                : '—',
+          ],
+          ['Oficina', s.areaActual?.nombre ?? '—'],
+          ['Vence', fecha(s.oficinaVenceEn)],
+        ]}
+      />
+      {s.responsables.length > 0 && (
+        <p>Responde: {s.responsables.map((r) => r.nombreCompleto).join(', ')}</p>
+      )}
+      {s.tiempoEnOficina && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p>
+            {s.tiempoEnOficina.diasHabiles} de {s.tiempoEnOficina.plazoDias} días hábiles (
+            {s.tiempoEnOficina.porcentaje} %)
+          </p>
+          {s.semaforo && (
+            <Badge variant={SEMAFORO[s.semaforo]!.variante}>{SEMAFORO[s.semaforo]!.texto}</Badge>
+          )}
         </div>
       )}
-
-      {seleccionado && seguimiento.isError && (
-        <p role="alert" className="text-destructive">
-          {seguimiento.error.message}
-        </p>
+      {s.recorrido.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-lg">Recorrido por el flujo</h4>
+          <ol className="flex flex-wrap gap-2" aria-label="Recorrido por el flujo">
+            {s.recorrido.map((e) => (
+              <li key={e.orden}>
+                <Badge
+                  variant={
+                    e.estado === 'actual'
+                      ? 'default'
+                      : e.estado === 'completada'
+                        ? 'success'
+                        : 'secondary'
+                  }
+                >
+                  {e.orden}. {e.nombre} ({e.estado})
+                </Badge>
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
-      {seleccionado && s && (
-        <Card aria-label={`Seguimiento de ${s.documento.numero}`}>
-          <CardContent className="flex flex-col gap-3">
-            <h3 className="font-semibold">{s.documento.numero}</h3>
-            <p className="text-sm">
-              {s.estado}
-              {s.etapa ? ` · Etapa ${s.etapa.orden}: ${s.etapa.nombre}` : ''}
-              {s.areaActual ? ` · ${s.areaActual.nombre}` : ''}
-              {s.conElRegistrador ? ' · Con el registrador' : ''}
-            </p>
-            {s.responsables.length > 0 && (
-              <p className="text-muted-foreground text-sm">
-                Responde: {s.responsables.map((r) => r.nombreCompleto).join(', ')}
-              </p>
-            )}
-            {s.tiempoEnOficina && (
-              <p className="text-sm">
-                {s.tiempoEnOficina.diasHabiles} de {s.tiempoEnOficina.plazoDias} días hábiles (
-                {s.tiempoEnOficina.porcentaje} %)
-                {s.semaforo ? ` · ${SEMAFORO[s.semaforo]}` : ''}
-              </p>
-            )}
-            {s.recorrido.length > 0 && (
-              <ol className="flex flex-wrap gap-2" aria-label="Recorrido por el flujo">
-                {s.recorrido.map((e) => (
-                  <li key={e.orden}>
-                    <Badge variant={e.estado === 'actual' ? 'default' : 'secondary'}>
-                      {e.orden}. {e.nombre} ({e.estado})
-                    </Badge>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <h4 className="font-medium">Línea de tiempo</h4>
-            <ol className="flex flex-col gap-1 text-sm" aria-label="Línea de tiempo">
-              {linea.data?.map((x, i) => (
-                <li key={`${x.ocurridoEn}-${i}`}>
-                  {fecha(x.ocurridoEn)} · {ACCION[x.accion] ?? x.accion}
-                  {x.expediente ? ` (${x.expediente.codigo}, ${x.expediente.relacion})` : ''}
-                  {x.usuario ? ` · ${x.usuario.nombreCompleto}` : ''}
-                  {x.etapa ? ` · Etapa ${x.etapa.orden}` : ''}
-                  {x.motivo ? ` · ${x.motivo.descripcion}` : ''}
-                  {x.comentario ? ` · «${x.comentario}»` : ''}
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-      )}
-    </section>
+      <h4 className="text-lg">Línea de tiempo</h4>
+      {linea.isPending && <EstadoCarga texto="Cargando la línea de tiempo…" />}
+      {linea.isError && <EstadoError mensaje={linea.error.message} />}
+      <ol className="border-border flex flex-col border-l-4" aria-label="Línea de tiempo">
+        {linea.data?.map((x, i) => (
+          <li key={`${x.ocurridoEn}-${i}`} className="py-2 pl-4">
+            <span className="text-muted-foreground block text-sm">{fechaHora(x.ocurridoEn)}</span>
+            {ACCION[x.accion] ?? x.accion}
+            {x.expediente ? ` (${x.expediente.codigo}, ${x.expediente.relacion})` : ''}
+            {x.usuario ? ` · ${x.usuario.nombreCompleto}` : ''}
+            {x.etapa ? ` · Etapa ${x.etapa.orden}` : ''}
+            {x.motivo ? ` · ${x.motivo.descripcion}` : ''}
+            {x.comentario ? ` · «${x.comentario}»` : ''}
+          </li>
+        ))}
+      </ol>
+    </PanelDetalle>
   );
 }
