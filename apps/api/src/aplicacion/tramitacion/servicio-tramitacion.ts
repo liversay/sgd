@@ -5,7 +5,13 @@ import {
   type EstadoDocumento,
 } from '@sgd/shared';
 import { calcularVencimiento } from '../../dominio/documentos/plazo.js';
-import { etapaAplica, siguienteEtapa } from '../../dominio/documentos/tramitacion.js';
+import { etapaAplica, siguienteEtapa } from '../../dominio/tramitacion/etapas.js';
+import { transicionInvalida, type AccionDeTramite } from '../../dominio/tramitacion/estados.js';
+import { primerCampoFaltante, validarComentario } from '../../dominio/tramitacion/requisitos.js';
+import {
+  leCorrespondeLaEtapa,
+  tieneACargoElDevuelto,
+} from '../../dominio/tramitacion/responsable.js';
 import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import type { Bitacora, Transaccion, UnidadDeTrabajo } from '../bitacora/puertos.js';
@@ -64,8 +70,7 @@ export type MovimientoPresentado = {
 
 export type ResultadoAccion = { documento: DocumentoDetalle; movimiento: MovimientoPresentado };
 
-type PermisoAccion =
-  'APROBAR' | 'RECHAZAR' | 'DEVOLVER' | 'REENVIAR' | 'REASIGNAR' | 'ARCHIVAR' | 'ANULAR';
+type PermisoAccion = AccionDeTramite;
 
 /** Tope de filas que se leen antes de filtrar por permisos y paginar la bandeja. */
 const TOPE_BANDEJA = 500;
@@ -77,33 +82,6 @@ const detalle = (campo: string, codigo: string, mensaje: string, regla?: string)
   mensaje,
   ...(regla ? { regla } : {}),
 });
-
-/** El valor de una clave de `camposRequeridos`: columna base (BR-20) o campo adicional. */
-function valorDeCampo(doc: DocumentoDetalle, clave: string): unknown {
-  switch (clave) {
-    case 'remitente':
-      return doc.remitente;
-    case 'destinatario':
-      return doc.destinatario;
-    case 'asunto':
-      return doc.asunto;
-    case 'monto':
-      return doc.monto;
-    case 'tercero_id':
-      return doc.terceroId;
-    case 'subtipo_documento_id':
-      return doc.subtipoDocumentoId;
-    case 'descripcion':
-      return doc.descripcion;
-    case 'fecha_vencimiento':
-      return doc.fechaVencimiento;
-    default:
-      return doc.datosExtra[clave];
-  }
-}
-
-const vacio = (v: unknown) =>
-  v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 
 export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   const { unidadDeTrabajo, documentos, tramitacion, reloj, nuevoId } = deps;
@@ -135,9 +113,6 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     /** Para la bitácora. */
     despues: Record<string, string | number | boolean | null>;
   };
-
-  const esTerminal = (e: EstadoDocumento) =>
-    e === 'FINALIZADO' || e === 'RECHAZADO' || e === 'ARCHIVADO' || e === 'ANULADO';
 
   const terminal = (estado: EstadoDocumento): CambioDeTramite => ({
     estado,
@@ -172,10 +147,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   function exigeActuarEnEtapa(c: Contexto): EtapaDeTramite {
     if (!c.etapa) throw new ErrorDeTransicion('BR-35', 'El documento no está en una etapa.');
     const { doc, etapa, actor } = c;
-    const autorizado = doc.responsableUsuarioId
-      ? doc.responsableUsuarioId === actor.usuarioId
-      : actor.areaId === etapa.areaId && actor.rolesIds.includes(etapa.rolId);
-    if (!autorizado) {
+    if (!leCorrespondeLaEtapa(doc.responsableUsuarioId, etapa, actor)) {
       throw new ErrorSinPermiso(
         'No le corresponde actuar sobre la etapa actual de este documento.',
       );
@@ -200,42 +172,33 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     return motivo;
   };
 
-  const comentarioDe = (entrada: Record<string, unknown>) =>
-    typeof entrada.comentario === 'string' && entrada.comentario.trim()
-      ? entrada.comentario.trim()
-      : null;
-
   /** Toda acción de trámite exige un comentario de al menos {@link MIN_COMENTARIO} caracteres. */
-  const exigeComentario = (comentario: string | null, sujeto: string) => {
-    if (!comentario) {
+  const exigeComentario = (entrada: unknown, sujeto: string) => {
+    const c = validarComentario(entrada);
+    if (c.ok) return c.texto;
+    if (c.codigo === 'requerido') {
       throw new ErrorDeValidacion(
         [detalle('comentario', 'requerido', `${sujeto} exige un comentario.`)],
         `${sujeto} exige un comentario`,
       );
     }
-    if (comentario.length < MIN_COMENTARIO) {
-      throw new ErrorDeValidacion(
-        [
-          detalle(
-            'comentario',
-            'muy_corto',
-            `El comentario debe tener al menos ${MIN_COMENTARIO} caracteres.`,
-          ),
-        ],
-        `${sujeto} exige un comentario de al menos ${MIN_COMENTARIO} caracteres`,
-      );
-    }
-    return comentario;
+    throw new ErrorDeValidacion(
+      [
+        detalle(
+          'comentario',
+          'muy_corto',
+          `El comentario debe tener al menos ${MIN_COMENTARIO} caracteres.`,
+        ),
+      ],
+      `${sujeto} exige un comentario de al menos ${MIN_COMENTARIO} caracteres`,
+    );
   };
 
   async function aprobar(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
     const etapa = exigeActuarEnEtapa(c);
-    const comentario = exigeComentario(comentarioDe(entrada), 'La aprobación');
-    for (const clave of etapa.camposRequeridos) {
-      if (vacio(valorDeCampo(c.doc, clave))) {
-        throw new ErrorDeRegla('BR-33', `Falta el campo requerido ${clave}`);
-      }
-    }
+    const comentario = exigeComentario(entrada.comentario, 'La aprobación');
+    const falta = primerCampoFaltante(c.doc, etapa.camposRequeridos);
+    if (falta) throw new ErrorDeRegla('BR-33', `Falta el campo requerido ${falta}`);
     const siguiente = siguienteEtapa(c.flujo.etapas, c.flujo.umbrales, c.doc.monto, etapa.orden);
     if (!siguiente) {
       return {
@@ -291,7 +254,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   async function rechazar(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
     const etapa = exigeActuarEnEtapa(c);
     const motivo = await motivoDe(c, entrada, 'RECHAZO', 'El rechazo');
-    const comentario = exigeComentario(comentarioDe(entrada), 'El rechazo');
+    const comentario = exigeComentario(entrada.comentario, 'El rechazo');
     return {
       cambio: terminal('RECHAZADO'),
       movimiento: movimientoBase(etapa, 'RECHAZAR', 'RECHAZADO', comentario, {
@@ -305,7 +268,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   async function devolver(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
     const etapa = exigeActuarEnEtapa(c);
     const motivo = await motivoDe(c, entrada, 'DEVOLUCION', 'La devolución');
-    const comentario = exigeComentario(comentarioDe(entrada), 'La devolución');
+    const comentario = exigeComentario(entrada.comentario, 'La devolución');
     if (!('etapaDestinoId' in entrada) || entrada.etapaDestinoId === undefined) {
       throw new ErrorDeValidacion(
         [detalle('etapaDestinoId', 'requerido', 'La devolución exige un destino.')],
@@ -371,13 +334,8 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   }
 
   /** ¿Le toca el documento devuelto al usuario? (BR-35, BR-41, BR-52). */
-  function aCargo(doc: DocumentoDetalle, actor: ActorDocumento, puedeEditar: boolean): boolean {
-    if (doc.responsableUsuarioId) return doc.responsableUsuarioId === actor.usuarioId;
-    if (!doc.etapaActual) return puedeEditar && actor.areaId === doc.areaOrigenId;
-    return (
-      actor.areaId === doc.etapaActual.areaId && actor.rolesIds.includes(doc.etapaActual.rolId)
-    );
-  }
+  const aCargo = (doc: DocumentoDetalle, actor: ActorDocumento, puedeEditar: boolean) =>
+    tieneACargoElDevuelto(doc, doc.etapaActual, actor, puedeEditar);
 
   async function reenviar(
     c: Contexto,
@@ -388,7 +346,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     if (!aCargo(c.doc, c.actor, puedeEditar)) {
       throw new ErrorSinPermiso('El documento no está a su cargo.');
     }
-    const comentario = exigeComentario(comentarioDe(entrada), 'El reenvío');
+    const comentario = exigeComentario(entrada.comentario, 'El reenvío');
     // Entra en la etapa de destino, o en la primera que aplique si venía de la oficina de origen;
     // si la de destino era una adicional que ya no aplica, en la siguiente que aplique (BR-38).
     const previa = c.etapa;
@@ -419,7 +377,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     if (jefe !== actor.usuarioId) {
       throw new ErrorSinPermiso('Solo el jefe de la oficina actual puede asignar el documento.');
     }
-    const comentario = exigeComentario(comentarioDe(entrada), 'La reasignación');
+    const comentario = exigeComentario(entrada.comentario, 'La reasignación');
     const destinoId = entrada.usuarioDestinoId;
     const destino =
       typeof destinoId === 'string'
@@ -492,7 +450,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
    */
   async function anular(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
     const motivo = await motivoDe(c, entrada, 'ANULACION', 'La anulación');
-    const comentario = exigeComentario(comentarioDe(entrada), 'La anulación');
+    const comentario = exigeComentario(entrada.comentario, 'La anulación');
     return {
       cambio: terminal('ANULADO'),
       movimiento: movimientoBase(c.etapa, 'ANULAR', 'ANULADO', comentario, { motivoId: motivo.id }),
@@ -502,7 +460,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
   }
 
   function archivar(c: Contexto, entrada: Record<string, unknown>): Resultado {
-    const comentario = exigeComentario(comentarioDe(entrada), 'El archivo');
+    const comentario = exigeComentario(entrada.comentario, 'El archivo');
     return {
       cambio: terminal('ARCHIVADO'),
       movimiento: movimientoBase(null, 'ARCHIVAR', 'ARCHIVADO', comentario),
@@ -521,16 +479,6 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
         (actor.areaId !== null &&
           (actor.areaId === doc.areaActualId || actor.areaId === doc.areaOrigenId)),
     }) as const;
-
-  const ESTADO_ORIGEN: Record<PermisoAccion, EstadoDocumento[]> = {
-    APROBAR: ['EN_TRAMITE'],
-    RECHAZAR: ['EN_TRAMITE'],
-    DEVOLVER: ['EN_TRAMITE'],
-    REENVIAR: ['DEVUELTO'],
-    REASIGNAR: ['EN_TRAMITE', 'DEVUELTO'],
-    ARCHIVAR: ['FINALIZADO'],
-    ANULAR: ['EN_TRAMITE', 'DEVUELTO'],
-  };
 
   async function ejecutar(
     accion: PermisoAccion,
@@ -557,16 +505,8 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       await tramitacion.bloquearTx(tx, id);
       const doc = await documentos.detalleTx(tx, id);
       if (!doc) throw new ErrorNoEncontrado('El documento no existe.');
-      if (!ESTADO_ORIGEN[accion].includes(doc.estado)) {
-        throw new ErrorDeTransicion(
-          'BR-40',
-          accion === 'ANULAR' && doc.estado === 'FINALIZADO'
-            ? 'Un documento finalizado no se puede anular'
-            : esTerminal(doc.estado) && doc.estado !== 'FINALIZADO'
-              ? `El documento está ${doc.estado} y es un estado terminal.`
-              : `La acción no se puede hacer con el documento en estado ${doc.estado}.`,
-        );
-      }
+      const invalida = transicionInvalida(accion, doc.estado);
+      if (invalida) throw new ErrorDeTransicion('BR-40', invalida);
       const flujo = doc.flujoId ? await tramitacion.flujoTx(tx, doc.flujoId) : null;
       if (!flujo) throw new ErrorDeTransicion('BR-30', 'El documento no tiene un flujo.');
       const ahora = reloj.ahora();
@@ -700,9 +640,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     const acciones: string[] = [];
     const etapa = doc.etapaActual;
     const lePertenece = etapa
-      ? doc.responsableUsuarioId
-        ? doc.responsableUsuarioId === actor.usuarioId
-        : actor.areaId === etapa.areaId && actor.rolesIds.includes(etapa.rolId)
+      ? leCorrespondeLaEtapa(doc.responsableUsuarioId, etapa, actor)
       : false;
     if (doc.estado === 'EN_TRAMITE' && lePertenece) {
       for (const a of ['APROBAR', 'RECHAZAR', 'DEVOLVER'] as const) if (puede(a)) acciones.push(a);

@@ -2,7 +2,7 @@
 
 | Versión | Fecha | Estado |
 | --- | --- | --- |
-| 0.6 | 2026-12-14 | Fases 1 a 5 hechas |
+| 0.7 | 2026-12-14 | Las seis fases hechas |
 
 Este plan sale de una revisión completa de la aplicación cuando el backlog M0–M4 ya estaba cerrado. En ese momento, el typecheck pasaba limpio, las 839 pruebas unitarias y web estaban en verde y `pnpm audit --prod` no encontraba vulnerabilidades. El plan no agrega funciones nuevas: corrige diferencias con la especificación y prepara el sistema para crecer.
 
@@ -48,3 +48,4 @@ Al poner la documentación al día (fase 2) aparecieron diferencias entre el con
 | 0.4 | 2026-12-14 | Fase 3 hecha: cada sección se carga con `React.lazy` (el script inicial baja de 166 a 132 KB con gzip); consultas vigentes 30 s, sin reintentos en 4xx y vencidas tras cada edición guardada; presupuesto de tamaño en el job `build` ([10 §7.1](10-estrategia-de-pruebas.md)) |
 | 0.5 | 2026-12-14 | Fase 4 hecha, con un ajuste: en lugar de pino, un registro JSON propio (`infraestructura/registro-json.ts`) solo para los procesos automáticos, que no tienen `X-Request-Id`. Los logs de las peticiones ya llevan ese identificador y conservan su formato, que [06](06-seguridad-rbac.md) y las pruebas fijan. Un monitor anota cada ejecución del job de plazos y del sello; `GET /auditoria/procesos` y la pantalla de Auditoría muestran su estado (CA-AUD-05 y 06) |
 | 0.6 | 2026-12-14 | Fase 5 hecha: migración `0013` con `pg_trgm`, `unaccent`, la función `sgd_normalizar` e índices trigrama sobre número, asunto, descripción, remitente y destinatario; la consulta, la bandeja y la exportación de documentos buscan sin tildes ni mayúsculas ([04 §3.2](04-modelo-de-datos.md)) |
+| 0.7 | 2026-12-14 | Fase 6 hecha. `dominio/tramitacion/`: máquina de estados (`estados.ts`), a quién le toca un documento (`responsable.ts`), campos requeridos y comentario mínimo (`requisitos.ts`) y siguiente etapa (`etapas.ts`, antes en `dominio/documentos/`), todo con pruebas. `servicio-documentos` se parte en `categorias.ts`, `datos-valor.ts`, `visibilidad.ts` y `comun.ts`. `PantallaInicio` tiene pruebas. La E2E revisa la accesibilidad con axe ([10 §7.1](10-estrategia-de-pruebas.md)), que encontró y dejó corregidos el nombre accesible del logo y de la campana de avisos (WCAG 2.5.3) y la animación de entrada sin «reducir movimiento» |

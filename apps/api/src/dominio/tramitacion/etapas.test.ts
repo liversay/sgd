@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etapaAplica, siguienteEtapa } from './tramitacion.js';
+import { etapaAplica, siguienteEtapa } from './etapas.js';
 
 const etapas = [
   { id: 'e1', orden: 1, esAdicional: false },

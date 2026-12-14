@@ -99,17 +99,27 @@ export function CampanaNotificaciones() {
         tamano="compacto"
         className="relative"
         aria-expanded={abierta}
-        aria-label={`Notificaciones, ${total} sin leer`}
+        aria-describedby={total > 0 ? 'avisos-sin-leer' : undefined}
         onClick={() => setAbierta(!abierta)}
       >
         <Bell aria-hidden="true" />
         Avisos
-        {total > 0 && (
-          <span className="bg-destructive absolute -top-2 -right-2 grid min-w-5 place-items-center rounded-full px-1 text-xs font-bold text-white">
+      </Button>
+      {/* El nombre del botón es su texto visible, «Avisos» (WCAG 2.5.3); el conteo va como
+          descripción y la insignia solo lo muestra. */}
+      {total > 0 && (
+        <>
+          <span id="avisos-sin-leer" className="sr-only">
+            {total === 1 ? '1 sin leer' : `${total} sin leer`}
+          </span>
+          <span
+            aria-hidden="true"
+            className="bg-destructive pointer-events-none absolute -top-2 -right-2 grid min-w-5 place-items-center rounded-full px-1 text-xs font-bold text-white"
+          >
             {total > 99 ? '99+' : total}
           </span>
-        )}
-      </Button>
+        </>
+      )}
       {abierta && (
         <section
           aria-label="Notificaciones"

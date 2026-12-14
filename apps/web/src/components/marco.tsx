@@ -105,14 +105,13 @@ export function Lateral({ children }: { children: ReactNode }) {
       <div className="flex flex-col gap-6 p-4 lg:sticky lg:top-0 lg:h-svh lg:overflow-y-auto">
         <a
           href="#/inicio"
-          aria-label="SGD, ir al inicio"
           className="flex items-center gap-3 px-1 text-white no-underline hover:text-white"
         >
           <Logotipo />
+          {/* El nombre accesible empieza por el texto visible (WCAG 2.5.3). */}
           <span className="text-sm leading-tight font-semibold">
-            Gestión
-            <br />
-            Documental
+            Gestión <br />
+            Documental<span className="sr-only">, ir al inicio</span>
           </span>
         </a>
         {children}

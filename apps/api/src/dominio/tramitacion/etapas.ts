@@ -1,4 +1,4 @@
-import { montoAlcanza } from './monto.js';
+import { montoAlcanza } from '../documentos/monto.js';
 
 export type EtapaDeFlujo = { id: string; orden: number; esAdicional: boolean };
 export type UmbralDeFlujo = { etapaId: string; montoDesde: string };
