@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { confirmar, iniciarSesion, menu } from '../entorno.js';
+import { recorrerUnDocumento } from '../tramitacion/recorrido.js';
 
 test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la pantalla de Seguridad', async ({
   page,
@@ -28,4 +29,8 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await confirmar(page);
   await expect(page.getByText('Permisos guardados.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: 'EXPEDIENTES · VER' })).toBeVisible();
+
+  await test.step('TEC: un documento se registra, se devuelve, se corrige, se reenvía y finaliza desde la web', async () => {
+    await recorrerUnDocumento(page);
+  });
 });
