@@ -2,7 +2,7 @@
 
 | Versión | Fecha | Estado |
 | --- | --- | --- |
-| 0.3 | 2026-12-14 | Fases 1 y 2 hechas |
+| 0.4 | 2026-12-14 | Fases 1 a 3 hechas |
 
 Este plan sale de una revisión completa de la aplicación cuando el backlog M0–M4 ya estaba cerrado. En ese momento, el typecheck pasaba limpio, las 839 pruebas unitarias y web estaban en verde y `pnpm audit --prod` no encontraba vulnerabilidades. El plan no agrega funciones nuevas: corrige diferencias con la especificación y prepara el sistema para crecer.
 
@@ -45,3 +45,4 @@ Al poner la documentación al día (fase 2) aparecieron diferencias entre el con
 | 0.1 | 2026-12-14 | Primera versión, a partir de la revisión de la aplicación |
 | 0.2 | 2026-12-14 | Fase 1 hecha: `If-Match` obligatorio en la API (`428` y `412`), versión en los listados y la SPA, CA-CON-01 a 07 en [09 §21](09-criterios-de-aceptacion.md) |
 | 0.3 | 2026-12-14 | Fase 2 hecha: [04](04-modelo-de-datos.md) v0.13, [05](05-api.md) v0.25 y [06](06-seguridad-rbac.md) v0.11 sin notas de issues cerrados; CHANGELOG cerrado como 1.0.0; diferencias que quedan fuera de las fases |
+| 0.4 | 2026-12-14 | Fase 3 hecha: cada sección se carga con `React.lazy` (el script inicial baja de 166 a 132 KB con gzip); consultas vigentes 30 s, sin reintentos en 4xx y vencidas tras cada edición guardada; presupuesto de tamaño en el job `build` ([10 §7.1](10-estrategia-de-pruebas.md)) |

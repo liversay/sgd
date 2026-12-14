@@ -23,6 +23,8 @@ export function useSesion() {
       return perfil;
     },
     retry: false,
+    // Siempre vencida: cada vuelta a la pestaña comprueba que la sesión siga valiendo (BR-61).
+    staleTime: 0,
     // El servidor puede estar en la red local: ver EstadoSistema.
     networkMode: 'always',
   });
