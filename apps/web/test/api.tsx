@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
+import { InterfazProvider, ZonaAvisos } from '../src/components/interfaz';
 import { servidor } from './setup';
 
 export const perfil = {
@@ -37,6 +38,10 @@ export function responderSesion(resolver: () => Response) {
     http.get('*/api/v1/salud', () =>
       HttpResponse.json({ datos: { estado: 'ok', baseDatos: 'ok' } }),
     ),
+    http.get('*/api/v1/notificaciones/no-leidas/conteo', () =>
+      HttpResponse.json({ datos: { total: 0 } }),
+    ),
+    http.get('*/api/v1/bandejas/resumen', () => HttpResponse.json({ datos: {} })),
   );
   return consultas;
 }
@@ -48,7 +53,24 @@ export function montar(elemento: ReactNode): {
 } {
   const cliente = new QueryClient();
   const { container, unmount } = render(
-    <QueryClientProvider client={cliente}>{elemento}</QueryClientProvider>,
+    <QueryClientProvider client={cliente}>
+      <InterfazProvider>
+        <ZonaAvisos />
+        {elemento}
+      </InterfazProvider>
+    </QueryClientProvider>,
   );
   return { cliente, container, unmount };
+}
+
+/** Responde el diálogo de confirmación que abre una acción: pulsa el botón que confirma. */
+export async function confirmarDialogo(nombre: string | RegExp = /./) {
+  const dialogo = await screen.findByRole('alertdialog');
+  fireEvent.click(within(dialogo).getByRole('button', { name: nombre }));
+}
+
+/** Cancela el diálogo de confirmación. */
+export async function cancelarDialogo() {
+  const dialogo = await screen.findByRole('alertdialog');
+  fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
 }

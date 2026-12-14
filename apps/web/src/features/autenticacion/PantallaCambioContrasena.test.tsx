@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { errorApi, montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, errorApi, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { GuardiaSesion } from './GuardiaSesion';
 
@@ -75,6 +75,7 @@ describe('cambio de la contraseña temporal (docs/06 §2.4)', () => {
         target: { value: nueva },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+      await confirmarDialogo('Cambiar contraseña');
     };
     fireEvent.change(await screen.findByLabelText('Contraseña actual'), {
       target: { value: 'Temporal-Abc-123' },

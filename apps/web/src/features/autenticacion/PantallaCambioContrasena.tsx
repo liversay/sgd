@@ -1,85 +1,89 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Campo } from '@/components/ui/campo';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
+import { Pagina } from '@/components/marco';
+import { useInterfaz } from '@/components/interfaz';
 import { cambiarContrasena } from '@/lib/administracion-api';
+import { minimo, requerido, validar, valoresDe } from '@/lib/validacion';
 
 /** Con una contraseña temporal solo se puede cambiarla (docs/06 §2.4). */
 export function PantallaCambioContrasena() {
   const cliente = useQueryClient();
-  const [error, setError] = useState('');
+  const { confirmar, avisar } = useInterfaz();
+  const [errores, setErrores] = useState<Errores>({});
+  const [intento, setIntento] = useState(0);
   const cambiar = useMutation({
     mutationFn: cambiarContrasena,
     // Las variables llevan las contraseñas: no se quedan en la caché.
     gcTime: 0,
-    onSuccess: () => cliente.invalidateQueries({ queryKey: ['sesion'] }),
-    onError: (e) => setError(e.message),
+    onSuccess: async () => {
+      avisar('exito', 'Su contraseña se cambió. Ya puede usar el sistema.');
+      await cliente.invalidateQueries({ queryKey: ['sesion'] });
+    },
+    onError: (e) => setErrores({ actual: e.message }),
   });
 
-  function enviar(evento: FormEvent<HTMLFormElement>) {
+  async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const datos = new FormData(evento.currentTarget);
-    const nueva = String(datos.get('nueva'));
-    if (nueva !== String(datos.get('confirmacion'))) {
-      setError('La confirmación no coincide con la nueva contraseña.');
-      return;
+    const v = valoresDe(evento.currentTarget);
+    const encontrados = validar(v, {
+      actual: [requerido('Escriba su contraseña actual')],
+      nueva: [
+        requerido('Escriba la nueva contraseña'),
+        minimo(12, 'La nueva contraseña debe tener 12 caracteres o más'),
+      ],
+      confirmacion: [requerido('Repita la nueva contraseña')],
+    });
+    if (!encontrados.confirmacion && v.nueva !== v.confirmacion) {
+      encontrados.confirmacion = 'La confirmación no coincide con la nueva contraseña';
     }
-    setError('');
-    cambiar.mutate({ actual: String(datos.get('actual')), nueva });
+    setErrores(encontrados);
+    setIntento((n) => n + 1);
+    if (Object.keys(encontrados).length > 0) return;
+    const ok = await confirmar({
+      titulo: '¿Cambiar su contraseña?',
+      mensaje: 'Usará la nueva contraseña la próxima vez que inicie sesión.',
+      confirmar: 'Cambiar contraseña',
+    });
+    if (ok) cambiar.mutate({ actual: v.actual!, nueva: v.nueva! });
   }
 
   return (
-    <Card>
-      <CardContent>
-        <form method="post" onSubmit={enviar} className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Cambie su contraseña</h2>
-          <p className="text-muted-foreground text-sm">
-            Su contraseña es temporal. Elija una nueva de 12 caracteres o más, que no sea común ni
-            contenga su correo o su nombre.
-          </p>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="actual">Contraseña actual</Label>
-            <Input
-              id="actual"
-              name="actual"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="nueva">Nueva contraseña</Label>
-            <Input
-              id="nueva"
-              name="nueva"
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="confirmacion">Repita la nueva contraseña</Label>
-            <Input
-              id="confirmacion"
-              name="confirmacion"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </div>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
-          <Button type="submit" disabled={cambiar.isPending}>
+    <Pagina
+      titulo="Cambie su contraseña"
+      descripcion="Su contraseña es temporal. Elija una nueva de 12 caracteres o más, que no sea común ni contenga su correo o su nombre."
+    >
+      <div className="flex max-w-xl flex-col gap-6">
+        <ResumenErrores errores={errores} version={intento} />
+        <form method="post" noValidate onSubmit={enviar} className="flex flex-col gap-6">
+          <Campo id="actual" etiqueta="Contraseña actual" error={errores.actual}>
+            {(p) => <Input {...p} name="actual" type="password" autoComplete="current-password" />}
+          </Campo>
+          <Campo
+            id="nueva"
+            etiqueta="Nueva contraseña"
+            ayuda="Al menos 12 caracteres."
+            error={errores.nueva}
+          >
+            {(p) => <Input {...p} name="nueva" type="password" autoComplete="new-password" />}
+          </Campo>
+          <Campo
+            id="confirmacion"
+            etiqueta="Repita la nueva contraseña"
+            error={errores.confirmacion}
+          >
+            {(p) => (
+              <Input {...p} name="confirmacion" type="password" autoComplete="new-password" />
+            )}
+          </Campo>
+          <Button type="submit" disabled={cambiar.isPending} className="self-start">
             Cambiar contraseña
           </Button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </Pagina>
   );
 }

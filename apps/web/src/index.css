@@ -1,34 +1,64 @@
 @import 'tailwindcss';
 
-/* Variables de shadcn/ui (tema neutral): solo las que usan los componentes de components/ui. */
+/*
+ * Sistema visual del SGD, inspirado en el GOV.UK Design System:
+ * fondo blanco, un solo azul de acción, bordes planos de 2 px, radio 0 y foco amarillo.
+ * Los nombres de variable son los de shadcn/ui para que los componentes de components/ui los usen.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #ffffff;
+  --foreground: #0b0c0c;
+  --muted: #f3f2f1;
+  --muted-foreground: #505a5f;
+  --card: #ffffff;
+  --card-foreground: #0b0c0c;
+  --primary: #1d70b8;
+  --primary-hover: #003078;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f2f1;
+  --secondary-hover: #e1e0df;
+  --secondary-foreground: #0b0c0c;
+  --destructive: #d4351c;
+  --destructive-hover: #aa2a16;
+  --success: #00703c;
+  --border: #b1b4b6;
+  --input: #0b0c0c;
+  --ring: #ffdd00;
+  --cabecera: #0b0c0c;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-cabecera: var(--cabecera);
+
+  /* Radios mínimos y sin sombras: todo plano. */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --font-sans: 'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif;
 }
 
 @layer base {
@@ -36,7 +66,81 @@
     @apply border-border;
   }
 
+  html {
+    font-size: 100%;
+    scroll-padding-top: 1rem;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
+    font-size: 1.0625rem; /* 17 px: legible en oficina sin gastar pantalla. */
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-balance;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  /* Enlaces: azul institucional subrayado; el subrayado nunca se quita. */
+  a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+  }
+
+  a:hover {
+    color: var(--primary-hover);
+    text-decoration-thickness: 3px;
+  }
+
+  /* Foco de GOV.UK: amarillo con subrayado negro, imposible de perder. */
+  a:focus-visible {
+    outline: 3px solid transparent;
+    background-color: var(--ring);
+    color: var(--foreground);
+    box-shadow:
+      0 -2px var(--ring),
+      0 4px var(--foreground);
+    text-decoration: none;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 0;
+    box-shadow: inset 0 0 0 2px var(--foreground);
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  /* Números de columnas alineados. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type='date'],
+  input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

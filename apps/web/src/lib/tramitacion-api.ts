@@ -75,3 +75,12 @@ export const destinosDeDevolucion = (categoria: CategoriaDocumento, id: string) 
 
 export const reasignables = (categoria: CategoriaDocumento, id: string) =>
   pedir<Reasignable[]>('GET', `/documentos/${segmento(categoria)}/${id}/reasignables`);
+
+export type ResumenBandeja = {
+  total: number;
+  porSemaforo: Record<Semaforo, number>;
+  devueltos: number;
+};
+export type ResumenBandejas = Partial<Record<'administrativos' | 'valor', ResumenBandeja>>;
+
+export const resumenDeBandejas = () => pedir<ResumenBandejas>('GET', '/bandejas/resumen');

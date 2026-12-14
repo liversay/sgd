@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { iniciarSesion } from '../entorno.js';
+import { iniciarSesion, menu } from '../entorno.js';
 
 test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la pantalla de Seguridad', async ({
   page,
@@ -8,7 +8,7 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await page.goto('/');
   await iniciarSesion(page);
 
-  await page.getByRole('button', { name: 'Seguridad', exact: true }).click();
+  await menu(page).getByRole('link', { name: 'Seguridad', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Roles', exact: true })).toBeVisible();
   await expect(page.getByText('ADMIN', { exact: true }).first()).toBeVisible();
 

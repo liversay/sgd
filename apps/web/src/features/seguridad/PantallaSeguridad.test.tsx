@@ -105,7 +105,8 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
   it('BR-63: con solo VER lista roles y permisos pero sin controles de cambio', async () => {
     servir(VER);
     montar(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Seguridad' }));
+    const menu = await screen.findByRole('navigation', { name: 'Secciones' });
+    fireEvent.click(within(menu).getByRole('link', { name: 'Seguridad' }));
 
     expect(await screen.findByText('REVISOR')).toBeTruthy();
     expect(screen.getByText('inactivo')).toBeTruthy();
@@ -121,7 +122,7 @@ describe('PantallaSeguridad (docs/06 §7)', () => {
     servir([]);
     montar(<App />);
     await screen.findByRole('button', { name: 'Cerrar sesión' });
-    expect(screen.queryByRole('button', { name: 'Seguridad' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Seguridad' })).toBeNull();
   });
 
   it('BR-60: añade un permiso con alcance de categoría y lo guarda completo', async () => {

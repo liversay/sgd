@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { EstadosConsulta } from '@/components/ui/estados';
+import { useInterfaz } from '@/components/interfaz';
 import {
   conteoNoLeidas,
   listarNotificaciones,
@@ -28,65 +30,128 @@ const descripcion = (n: Notificacion) =>
       : ''
   }`;
 
-/** Campana con el conteo de avisos sin leer y su lista (docs/05 §5.15; BR-48). */
+const fecha = (iso: string) =>
+  new Date(iso).toLocaleString('es-PA', {
+    timeZone: 'America/Panama',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+/** Avisos de la cabecera: el conteo de no leídos y, al abrirlo, la lista (docs/05 §5.15; BR-48). */
 export function CampanaNotificaciones() {
   const cliente = useQueryClient();
+  const { avisar } = useInterfaz();
   const [abierta, setAbierta] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
   const conteo = useQuery({
     queryKey: ['notificaciones', 'conteo'],
     queryFn: conteoNoLeidas,
     refetchInterval: 60_000,
+    retry: false,
   });
   const lista = useQuery({
     queryKey: ['notificaciones', 'lista'],
     queryFn: () => listarNotificaciones(false),
     enabled: abierta,
+    retry: false,
   });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['notificaciones'] });
-  const leer = useMutation({ mutationFn: marcarLeida, onSuccess: refrescar });
-  const leerTodas = useMutation({ mutationFn: marcarTodasLeidas, onSuccess: refrescar });
+  const leer = useMutation({
+    mutationFn: marcarLeida,
+    onSuccess: refrescar,
+    onError: (e) => avisar('error', e.message),
+  });
+  const leerTodas = useMutation({
+    mutationFn: marcarTodasLeidas,
+    onSuccess: async () => {
+      await refrescar();
+      avisar('exito', 'Todos sus avisos quedaron marcados como leídos.');
+    },
+    onError: (e) => avisar('error', e.message),
+  });
   const total = conteo.data?.total ?? 0;
 
+  // El panel se cierra con Escape y al hacer clic fuera, y devuelve el foco al botón.
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: MouseEvent) => {
+      if (!raiz.current?.contains(e.target as Node)) setAbierta(false);
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAbierta(false);
+        raiz.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('mousedown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('mousedown', fuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }, [abierta]);
+
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={raiz} className="relative">
       <Button
-        variant="outline"
+        variant="link"
+        className="text-white hover:text-white focus-visible:text-foreground"
         aria-expanded={abierta}
         aria-label={`Notificaciones, ${total} sin leer`}
         onClick={() => setAbierta(!abierta)}
       >
-        Avisos{total > 0 ? ` (${total})` : ''}
+        Avisos
+        {total > 0 && (
+          <span className="bg-primary ml-2 inline-block min-w-6 px-1.5 text-center text-sm font-bold text-white no-underline">
+            {total}
+          </span>
+        )}
       </Button>
       {abierta && (
-        <section aria-label="Notificaciones" className="flex flex-col gap-2 rounded-md border p-3">
-          {lista.isError && (
-            <p role="alert" className="text-destructive text-sm">
-              {lista.error.message}
-            </p>
-          )}
-          {lista.data?.length === 0 && (
-            <p className="text-muted-foreground text-sm">No tiene avisos.</p>
-          )}
-          <ul className="flex flex-col gap-1">
-            {lista.data?.map((n) => (
-              <li key={n.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className={n.leida ? 'text-muted-foreground' : 'font-medium'}>
-                  {descripcion(n)}
-                </span>
-                {!n.leida && (
-                  <Button
-                    variant="outline"
-                    aria-label={`Marcar como leída: ${descripcion(n)}`}
-                    onClick={() => leer.mutate(n.id)}
+        <section
+          aria-label="Notificaciones"
+          className="bg-background text-foreground border-foreground absolute right-0 z-40 mt-3 flex max-h-[28rem] w-[26rem] max-w-[90vw] flex-col gap-3 overflow-y-auto border-2 p-4"
+        >
+          <EstadosConsulta
+            consulta={lista}
+            textoCarga="Cargando sus avisos…"
+            textoVacio="No tiene avisos."
+          >
+            {(avisos) => (
+              <ul className="flex flex-col">
+                {avisos.map((n) => (
+                  <li
+                    key={n.id}
+                    className="border-border flex items-start justify-between gap-3 border-b py-2 last:border-b-0"
                   >
-                    Leída
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+                    <span className={n.leida ? 'text-muted-foreground' : 'font-bold'}>
+                      {descripcion(n)}
+                      <span className="text-muted-foreground block text-sm font-normal">
+                        {fecha(n.creadaEn)}
+                      </span>
+                    </span>
+                    {!n.leida && (
+                      <Button
+                        variant="secondary"
+                        tamano="compacto"
+                        aria-label={`Marcar como leída: ${descripcion(n)}`}
+                        disabled={leer.isPending}
+                        onClick={() => leer.mutate(n.id)}
+                      >
+                        Leída
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </EstadosConsulta>
           {total > 0 && (
-            <Button variant="outline" onClick={() => leerTodas.mutate()}>
+            <Button
+              variant="secondary"
+              disabled={leerTodas.isPending}
+              onClick={() => leerTodas.mutate()}
+            >
               Marcar todas como leídas
             </Button>
           )}

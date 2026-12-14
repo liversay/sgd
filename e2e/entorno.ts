@@ -26,3 +26,6 @@ export async function iniciarSesion(page: Page, password = ADMIN_PASSWORD!) {
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 }
+
+/** La navegación principal de la cabecera (el inicio repite las secciones como enlaces). */
+export const menu = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });

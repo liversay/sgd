@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { iniciarSesion } from '../entorno.js';
+import { iniciarSesion, menu } from '../entorno.js';
 
 test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su contraseña temporal y un tercero', async ({
   page,
@@ -8,7 +8,7 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
   await page.goto('/');
   await iniciarSesion(page);
 
-  await page.getByRole('button', { name: 'Administración', exact: true }).click();
+  await menu(page).getByRole('link', { name: 'Administración', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Oficinas', exact: true })).toBeVisible();
 
   // CA-CAT-01: toda oficina activa tiene jefe; el formulario lo exige.
@@ -36,7 +36,7 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
   // La API admite pocos inicios de sesión por minuto: el flujo de tipos reutiliza esta sesión.
   await test.step('CA-TIP-01: el administrador crea un tipo de valor con un subtipo y un campo adicional sin cambiar código', async () => {
     const codigo = `E2E${sufijo}`;
-    await page.getByRole('button', { name: 'Tipos y campos', exact: true }).click();
+    await menu(page).getByRole('link', { name: 'Tipos y campos', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Tipos de documento', exact: true }),
     ).toBeVisible();
@@ -78,7 +78,7 @@ test('CA-CAT-01: el administrador crea una oficina con jefe, un usuario con su c
   });
 
   await test.step('CA-CFG-01: el administrador registra un feriado y un motivo y consulta los parámetros', async () => {
-    await page.getByRole('button', { name: 'Administración', exact: true }).click();
+    await menu(page).getByRole('link', { name: 'Administración', exact: true }).click();
     await page.getByLabel('Fecha del feriado').fill('2031-12-24');
     await page.getByLabel('Descripción del feriado').fill('Nochebuena E2E');
     await page.getByRole('button', { name: 'Crear feriado' }).click();
