@@ -1,7 +1,7 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.23"
-date: 2026-12-13
+version: "0.24"
+date: 2026-12-14
 ---
 
 # Contrato de la API REST
@@ -29,7 +29,7 @@ Los esquemas Zod de cada request y response viven en `packages/shared` y los usa
 | Acciones | Las operaciones que no son CRUD (aprobar, devolver, reasignar, extraer, verificar…) son `POST` sobre un sub-recurso verbal: `/…/acciones/aprobar`, `/…/extraer`, `/…/verificaciones`. |
 | Activar / desactivar | Catálogos, campos, reglas de extracción, feriados, permisos y vínculos con expedientes se desactivan con `PATCH { "activo": false }` y se reactivan con `{ "activo": true }`. La bitácora registra la acción como `<entidad>.desactivar` o `<entidad>.activar` (BR-63, BR-70). |
 | Borrado | La API **no tiene rutas `DELETE`**. Nada se borra físicamente: documentos, movimientos, catálogos, campos, feriados, permisos, asignaciones de roles ni vínculos con expedientes (BR-21, BR-46, BR-50), y tampoco los eventos de la bitácora (BR-71). |
-| Concurrencia | `GET` de un recurso editable devuelve `ETag` (derivado de `actualizadoEn`). Los `PATCH` y `PUT` exigen `If-Match`; si el recurso cambió, la API responde `412` (§2). |
+| Concurrencia | La versión de un recurso editable es su `actualizadoEn` al milisegundo. El detalle (`GET …/:id`) la devuelve como `ETag` débil (`W/"<milisegundos>"`) y los listados la traen en cada elemento como `actualizadoEn`, con el que el cliente arma el mismo valor. **Todo `PATCH` y `PUT` exige `If-Match`** con la versión que el cliente leyó: sin la cabecera responde `428 PRECONDICION_REQUERIDA`; si el recurso cambió desde entonces, o el valor no es un `ETag` de la API (incluido `*`), `412 EDICION_CONCURRENTE`, y no se aplica nada. La comprobación ocurre en la misma transacción que la escritura, con la fila bloqueada (`FOR UPDATE`): de dos ediciones simultáneas con la misma versión, solo una se guarda. Lo que no se puede ver responde `404` antes de comparar la versión. Las colecciones que cuelgan de un recurso usan su versión y la suben al cambiar: los roles de un usuario (`PUT /usuarios/:id/roles`, versión del usuario), los permisos de un rol (`PUT /roles/:id/permisos`, versión del rol), el orden de los campos (`PUT /tipos-documento/:id/campos/orden`, versión del tipo) y los vínculos de un expediente (`PATCH /expedientes/:id/documentos/:documentoId`, versión del expediente). |
 | Trazabilidad | El servidor genera un `X-Request-Id` por petición (ignora el que envíe el cliente) y lo devuelve en la respuesta. El mismo valor aparece como `traceId` en los errores y en las líneas de log de la petición. **No se guarda en la tabla `bitacora`** ([04 §3.5](04-modelo-de-datos.md) no tiene columna). Hoy las respuestas correctas de Better Auth (`/api/auth/*`) no traen la cabecera. |
 | Exportaciones | Toda exportación (bitácora, SIG, listados de documentos y de expedientes) se transmite como CSV UTF-8 con BOM y deja un evento `<recurso>.exportar` en la bitácora con los filtros usados (BR-74). |
 
@@ -112,11 +112,12 @@ Todos los errores usan la misma estructura:
 | 404 | `NO_ENCONTRADO` | El recurso no existe, no pertenece a la categoría de la ruta o el usuario no lo puede ver (por alcance, por oficina o por confidencialidad) | BR-10, BR-62, BR-65 |
 | 409 | `TRANSICION_INVALIDA` | La acción no es válida para el estado actual del documento (p. ej. editar datos en `EN_TRAMITE`, reenviar un documento que no está `DEVUELTO`, anular un `FINALIZADO`) | BR-33 a BR-35, BR-40, BR-41, BR-51, BR-52 |
 | 409 | `RECURSO_DUPLICADO` | Violación de unicidad: código de tipo, clave de campo, regla de extracción del mismo campo, identificación de tercero, feriado de la misma fecha, motivo repetido… | BR-17, BR-20, BR-25, BR-46 |
-| 412 | `EDICION_CONCURRENTE` | `If-Match` no coincide con el `ETag` actual | — |
+| 412 | `EDICION_CONCURRENTE` | `If-Match` no coincide con la versión actual del recurso o no es un `ETag` de la API | — |
 | 413 | `ARCHIVO_DEMASIADO_GRANDE` | El PDF enviado a `/extraer` supera el tamaño máximo (parámetro `pdf_max_mb`) | BR-06, BR-90 |
 | 415 | `TIPO_ARCHIVO_NO_SOPORTADO` | El archivo no es `application/pdf` (se verifica la firma `%PDF`, no solo la extensión) | BR-06 |
 | 422 | `VALIDACION` | El cuerpo no cumple el esquema Zod (campos base o adicionales); siempre trae `detalles` | BR-13 a BR-20, BR-22 |
 | 422 | `REGLA_NEGOCIO` | Los datos son válidos pero violan una regla de dominio; siempre trae `regla` (p. ej. un PDF sin texto seleccionable, una oficina activa sin jefe) | BR-06, BR-08, BR-12, BR-15, BR-25, BR-30, BR-33, BR-35, BR-37, BR-38, BR-41, BR-42, BR-60… |
+| 428 | `PRECONDICION_REQUERIDA` | Un `PATCH` o `PUT` sin `If-Match` (§1, Concurrencia) | — |
 | 429 | `DEMASIADAS_SOLICITUDES` | Límite de peticiones (inicio de sesión, extracción de PDF, exportaciones) | — |
 | 500 | `ERROR_INTERNO` | Error no controlado; el detalle técnico solo va al log | — |
 | 503 | `SERVICIO_NO_DISPONIBLE` | Base de datos no disponible | — |
@@ -242,7 +243,7 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 | GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.1). Devuelve `ETag` |
 | PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
-> **Hoy (#19, #20):** las categorías `ADMINISTRATIVO` y `VALOR` tienen `POST` (registro), `POST …/verificar-duplicados`, `GET …/:id` y `PATCH …/:id`. La consulta, la exportación, `/movimientos` y `/linea-tiempo` están desde #24 (la exportación y el filtro `claseValor` aún sin expedientes). El registro acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`, pero `If-Match` y `412` aún no se exigen. `accionesDisponibles` solo calcula `EDITAR`; el aviso `ASIGNADO` (BR-48) llega con las notificaciones. El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula #23.
+> **Hoy (#19, #20):** las categorías `ADMINISTRATIVO` y `VALOR` tienen `POST` (registro), `POST …/verificar-duplicados`, `GET …/:id` y `PATCH …/:id`. La consulta, la exportación, `/movimientos` y `/linea-tiempo` están desde #24 (la exportación y el filtro `claseValor` aún sin expedientes). El registro acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`; el `PATCH` exige `If-Match` (§1). `accionesDisponibles` solo calcula `EDITAR`; el aviso `ASIGNADO` (BR-48) llega con las notificaciones. El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula #23.
 
 ### 5.3 Documentos de valor — `/documentos/valor`
 
@@ -474,7 +475,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | GET | `/areas/:id` | `ADMINISTRACION · VER · todos` | — | Detalle con los usuarios de la oficina |
 | PATCH | `/areas/:id` | `ADMINISTRACION · EDITAR · todos` | BR-41, BR-42, BR-43, BR-48, BR-50, BR-70 | `nombre`, `areaPadreId`, `jefeUsuarioId` (el jefe que reasigna y recibe los avisos de *vencido*) y `activo`. No se puede activar una oficina sin jefe ni quitarle el jefe a una oficina activa (`422`, BR-42). `areaPadreId` es solo organizativo: nada se escala a la oficina padre. Desactivar una oficina que usa un flujo vigente responde `200` con la advertencia de BR-43 |
 
-> **Hoy (#23):** `POST` y `PATCH` de feriados lanzan el job de plazos sin esperarlo y devuelven `recalculoPendiente: true` junto a `datos`. Cambiar `plazo_oficina_dias` o `semaforo_porcentaje_aviso` lanza el mismo recálculo (API-12). `PATCH /parametros/:clave` y los de feriados y motivos no exigen `If-Match` todavía, igual que el resto de los catálogos.
+> **Hoy (#23):** `POST` y `PATCH` de feriados lanzan el job de plazos sin esperarlo y devuelven `recalculoPendiente: true` junto a `datos`. Cambiar `plazo_oficina_dias` o `semaforo_porcentaje_aviso` lanza el mismo recálculo (API-12). Los `PATCH` de feriados, motivos y parámetros exigen `If-Match`, como todos (§1).
 
 **Recálculo por feriados (BR-46):** al crear, editar o desactivar un feriado, la API guarda el cambio y su evento en la bitácora, y al confirmar la transacción lanza el job de plazos, que **recalcula** `oficinaVenceEn` y `semaforo` de todos los documentos en curso (`EN_TRAMITE` y `DEVUELTO`) y deja el recálculo en la bitácora (`feriado.recalcular_vencimientos`, con la cantidad de documentos afectados). La respuesta de `POST` y `PATCH` incluye `"recalculoPendiente": true`.
 
@@ -1121,3 +1122,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.21 | 2026-12-13 | Indicadores SIG (issue #28): las diez rutas de §5.16 están implementadas, más `GET /sig/indicadores/resumen` (tablero) y `GET /sig/oficinas`; `sig.exportar` deja el evento con el indicador y los filtros |
 | 0.22 | 2026-12-13 | Expedientes (issue #30): todas las rutas de `/expedientes` están implementadas; el detalle de un documento trae `expedientes` (con los demás documentos visibles de cada uno y `documentosOcultos`) y su línea de tiempo incluye los vínculos (`clase: EXPEDIENTE`). Para asociar hace falta poder ver el documento con `SEGUIMIENTO · VER`; el expediente inactivo no admite documentos (`409`); un `PATCH` de vínculo sin cambios responde `409` |
 | 0.23 | 2026-12-14 | Series adicionales en `datos` de los indicadores del SIG para sus gráficos (sin cambios en rutas ni permisos) |
+| 0.24 | 2026-12-14 | Concurrencia ([13](13-plan-de-mejora.md) fase 1): todo `PATCH` y `PUT` exige `If-Match` (`428 PRECONDICION_REQUERIDA` sin él, `412 EDICION_CONCURRENTE` si la versión cambió), comprobado con la fila bloqueada; los listados de recursos editables traen `actualizadoEn` y los detalles de tipos, reglas, feriados, parámetros y expedientes devuelven `ETag`; las colecciones (roles, permisos, orden de campos, vínculos) usan la versión del recurso que las contiene |

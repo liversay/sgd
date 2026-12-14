@@ -19,8 +19,8 @@ export function SeccionRoles({ roles, puedeEditar }: { roles: Rol[]; puedeEditar
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['seguridad', 'roles'] });
 
   const cambiar = useAccion({
-    fn: (v: { id: string; codigo: string; activo: boolean }) =>
-      editarRol(v.id, { activo: v.activo }),
+    fn: (v: { id: string; codigo: string; activo: boolean; actualizadoEn: string }) =>
+      editarRol(v.id, { activo: v.activo }, v.actualizadoEn),
     confirmacion: (v) => ({
       titulo: v.activo ? `¿Activar el rol ${v.codigo}?` : `¿Desactivar el rol ${v.codigo}?`,
       mensaje: v.activo
@@ -69,7 +69,12 @@ export function SeccionRoles({ roles, puedeEditar }: { roles: Rol[]; puedeEditar
                       tamano="compacto"
                       disabled={cambiar.pendiente}
                       onClick={() =>
-                        void cambiar.pedir({ id: rol.id, codigo: rol.codigo, activo: !rol.activo })
+                        void cambiar.pedir({
+                          id: rol.id,
+                          codigo: rol.codigo,
+                          activo: !rol.activo,
+                          actualizadoEn: rol.actualizadoEn,
+                        })
                       }
                     >
                       {rol.activo ? 'Desactivar' : 'Activar'}{' '}
@@ -88,7 +93,7 @@ export function SeccionRoles({ roles, puedeEditar }: { roles: Rol[]; puedeEditar
           nombre={`el rol ${editado.codigo}`}
           campos={[{ clave: 'nombre', etiqueta: 'Nombre', obligatorio: true, maximo: 120 }]}
           inicial={{ nombre: editado.nombre }}
-          guardar={(c) => editarRol(editado.id, { nombre: c.nombre! })}
+          guardar={(c) => editarRol(editado.id, { nombre: c.nombre! }, editado.actualizadoEn)}
           alGuardar={refrescar}
           alCerrar={() => setEditado(null)}
         />

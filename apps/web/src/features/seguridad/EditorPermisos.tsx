@@ -52,9 +52,12 @@ const oficinasAdmitidas = (catalogo: Catalogo, modulo: string, accion: string) =
 /** Matriz de permisos de un rol (docs/06 §3, §5). Solo lectura sin `SEGURIDAD · CONFIGURAR`. */
 export function EditorPermisos({
   rolId,
+  versionRol,
   puedeConfigurar,
 }: {
   rolId: string;
+  /** `actualizadoEn` del rol: sus permisos son parte del rol (docs/05 §1). */
+  versionRol: string;
   puedeConfigurar: boolean;
 }) {
   const cliente = useQueryClient();
@@ -84,7 +87,7 @@ export function EditorPermisos({
 
   const [guardado, setGuardado] = useState(false);
   const guardar = useAccion({
-    fn: () => guardarPermisos(rolId, lista),
+    fn: () => guardarPermisos(rolId, lista, versionRol),
     confirmacion: () => ({
       titulo: '¿Guardar los permisos del rol?',
       mensaje: `El rol quedará con ${lista.length} permiso(s). Se aplica de inmediato a quienes lo tienen.`,
@@ -94,7 +97,11 @@ export function EditorPermisos({
     alExito: (permisos) => {
       setGuardado(true);
       cliente.setQueryData(['seguridad', 'permisos', rolId], permisos);
-      return cliente.invalidateQueries({ queryKey: ['sesion'] });
+      // Guardar los permisos sube la versión del rol.
+      return Promise.all([
+        cliente.invalidateQueries({ queryKey: ['seguridad', 'roles'] }),
+        cliente.invalidateQueries({ queryKey: ['sesion'] }),
+      ]);
     },
   });
 

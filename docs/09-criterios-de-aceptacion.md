@@ -1,7 +1,7 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.22"
-date: 2026-12-13
+version: "0.23"
+date: 2026-12-14
 ---
 
 # Criterios de aceptación
@@ -41,6 +41,7 @@ Un issue se considera terminado cuando **todos** sus escenarios pasan como prueb
 | Consulta y exportación CSV de la bitácora | `AUD` | #26 |
 | Anulación | `ANU` | #27 |
 | Tablero SIG | `SIG` | #28 |
+| Ediciones concurrentes (`If-Match`) | `CON` | [13](13-plan-de-mejora.md) fase 1 |
 
 ## 2. Datos de prueba comunes
 
@@ -3035,6 +3036,96 @@ Escenario: Un documento devuelto al registrador se cuenta en su oficina de orige
   Y A5 no se cuenta como pendiente de LEG, aunque su última etapa fue de LEG
 ```
 
+## 21. Ediciones concurrentes ([13](13-plan-de-mejora.md) fase 1)
+
+Todo `PATCH` y `PUT` exige `If-Match` con la versión que el cliente leyó (`ETag` débil derivado de `actualizadoEn`, [05 §1](05-api.md)). La comprobación y la escritura ocurren en la misma transacción, con la fila bloqueada.
+
+### CA-CON-01 · Edición con la versión vigente
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** —
+
+```gherkin
+Escenario: El administrador edita una oficina con la versión que leyó
+  Dado que "adm.carlos" leyó la oficina "LEG" y su versión
+  Cuando cambia el nombre de "LEG" enviando esa versión en If-Match
+  Entonces la respuesta es 200 con el nombre nuevo
+  Y la oficina tiene una versión nueva, distinta de la que leyó
+```
+
+### CA-CON-02 · Edición con una versión vieja
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** BR-70
+
+```gherkin
+Escenario: Otra persona cambió el registro mientras se editaba
+  Dado que "adm.carlos" y "adm.lucia" leyeron la oficina "LEG" con la misma versión
+  Y "adm.lucia" ya guardó un cambio de nombre
+  Cuando "adm.carlos" guarda otro nombre con la versión que leyó
+  Entonces la respuesta es 412 con el código EDICION_CONCURRENTE
+  Y la oficina conserva el nombre que guardó "adm.lucia"
+  Y la bitácora solo tiene el evento de "adm.lucia"
+```
+
+### CA-CON-03 · Edición sin versión
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** —
+
+```gherkin
+Escenario: Un PATCH sin If-Match no se aplica
+  Cuando "adm.carlos" cambia el nombre de "LEG" sin enviar If-Match
+  Entonces la respuesta es 428 con el código PRECONDICION_REQUERIDA
+  Y la oficina no cambia
+```
+
+### CA-CON-04 · Dos ediciones simultáneas con la misma versión
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** —
+
+```gherkin
+Escenario: Solo una de dos ediciones simultáneas se guarda
+  Dado que "adm.carlos" y "adm.lucia" leyeron el feriado del 2026-12-25 con la misma versión
+  Cuando los dos guardan a la vez una descripción distinta, con esa versión
+  Entonces una respuesta es 200 y la otra es 412
+  Y el feriado tiene la descripción de la edición que respondió 200
+```
+
+### CA-CON-05 · Las colecciones usan la versión del recurso que las contiene
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** —
+
+```gherkin
+Escenario: Asignar roles cambia la versión del usuario
+  Dado que "adm.carlos" leyó al usuario "rev.luis" y su versión
+  Cuando le asigna el rol REVISOR con esa versión
+  Entonces la respuesta es 200 y la versión de "rev.luis" cambia
+  Y otro cambio de roles con la versión anterior responde 412
+  Y lo mismo vale para los permisos de un rol (versión del rol) y el orden de los campos de un tipo (versión del tipo)
+```
+
+### CA-CON-06 · Un documento que no se puede ver responde 404, no 412
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** BR-62, BR-65
+
+```gherkin
+Escenario: La versión no revela documentos ajenos
+  Dado un documento confidencial que "rev.luis" no puede ver
+  Cuando "rev.luis" intenta editarlo con una versión cualquiera
+  Entonces la respuesta es 404, igual que si no existiera
+```
+
+### CA-CON-07 · La SPA envía la versión y avisa del conflicto
+
+**Issue:** plan de mejora, fase 1 · **Verifica:** —
+
+```gherkin
+Escenario: La pantalla recarga los datos tras un conflicto
+  Dado que "adm.carlos" tiene abierta la lista de feriados
+  Cuando desactiva un feriado que otra persona cambió después de que él cargara la lista
+  Entonces la SPA envía If-Match con la versión de la lista
+  Y muestra «Otra persona modificó este registro mientras lo editabas. Recarga los datos y vuelve a intentarlo.»
+  Y vuelve a cargar la lista
+```
+
 ---
 
 ## Decisiones confirmadas
@@ -3146,3 +3237,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.20 | 2026-12-13 | CA-ANU-01 a 08 se exigen (issue #27). La sesión de «adm.carlos» se prueba con un rol de prueba con `ANULAR · todos`; la ficha web con la acción «Anular» llega con la pantalla de trámite |
 | 0.21 | 2026-12-13 | CA-SIG-01 a 08 se exigen (issue #28). El conjunto sembrado se inserta por SQL; CA-SIG-06 prueba el detalle oculto con la carga de trabajo de un documento en trámite hecho confidencial, porque ningún indicador lista los finalizados; CA-SIG-05 registra el tipo nuevo `OC2` con la API |
 | 0.22 | 2026-12-13 | CA-GEX-01 a 05, CA-EXP-01 y CA-EXP-04 se exigen (issues #30, #24, #27). CA-GEX-04 usa `SEGUIMIENTO · VER · ADMINISTRATIVO` (no `EXPEDIENTES · VER`) para la usuaria que no ve la OC, porque la visibilidad del documento la decide el permiso de seguimiento (docs/05 §5.14). CA-EXP-01 se prueba con el detalle del documento y la línea de tiempo del expediente |
+| 0.23 | 2026-12-14 | Sección 21: CA-CON-01 a 07, ediciones concurrentes con `If-Match` (`412` si la versión cambió, `428` si falta), del plan de mejora ([13](13-plan-de-mejora.md) fase 1). Se exigen CA-CON-01 a 05; CA-CON-06 se prueba en el servicio de documentos y CA-CON-07 en la pantalla de Administración |

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { ServicioConfiguracion } from '../../aplicacion/configuracion/servicio-configuracion.js';
 import { ErrorSinPermiso } from '../../aplicacion/errores.js';
 import type { Rbac } from '../middleware/rbac.js';
+import { conEtag, versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
@@ -35,9 +36,11 @@ export function crearRutasConfiguracion(
       }),
     });
   });
-  rutas.get('/feriados/:id', requierePermiso('ADMINISTRACION', 'VER'), async (c) =>
-    c.json({ datos: await servicio.feriadoPorId(idDeRuta(c)) }),
-  );
+  rutas.get('/feriados/:id', requierePermiso('ADMINISTRACION', 'VER'), async (c) => {
+    const datos = await servicio.feriadoPorId(idDeRuta(c));
+    conEtag(c, datos.actualizadoEn);
+    return c.json({ datos });
+  });
   rutas.post('/feriados', requierePermiso('ADMINISTRACION', 'CREAR'), async (c) =>
     c.json(
       {
@@ -53,8 +56,10 @@ export function crearRutasConfiguracion(
   );
   rutas.patch('/feriados/:id', requierePermiso('ADMINISTRACION', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, cuerpo);
     return c.json({
-      datos: await servicio.editarFeriado(id, await cuerpoDe(c, cuerpo), actorDe(c)),
+      datos: await servicio.editarFeriado(id, cambios, actorDe(c), version),
       recalculoPendiente: true,
     });
   });
@@ -90,22 +95,25 @@ export function crearRutasConfiguracion(
   );
   rutas.patch('/motivos/:id', requierePermiso('ADMINISTRACION', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
-    return c.json({
-      datos: await servicio.editarMotivo(id, await cuerpoDe(c, cuerpo), actorDe(c)),
-    });
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, cuerpo);
+    return c.json({ datos: await servicio.editarMotivo(id, cambios, actorDe(c), version) });
   });
 
   rutas.get('/parametros', requierePermiso('ADMINISTRACION', 'VER'), async (c) =>
     c.json({ datos: await servicio.listarParametros() }),
   );
-  rutas.get('/parametros/:clave', requierePermiso('ADMINISTRACION', 'VER'), async (c) =>
-    c.json({ datos: await servicio.parametroPorClave(c.req.param('clave')) }),
-  );
+  rutas.get('/parametros/:clave', requierePermiso('ADMINISTRACION', 'VER'), async (c) => {
+    const datos = await servicio.parametroPorClave(c.req.param('clave'));
+    conEtag(c, datos.actualizadoEn);
+    return c.json({ datos });
+  });
   rutas.patch('/parametros/:clave', requierePermiso('ADMINISTRACION', 'CONFIGURAR'), async (c) => {
+    const version = versionEsperada(c);
     const { valor } = await cuerpoDe(c, cuerpoParametro);
-    return c.json({
-      datos: await servicio.editarParametro(c.req.param('clave'), valor, actorDe(c)),
-    });
+    const datos = await servicio.editarParametro(c.req.param('clave'), valor, actorDe(c), version);
+    conEtag(c, datos.actualizadoEn);
+    return c.json({ datos });
   });
 
   return rutas;

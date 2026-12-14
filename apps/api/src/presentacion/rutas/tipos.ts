@@ -10,6 +10,7 @@ import type {
   ServicioTipos,
 } from '../../aplicacion/tipos/servicio-tipos.js';
 import { sinAlcance, type AlcanceResolver, type Rbac } from '../middleware/rbac.js';
+import { conEtag, versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
@@ -110,14 +111,16 @@ export function crearRutasTipos(
         201,
       ),
   );
-  rutas.get('/tipos-documento/:id', ver, async (c) =>
-    c.json({ datos: await servicio.tipoPorId(idDeRuta(c)) }),
-  );
+  rutas.get('/tipos-documento/:id', ver, async (c) => {
+    const datos = await servicio.tipoPorId(idDeRuta(c));
+    conEtag(c, datos.actualizadoEn);
+    return c.json({ datos });
+  });
   rutas.patch('/tipos-documento/:id', editar, async (c) => {
     const id = idDeRuta(c);
-    return c.json({
-      datos: await servicio.editarTipo(id, (await cuerpoDe(c, cuerpo)) as CambiosTipo, actorDe(c)),
-    });
+    const version = versionEsperada(c);
+    const cambios = (await cuerpoDe(c, cuerpo)) as CambiosTipo;
+    return c.json({ datos: await servicio.editarTipo(id, cambios, actorDe(c), version) });
   });
 
   rutas.get('/tipos-documento/:id/subtipos', ver, async (c) =>
@@ -131,8 +134,10 @@ export function crearRutasTipos(
   rutas.patch('/tipos-documento/:id/subtipos/:subtipoId', editar, async (c) => {
     const id = idDeRuta(c);
     const subtipoId = idDeRuta(c, 'subtipoId');
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, cuerpo);
     return c.json({
-      datos: await servicio.editarSubtipo(id, subtipoId, await cuerpoDe(c, cuerpo), actorDe(c)),
+      datos: await servicio.editarSubtipo(id, subtipoId, cambios, actorDe(c), version),
     });
   });
 
@@ -148,19 +153,17 @@ export function crearRutasTipos(
   // Antes de `/campos/:campoId` para que «orden» no se lea como un id.
   rutas.put('/tipos-documento/:id/campos/orden', editar, async (c) => {
     const id = idDeRuta(c);
+    const version = versionEsperada(c);
     const { orden } = await cuerpoDe(c, cuerpoOrden);
-    return c.json({ datos: await servicio.reordenarCampos(id, orden, actorDe(c)) });
+    return c.json({ datos: await servicio.reordenarCampos(id, orden, actorDe(c), version) });
   });
   rutas.patch('/tipos-documento/:id/campos/:campoId', editar, async (c) => {
     const id = idDeRuta(c);
     const campoId = idDeRuta(c, 'campoId');
+    const version = versionEsperada(c);
+    const cambios = (await cuerpoDe(c, cuerpo)) as CambiosCampo;
     return c.json({
-      datos: await servicio.editarCampo(
-        id,
-        campoId,
-        (await cuerpoDe(c, cuerpo)) as CambiosCampo,
-        actorDe(c),
-      ),
+      datos: await servicio.editarCampo(id, campoId, cambios, actorDe(c), version),
     });
   });
 

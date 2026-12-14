@@ -171,7 +171,8 @@ function FormularioCorreccion({
   const poner = (clave: string, v: string) => setValores((a) => ({ ...a, [clave]: v }));
 
   const guardar = useAccion({
-    fn: (cambios: Record<string, unknown>) => editarDocumento(categoria, d.id, cambios),
+    fn: (cambios: Record<string, unknown>) =>
+      editarDocumento(categoria, d.id, cambios, d.actualizadoEn),
     confirmacion: () => ({
       titulo: `¿Guardar las correcciones de ${d.numero}?`,
       mensaje: 'Los cambios quedan en la línea de tiempo. Para que vuelva a tramitarse, reenvíelo.',

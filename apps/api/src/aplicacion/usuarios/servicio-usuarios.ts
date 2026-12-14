@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import { motivoDeRechazo } from '../../dominio/seguridad/politica-contrasena.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import {
@@ -45,7 +46,7 @@ export type DependenciasUsuarios = {
   nuevoId: () => string;
   /** Un usuario se desactiva: sus documentos a cargo vuelven a la oficina (BR-41). */
   alDesactivar?: (tx: Transaccion, usuarioId: string, actor: Actor) => Promise<void>;
-};
+} & ConVersiones;
 
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIN_ADMIN =
@@ -203,6 +204,7 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
         activo?: boolean;
       },
       actor: Actor,
+      version?: Date,
     ): Promise<UsuarioFila> {
       const nombre = cambios.nombreCompleto?.trim();
       if (nombre !== undefined && (!nombre || nombre.length > 150)) {
@@ -216,6 +218,7 @@ export function crearServicioUsuarios(deps: DependenciasUsuarios) {
       }
       return unidadDeTrabajo.ejecutar(async (tx) => {
         await seguridad.tomarCandado(tx);
+        await exigirVersion(deps.versiones, tx, 'usuario', id, version);
         const actual = await cargar(tx, id);
         // La oficina define el alcance de los permisos «propia»: nadie se la cambia a sí mismo.
         if (

@@ -29,6 +29,7 @@ function Contenido() {
   const [apartado, setApartado] = useState('roles');
   const puedeConfigurar = puede('SEGURIDAD', 'CONFIGURAR');
   const rolId = elegido || roles.data?.[0]?.id;
+  const rolElegido = roles.data?.find((r) => r.id === rolId);
 
   return (
     <Pagina
@@ -73,8 +74,13 @@ function Contenido() {
                     </Select>
                   )}
                 </Campo>
-                {rolId && (
-                  <EditorPermisos key={rolId} rolId={rolId} puedeConfigurar={puedeConfigurar} />
+                {rolElegido && (
+                  <EditorPermisos
+                    key={rolElegido.id}
+                    rolId={rolElegido.id}
+                    versionRol={rolElegido.actualizadoEn}
+                    puedeConfigurar={puedeConfigurar}
+                  />
                 )}
               </Seccion2>
             )}

@@ -29,18 +29,23 @@ const columnasTercero = {
   activo: tercero.activo,
 };
 
+// Las lecturas fuera de transacción llevan la versión (docs/05 §1); las de `tx` no, porque su fila
+// se reescribe entera en `actualizar*` y pisaría `actualizado_en`.
+const areaConVersion = { ...columnasArea, actualizadoEn: area.actualizadoEn };
+const terceroConVersion = { ...columnasTercero, actualizadoEn: tercero.actualizadoEn };
+
 /** Escapa `%`, `_` y `\` para que `q` se busque como texto literal. */
 const literal = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export class RepositorioCatalogosPg implements RepositorioCatalogos {
   constructor(private readonly db: Conexion) {}
 
-  listarAreas(): Promise<AreaFila[]> {
-    return this.db.select(columnasArea).from(area).orderBy(asc(area.codigo));
+  listarAreas() {
+    return this.db.select(areaConVersion).from(area).orderBy(asc(area.codigo));
   }
 
   async detalleDeArea(id: string) {
-    const [fila] = await this.db.select(columnasArea).from(area).where(eq(area.id, id));
+    const [fila] = await this.db.select(areaConVersion).from(area).where(eq(area.id, id));
     if (!fila) return null;
     const usuarios: UsuarioDeArea[] = await this.db
       .select({
@@ -93,22 +98,22 @@ export class RepositorioCatalogosPg implements RepositorioCatalogos {
       .where(eq(area.id, id));
   }
 
-  listarTerceros(filtro: FiltroTerceros): Promise<TerceroFila[]> {
+  listarTerceros(filtro: FiltroTerceros) {
     const condiciones: SQL[] = [];
     if (filtro.identificacion)
       condiciones.push(eq(tercero.identificacion, filtro.identificacion.toUpperCase()));
     if (filtro.q) condiciones.push(ilike(tercero.razonSocial, `%${literal(filtro.q)}%`));
     if (filtro.activo !== undefined) condiciones.push(eq(tercero.activo, filtro.activo));
     return this.db
-      .select(columnasTercero)
+      .select(terceroConVersion)
       .from(tercero)
       .where(and(...condiciones))
       .orderBy(asc(tercero.razonSocial))
       .limit(200);
   }
 
-  async terceroPorId(id: string): Promise<TerceroFila | null> {
-    const [f] = await this.db.select(columnasTercero).from(tercero).where(eq(tercero.id, id));
+  async terceroPorId(id: string) {
+    const [f] = await this.db.select(terceroConVersion).from(tercero).where(eq(tercero.id, id));
     return f ?? null;
   }
 

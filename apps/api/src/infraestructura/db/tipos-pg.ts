@@ -42,6 +42,11 @@ const columnasCampo = {
   activo: campoDefinicion.activo,
 };
 
+// Las lecturas fuera de transacción llevan la versión (docs/05 §1); las de `tx` no.
+const tipoConVersion = { ...columnasTipo, actualizadoEn: tipoDocumento.actualizadoEn };
+const subtipoConVersion = { ...columnasSubtipo, actualizadoEn: subtipoDocumento.actualizadoEn };
+const campoConVersion = { ...columnasCampo, actualizadoEn: campoDefinicion.actualizadoEn };
+
 /** Escapa `%`, `_` y `\` para que `q` se busque como texto literal. */
 const literal = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -53,7 +58,7 @@ const aCampo = (f: {
 export class RepositorioTiposPg implements RepositorioTipos {
   constructor(private readonly db: Conexion) {}
 
-  listarTipos(filtro: FiltroTipos): Promise<TipoFila[]> {
+  listarTipos(filtro: FiltroTipos) {
     const condiciones: SQL[] = [];
     if (filtro.categoria) condiciones.push(eq(tipoDocumento.categoria, filtro.categoria));
     if (filtro.claseValor) condiciones.push(eq(tipoDocumento.claseValor, filtro.claseValor));
@@ -65,15 +70,15 @@ export class RepositorioTiposPg implements RepositorioTipos {
       );
     }
     return this.db
-      .select(columnasTipo)
+      .select(tipoConVersion)
       .from(tipoDocumento)
       .where(and(...condiciones))
       .orderBy(asc(tipoDocumento.categoria), asc(tipoDocumento.codigo));
   }
 
-  async tipoPorId(id: string): Promise<TipoFila | null> {
+  async tipoPorId(id: string) {
     const [f] = await this.db
-      .select(columnasTipo)
+      .select(tipoConVersion)
       .from(tipoDocumento)
       .where(eq(tipoDocumento.id, id));
     return f ?? null;
@@ -113,9 +118,9 @@ export class RepositorioTiposPg implements RepositorioTipos {
       .where(eq(tipoDocumento.id, id));
   }
 
-  listarSubtipos(tipoId: string): Promise<SubtipoFila[]> {
+  listarSubtipos(tipoId: string) {
     return this.db
-      .select(columnasSubtipo)
+      .select(subtipoConVersion)
       .from(subtipoDocumento)
       .where(eq(subtipoDocumento.tipoDocumentoId, tipoId))
       .orderBy(asc(subtipoDocumento.codigo));
@@ -157,9 +162,9 @@ export class RepositorioTiposPg implements RepositorioTipos {
       .where(eq(subtipoDocumento.id, id));
   }
 
-  async listarCampos(tipoId: string, incluirInactivos: boolean): Promise<CampoFila[]> {
+  async listarCampos(tipoId: string, incluirInactivos: boolean) {
     const filas = await this.db
-      .select(columnasCampo)
+      .select(campoConVersion)
       .from(campoDefinicion)
       .where(
         and(
@@ -168,7 +173,7 @@ export class RepositorioTiposPg implements RepositorioTipos {
         ),
       )
       .orderBy(asc(campoDefinicion.orden), asc(campoDefinicion.creadoEn), asc(campoDefinicion.id));
-    return filas.map(aCampo);
+    return filas.map(({ actualizadoEn, ...f }) => ({ ...aCampo(f), actualizadoEn }));
   }
 
   async camposTx(tx: Transaccion, tipoId: string): Promise<CampoFila[]> {

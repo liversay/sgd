@@ -54,6 +54,16 @@ export class ErrorDeArchivo extends Error {
   }
 }
 
+/** El recurso cambió desde que el cliente lo leyó: `If-Match` no coincide (412, docs/05 §2.1). */
+export class ErrorEdicionConcurrente extends Error {
+  constructor(
+    mensaje = 'Otra persona modificó este registro mientras lo editabas. Recarga los datos y vuelve a intentarlo.',
+  ) {
+    super(mensaje);
+    this.name = 'ErrorEdicionConcurrente';
+  }
+}
+
 /** La acción no es válida para el estado actual del documento (409, docs/05 §2.1). */
 export class ErrorDeTransicion extends Error {
   constructor(

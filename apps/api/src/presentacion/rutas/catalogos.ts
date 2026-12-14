@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ServicioCatalogos } from '../../aplicacion/catalogos/servicio-catalogos.js';
 import { alcanceFijo, type Rbac } from '../middleware/rbac.js';
 import type { ServicioFlujos } from '../../aplicacion/flujos/servicio-flujos.js';
+import { versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 
 const texto = z.string();
@@ -58,8 +59,9 @@ export function crearRutasCatalogos(
   );
   rutas.patch('/areas/:id', requierePermiso('ADMINISTRACION', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
+    const version = versionEsperada(c);
     const cambios = await cuerpoDe(c, editarArea);
-    const datos = await servicio.editarArea(id, cambios, actorDe(c));
+    const datos = await servicio.editarArea(id, cambios, actorDe(c), version);
     // BR-43: desactivar una oficina que usa un flujo vigente se guarda y avisa.
     const advertencias =
       cambios.activo === false && flujos ? await flujos.advertenciasDeOficina(id) : [];
@@ -94,9 +96,9 @@ export function crearRutasCatalogos(
   );
   rutas.patch('/terceros/:id', requierePermiso('ADMINISTRACION', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
-    return c.json({
-      datos: await servicio.editarTercero(id, await cuerpoDe(c, editarTercero), actorDe(c)),
-    });
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, editarTercero);
+    return c.json({ datos: await servicio.editarTercero(id, cambios, actorDe(c), version) });
   });
 
   return rutas;

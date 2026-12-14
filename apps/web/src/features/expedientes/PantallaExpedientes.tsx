@@ -160,10 +160,12 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
   const cliente = useQueryClient();
   const detalle = useQuery({ queryKey: ['expediente', id], queryFn: () => detalleExpediente(id) });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['expediente', id] });
+  // La versión del expediente cubre también sus vínculos (docs/05 §1).
+  const version = () => detalle.data?.actualizadoEn ?? '';
   const [editando, setEditando] = useState(false);
   const vinculo = useMutation({
     mutationFn: (v: { documentoId: string; numero: string; activo: boolean }) =>
-      cambiarVinculo(id, v.documentoId, { activo: v.activo }),
+      cambiarVinculo(id, v.documentoId, { activo: v.activo }, version()),
     onSuccess: async (_, v) => {
       avisar(
         'exito',
@@ -174,7 +176,7 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
     onError: (e) => avisar('error', e.message),
   });
   const estado = useMutation({
-    mutationFn: (activo: boolean) => editarExpediente(id, { activo }),
+    mutationFn: (activo: boolean) => editarExpediente(id, { activo }, version()),
     onSuccess: async (_, activo) => {
       avisar('exito', activo ? 'Se activó el expediente.' : 'Se desactivó el expediente.');
       await refrescar();
@@ -245,7 +247,7 @@ function Detalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
             { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'texto_largo', maximo: 2000 },
           ]}
           inicial={{ titulo: d.titulo, descripcion: d.descripcion ?? '' }}
-          guardar={(c) => editarExpediente(id, c)}
+          guardar={(c) => editarExpediente(id, c, d.actualizadoEn)}
           alGuardar={async () => {
             await refrescar();
             await cliente.invalidateQueries({ queryKey: ['expedientes'] });

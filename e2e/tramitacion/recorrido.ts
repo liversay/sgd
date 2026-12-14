@@ -1,16 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 import { confirmar, menu } from '../entorno.js';
 
-/** Llama a la API con la sesión del navegador; `Origin` es lo que exige la protección CSRF. */
+/**
+ * Llama a la API con la sesión del navegador; `Origin` es lo que exige la protección CSRF.
+ * `version` es el `actualizadoEn` del registro que se edita: los `PUT` y `PATCH` exigen `If-Match`.
+ */
 async function api<T>(
   page: Page,
   metodo: 'get' | 'post' | 'put' | 'patch',
   ruta: string,
   data?: unknown,
+  version?: string,
 ) {
   const origen = new URL(page.url()).origin;
   const r = await page.request[metodo](`/api/v1${ruta}`, {
-    headers: { Origin: origen },
+    headers: {
+      Origin: origen,
+      ...(version && { 'If-Match': `W/"${new Date(version).getTime()}"` }),
+    },
     ...(data !== undefined && { data }),
   });
   expect(r.ok(), `${metodo} ${ruta}: ${r.status()} ${await r.text()}`).toBeTruthy();
@@ -42,16 +49,42 @@ async function preparar(page: Page, sufijo: string) {
     ['AUDITORIA', 'VERIFICAR'],
     ['AUDITORIA', 'EXPORTAR'],
   ].map(([modulo, accion]) => ({ modulo, accion, alcanceOficina: 'TODAS' }));
-  await api(page, 'put', `/roles/${rol.id}/permisos`, { permisos });
-  await api(page, 'put', `/usuarios/${yo.id}/roles`, {
-    rolIds: [...yo.roles.map((r) => r.id), rol.id],
-  });
+  const versionDe = async (ruta: string, id?: string) => {
+    const datos = await api<{ id: string; actualizadoEn: string }[] | { actualizadoEn: string }>(
+      page,
+      'get',
+      ruta,
+    );
+    return Array.isArray(datos)
+      ? datos.find((d) => d.id === id)!.actualizadoEn
+      : datos.actualizadoEn;
+  };
+  await api(
+    page,
+    'put',
+    `/roles/${rol.id}/permisos`,
+    { permisos },
+    await versionDe('/roles', rol.id),
+  );
+  await api(
+    page,
+    'put',
+    `/usuarios/${yo.id}/roles`,
+    { rolIds: [...yo.roles.map((r) => r.id), rol.id] },
+    await versionDe(`/usuarios/${yo.id}`),
+  );
   const area = await api<{ id: string }>(page, 'post', '/areas', {
     codigo: `R${sufijo}`,
     nombre: 'Oficina del recorrido',
     jefeUsuarioId: yo.id,
   });
-  await api(page, 'patch', `/usuarios/${yo.id}`, { areaId: area.id });
+  await api(
+    page,
+    'patch',
+    `/usuarios/${yo.id}`,
+    { areaId: area.id },
+    await versionDe(`/usuarios/${yo.id}`),
+  );
   const tipo = await api<{ id: string }>(page, 'post', '/tipos-documento', {
     categoria: 'ADMINISTRATIVO',
     codigo: `REC${sufijo}`,

@@ -15,12 +15,15 @@ const columnas = {
   activo: reglaExtraccion.activo,
 };
 
+// Las lecturas fuera de transacción llevan la versión (docs/05 §1).
+const conVersion = { ...columnas, actualizadoEn: reglaExtraccion.actualizadoEn };
+
 export class RepositorioReglasPg implements RepositorioReglas {
   constructor(private readonly db: Conexion) {}
 
-  listar(tipoId: string, incluirInactivas: boolean): Promise<ReglaFila[]> {
+  listar(tipoId: string, incluirInactivas: boolean) {
     return this.db
-      .select(columnas)
+      .select(conVersion)
       .from(reglaExtraccion)
       .where(
         and(
@@ -31,9 +34,9 @@ export class RepositorioReglasPg implements RepositorioReglas {
       .orderBy(asc(reglaExtraccion.campo));
   }
 
-  async porId(tipoId: string, reglaId: string): Promise<ReglaFila | null> {
+  async porId(tipoId: string, reglaId: string) {
     const [f] = await this.db
-      .select(columnas)
+      .select(conVersion)
       .from(reglaExtraccion)
       .where(and(eq(reglaExtraccion.id, reglaId), eq(reglaExtraccion.tipoDocumentoId, tipoId)));
     return f ?? null;

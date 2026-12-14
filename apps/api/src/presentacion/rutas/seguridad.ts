@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ServicioSeguridad } from '../../aplicacion/seguridad/servicio-seguridad.js';
 import type { Rbac } from '../middleware/rbac.js';
+import { versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta } from './http.js';
 import '../contexto-usuario.js';
 
@@ -30,8 +31,9 @@ export function crearRutasSeguridad(
 
   rutas.put('/usuarios/:id/roles', requierePermiso('SEGURIDAD', 'CONFIGURAR'), async (c) => {
     const id = idDeRuta(c);
+    const version = versionEsperada(c);
     const { rolIds } = await cuerpoDe(c, cuerpoRoles);
-    await servicio.reemplazarRolesDeUsuario(id, rolIds, actorDe(c));
+    await servicio.reemplazarRolesDeUsuario(id, rolIds, actorDe(c), version);
     return c.json({ datos: { rolIds } });
   });
 
@@ -50,7 +52,9 @@ export function crearRutasSeguridad(
   });
   rutas.patch('/roles/:id', requierePermiso('SEGURIDAD', 'EDITAR'), async (c) => {
     const id = idDeRuta(c);
-    const rol = await servicio.editarRol(id, await cuerpoDe(c, cuerpoRolEditado), actorDe(c));
+    const version = versionEsperada(c);
+    const cambios = await cuerpoDe(c, cuerpoRolEditado);
+    const rol = await servicio.editarRol(id, cambios, actorDe(c), version);
     return c.json({ datos: rol });
   });
   rutas.get('/roles/:id/permisos', requierePermiso('SEGURIDAD', 'VER'), async (c) => {
@@ -59,8 +63,9 @@ export function crearRutasSeguridad(
   });
   rutas.put('/roles/:id/permisos', requierePermiso('SEGURIDAD', 'CONFIGURAR'), async (c) => {
     const id = idDeRuta(c);
+    const version = versionEsperada(c);
     const { permisos } = await cuerpoDe(c, cuerpoPermisos);
-    await servicio.reemplazarPermisosDeRol(id, permisos, actorDe(c));
+    await servicio.reemplazarPermisosDeRol(id, permisos, actorDe(c), version);
     return c.json({ datos: await servicio.permisosDeRol(id, false) });
   });
 

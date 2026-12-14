@@ -11,6 +11,7 @@ import { sinAlcance, type AlcanceResolver, type Rbac } from '../middleware/rbac.
 import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
 import type { ServicioExpedientes } from '../../aplicacion/expedientes/servicio-expedientes.js';
 import type { ServicioTramitacion } from '../../aplicacion/tramitacion/servicio-tramitacion.js';
+import { etagDe, versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta } from './http.js';
 import '../contexto-usuario.js';
 
@@ -18,7 +19,7 @@ const cuerpo = z.record(z.string(), z.unknown());
 const iso = (f: Date | null) => (f ? f.toISOString() : null);
 
 /** `ETag` débil con la última modificación (docs/05 §1). */
-const etag = (d: DocumentoDetalle) => `W/"${d.actualizadoEn.getTime()}"`;
+const etag = (d: DocumentoDetalle) => etagDe(d.actualizadoEn);
 
 /** Los campos comunes del documento tal como los devuelve la API (docs/05 §4). */
 function presentarComun(d: DocumentoDetalle, accionesDisponibles: string[]) {
@@ -202,9 +203,17 @@ export function crearRutasDocumentos(
 
     rutas.patch(`${base}/:id`, requierePermiso('REGISTRO', 'EDITAR', sinAlcance), async (c) => {
       const id = idDeRuta(c);
+      const version = versionEsperada(c);
       const entrada = await cuerpoDe(c, cuerpo);
       const actor = actorDocumento(c);
-      const documento = await servicio.editar(id, categoria, entrada, actor, c.get('permisos'));
+      const documento = await servicio.editar(
+        id,
+        categoria,
+        entrada,
+        actor,
+        c.get('permisos'),
+        version,
+      );
       c.header('ETag', etag(documento));
       return c.json({
         datos: presentar(documento, await accionesDe(documento, actor, c.get('permisos'))),

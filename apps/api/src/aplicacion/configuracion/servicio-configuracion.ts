@@ -1,3 +1,4 @@
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import { TIPOS_MOTIVO, type TipoMotivo } from '@sgd/shared';
 import type { Bitacora, Transaccion, UnidadDeTrabajo } from '../bitacora/puertos.js';
 import { definicionDe, validarParametro } from '../../dominio/configuracion/parametros.js';
@@ -27,7 +28,7 @@ export type DependenciasConfiguracion = {
    * que recalcula los documentos en curso. No espera su resultado.
    */
   alCambiarPlazos?: (motivo: 'feriado' | 'parametro') => void;
-};
+} & ConVersiones;
 
 const CODIGO_MOTIVO = /^[A-Z][A-Z0-9_]{1,39}$/;
 const invalido = (campo: string, codigo: string, mensaje: string): DetalleError => ({
@@ -87,6 +88,7 @@ export function crearServicioConfiguracion({
   repositorio: repo,
   nuevoId,
   alCambiarPlazos,
+  versiones,
 }: DependenciasConfiguracion) {
   const { registrar, registrarCambio } = crearRegistroDeCambios(bitacora);
 
@@ -123,8 +125,10 @@ export function crearServicioConfiguracion({
       id: string,
       cambios: Record<string, unknown>,
       actor: Actor,
+      version?: Date,
     ): Promise<FeriadoFila> {
       const editado = await unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'feriado', id, version);
         const actual = await repo.feriadoTx(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El feriado no existe.');
         const nuevo: FeriadoFila = { ...actual };
@@ -189,12 +193,14 @@ export function crearServicioConfiguracion({
       id: string,
       cambios: Record<string, unknown>,
       actor: Actor,
+      version?: Date,
     ): Promise<MotivoFila> {
       rechazarInmutables(cambios, {
         tipo: 'El tipo de un motivo no cambia: altera la agrupación del SIG.',
         codigo: 'El código de un motivo no cambia: altera la agrupación del SIG.',
       });
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'motivo', id, version);
         const actual = await repo.motivoTx(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El motivo no existe.');
         const nuevo: MotivoFila = { ...actual };
@@ -221,12 +227,13 @@ export function crearServicioConfiguracion({
     },
 
     /** BR-90: solo cambia el valor, dentro de su rango; las claves son fijas. */
-    async editarParametro(clave: string, valor: unknown, actor: Actor) {
+    async editarParametro(clave: string, valor: unknown, actor: Actor, version?: Date) {
       const def = definicionDe(clave);
       if (!def) throw new ErrorNoEncontrado('El parámetro no existe.');
       const r = validarParametro(def, valor);
       if (!r.ok) throw new ErrorDeValidacion([invalido('valor', 'rango', r.mensaje)]);
       const editado = await unidadDeTrabajo.ejecutar(async (tx: Transaccion) => {
+        await exigirVersion(versiones, tx, 'parametro', clave, version);
         const actual = await repo.parametroTx(tx, clave);
         if (!actual) throw new ErrorNoEncontrado('El parámetro no existe.');
         if (actual.valor === r.valor) return actual;
@@ -240,7 +247,8 @@ export function crearServicioConfiguracion({
           { valor: actual.valor },
           { valor: r.valor },
         );
-        return { ...actual, valor: r.valor, actualizadoPor: actor.usuarioId };
+        // Se relee para devolver la versión nueva (`ETag`, docs/05 §1).
+        return (await repo.parametroTx(tx, clave)) ?? actual;
       });
       // BR-90 (API-12): el plazo y el porcentaje de aviso mueven los documentos en curso.
       if (clave === 'plazo_oficina_dias' || clave === 'semaforo_porcentaje_aviso')

@@ -1,3 +1,4 @@
+import { versionesPg } from './infraestructura/db/versiones-pg.js';
 import { crearServicioNotificaciones } from './aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from './aplicacion/auditoria/servicio-auditoria.js';
@@ -58,6 +59,8 @@ try {
   const auditoria = {
     unidadDeTrabajo: crearUnidadDeTrabajo(conexion.$client),
     bitacora: crearBitacoraPg(reloj),
+    // docs/05 §1: los servicios que editan comprueban `If-Match` con la fila bloqueada.
+    versiones: versionesPg,
   };
   // Hasta #29 los parámetros de BR-90 son los valores por defecto.
   const auth = crearAuth({

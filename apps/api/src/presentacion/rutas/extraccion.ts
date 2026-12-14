@@ -10,6 +10,7 @@ import type {
 import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
 import { responderError } from '../errores.js';
 import type { AlcanceResolver, Rbac } from '../middleware/rbac.js';
+import { conEtag, versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
@@ -57,20 +58,17 @@ export function crearRutasExtraccion(
     const entrada = (await cuerpoDe(c, cuerpo)) as unknown as EntradaRegla;
     return c.json({ datos: await servicio.crearRegla(id, entrada, actorDe(c)) }, 201);
   });
-  rutas.get('/tipos-documento/:id/reglas-extraccion/:reglaId', ver, async (c) =>
-    c.json({ datos: await servicio.reglaPorId(idDeRuta(c), idDeRuta(c, 'reglaId')) }),
-  );
+  rutas.get('/tipos-documento/:id/reglas-extraccion/:reglaId', ver, async (c) => {
+    const datos = await servicio.reglaPorId(idDeRuta(c), idDeRuta(c, 'reglaId'));
+    conEtag(c, datos.actualizadoEn);
+    return c.json({ datos });
+  });
   rutas.patch('/tipos-documento/:id/reglas-extraccion/:reglaId', editar, async (c) => {
     const id = idDeRuta(c);
     const reglaId = idDeRuta(c, 'reglaId');
-    return c.json({
-      datos: await servicio.editarRegla(
-        id,
-        reglaId,
-        (await cuerpoDe(c, cuerpo)) as CambiosRegla,
-        actorDe(c),
-      ),
-    });
+    const version = versionEsperada(c);
+    const cambios = (await cuerpoDe(c, cuerpo)) as CambiosRegla;
+    return c.json({ datos: await servicio.editarRegla(id, reglaId, cambios, actorDe(c), version) });
   });
 
   for (const categoria of CATEGORIAS) {

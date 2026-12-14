@@ -1,3 +1,4 @@
+import type { ConVersion } from '../concurrencia.js';
 import type { TipoMotivo } from '@sgd/shared';
 import type { Transaccion } from '../bitacora/puertos.js';
 
@@ -21,8 +22,8 @@ export type FiltroMotivos = { tipo?: TipoMotivo; activo?: boolean; q?: string };
 
 /** Puerto de salida: feriados, motivos y parámetros (docs/04 §3.4). Nunca borra (BR-50). */
 export interface RepositorioConfiguracion {
-  listarFeriados(filtro: FiltroFeriados): Promise<FeriadoFila[]>;
-  feriadoPorId(id: string): Promise<FeriadoFila | null>;
+  listarFeriados(filtro: FiltroFeriados): Promise<ConVersion<FeriadoFila>[]>;
+  feriadoPorId(id: string): Promise<ConVersion<FeriadoFila> | null>;
   feriadoTx(tx: Transaccion, id: string): Promise<FeriadoFila | null>;
   existeFecha(tx: Transaccion, fecha: string, exceptoId?: string): Promise<boolean>;
   crearFeriado(tx: Transaccion, feriado: FeriadoFila, actorId: string): Promise<void>;
@@ -33,7 +34,7 @@ export interface RepositorioConfiguracion {
     actorId: string,
   ): Promise<void>;
 
-  listarMotivos(filtro: FiltroMotivos): Promise<MotivoFila[]>;
+  listarMotivos(filtro: FiltroMotivos): Promise<ConVersion<MotivoFila>[]>;
   motivoTx(tx: Transaccion, id: string): Promise<MotivoFila | null>;
   existeMotivo(tx: Transaccion, tipo: TipoMotivo, codigo: string): Promise<boolean>;
   crearMotivo(tx: Transaccion, motivo: MotivoFila, actorId: string): Promise<void>;

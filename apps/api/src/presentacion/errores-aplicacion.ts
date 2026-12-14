@@ -7,7 +7,9 @@ import {
   ErrorNoEncontrado,
   ErrorDeTransicion,
   ErrorSinPermiso,
+  ErrorEdicionConcurrente,
 } from '../aplicacion/errores.js';
+import { ErrorPrecondicionRequerida } from './concurrencia.js';
 import { responderError } from './errores.js';
 
 /** Traduce los errores de aplicación al formato de docs/05 §2; `null` si no es uno de ellos. */
@@ -50,6 +52,12 @@ export function responderErrorDeAplicacion(c: Context, error: unknown): Response
       },
       409,
     );
+  }
+  if (error instanceof ErrorEdicionConcurrente) {
+    return responderError(c, 412, 'EDICION_CONCURRENTE', error.message);
+  }
+  if (error instanceof ErrorPrecondicionRequerida) {
+    return responderError(c, 428, 'PRECONDICION_REQUERIDA', error.message);
   }
   if (error instanceof ErrorNoEncontrado) {
     return responderError(c, 404, 'NO_ENCONTRADO', error.message);

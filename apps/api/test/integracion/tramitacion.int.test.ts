@@ -10,6 +10,7 @@ import {
   prepararApi,
 } from './auth-prueba.js';
 import { consultar, crearBaseDeWorker } from './entorno.js';
+import { ifMatch } from './version.js';
 
 // Lunes 2026-12-14 09:00 en Panamá (UTC-5).
 const LUNES = new Date('2026-12-14T14:00:00Z');
@@ -225,7 +226,12 @@ async function llamar(
 ): Promise<Suelta> {
   return api.app.request(`/api/v1${ruta}`, {
     method: metodo,
-    headers: { Cookie: cookie, Origin: ORIGEN, 'Content-Type': 'application/json' },
+    headers: {
+      Cookie: cookie,
+      Origin: ORIGEN,
+      'Content-Type': 'application/json',
+      ...(await ifMatch(base.urlApp, metodo, ruta)),
+    },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
 }

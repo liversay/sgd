@@ -4,6 +4,7 @@ import type { ActorDocumento } from '../../aplicacion/documentos/servicio-docume
 import type { FiltroExpedientes } from '../../aplicacion/expedientes/puertos.js';
 import type { ServicioExpedientes } from '../../aplicacion/expedientes/servicio-expedientes.js';
 import type { Rbac } from '../middleware/rbac.js';
+import { conEtag, versionEsperada } from '../concurrencia.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
@@ -78,15 +79,19 @@ export function crearRutasExpedientes(
   rutas.get('/expedientes/:id', requierePermiso('EXPEDIENTES', 'VER'), async (c) => {
     const incluir = c.req.query('incluirDesvinculados') === 'true';
     const e = await servicio.detalle(idDeRuta(c), incluir, actorDocumento(c), c.get('permisos'));
+    conEtag(c, e.actualizadoEn);
     return c.json({ datos: { ...e, creadoEn: iso(e.creadoEn) } });
   });
 
   rutas.patch('/expedientes/:id', requierePermiso('EXPEDIENTES', 'EDITAR'), async (c) => {
+    const id = idDeRuta(c);
+    const version = versionEsperada(c);
     const e = await servicio.editar(
-      idDeRuta(c),
+      id,
       await cuerpoDe(c, cuerpo),
       actorDocumento(c),
       c.get('permisos'),
+      version,
     );
     return c.json({ datos: { ...e, creadoEn: iso(e.creadoEn) } });
   });
@@ -106,12 +111,16 @@ export function crearRutasExpedientes(
     '/expedientes/:id/documentos/:documentoId',
     requierePermiso('EXPEDIENTES', 'EDITAR'),
     async (c) => {
+      const expedienteId = idDeRuta(c);
+      const documentoId = idDeRuta(c, 'documentoId');
+      const version = versionEsperada(c);
       const v = await servicio.cambiarVinculo(
-        idDeRuta(c),
-        idDeRuta(c, 'documentoId'),
+        expedienteId,
+        documentoId,
         await cuerpoDe(c, cuerpo),
         actorDocumento(c),
         c.get('permisos'),
+        version,
       );
       return c.json({ datos: v });
     },

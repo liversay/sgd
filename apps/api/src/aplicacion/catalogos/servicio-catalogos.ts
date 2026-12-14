@@ -6,6 +6,7 @@ import {
   ErrorNoEncontrado,
   type DetalleError,
 } from '../errores.js';
+import { exigirVersion, type ConVersiones } from '../concurrencia.js';
 import { crearRegistroDeCambios } from '../registro-cambios.js';
 import type { Actor } from '../seguridad/servicio-seguridad.js';
 import type { AreaFila, FiltroTerceros, RepositorioCatalogos, TerceroFila } from './puertos.js';
@@ -15,7 +16,7 @@ export type DependenciasCatalogos = {
   bitacora: Bitacora;
   repositorio: RepositorioCatalogos;
   nuevoId: () => string;
-};
+} & ConVersiones;
 
 const CODIGO_AREA = /^[A-Z0-9][A-Z0-9_-]{1,29}$/;
 const SIN_JEFE = 'Toda oficina activa tiene un jefe: debe indicar un usuario activo (BR-42).';
@@ -31,6 +32,7 @@ export function crearServicioCatalogos({
   bitacora,
   repositorio: repo,
   nuevoId,
+  versiones,
 }: DependenciasCatalogos) {
   const { registrar, registrarCambio } = crearRegistroDeCambios(bitacora);
 
@@ -124,6 +126,7 @@ export function crearServicioCatalogos({
         activo?: boolean;
       },
       actor: Actor,
+      version?: Date,
     ): Promise<AreaFila> {
       const nombre = cambios.nombre?.trim();
       if (nombre !== undefined && (!nombre || nombre.length > 120)) {
@@ -132,6 +135,7 @@ export function crearServicioCatalogos({
         ]);
       }
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'area', id, version);
         const areas = await repo.listarAreasTx(tx);
         const actual = areas.find((a) => a.id === id);
         if (!actual) throw new ErrorNoEncontrado('La oficina no existe.');
@@ -216,8 +220,10 @@ export function crearServicioCatalogos({
       id: string,
       cambios: Partial<Omit<TerceroFila, 'id'>>,
       actor: Actor,
+      version?: Date,
     ): Promise<TerceroFila> {
       return unidadDeTrabajo.ejecutar(async (tx) => {
+        await exigirVersion(versiones, tx, 'tercero', id, version);
         const actual = await repo.terceroTx(tx, id);
         if (!actual) throw new ErrorNoEncontrado('El tercero no existe.');
         const nuevo: TerceroFila = {

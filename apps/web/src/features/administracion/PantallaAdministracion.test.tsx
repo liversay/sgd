@@ -69,6 +69,7 @@ const FERIADO = {
   fecha: '2026-12-08',
   descripcion: 'Día de la Madre',
   activo: true,
+  actualizadoEn: '2026-12-14T15:00:00.123Z',
 };
 const MOTIVO = {
   id: '0193a8e2-7c4f-7a10-9b2e-3f5d1c8a0060',
@@ -294,6 +295,42 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
     expect(screen.queryByRole('button', { name: /Restablecer/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Crear usuario' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Crear oficina' })).toBeNull();
+  });
+
+  it('CA-CON-07: envía la versión del feriado y, si otra persona lo cambió, avisa y recarga', async () => {
+    servir(TODOS);
+    let consultas = 0;
+    const versiones: (string | null)[] = [];
+    servidor.use(
+      http.get('*/api/v1/feriados', () => {
+        consultas += 1;
+        return HttpResponse.json({ datos: [FERIADO] });
+      }),
+      http.patch('*/api/v1/feriados/:id', ({ request }) => {
+        versiones.push(request.headers.get('If-Match'));
+        return HttpResponse.json(
+          {
+            error: {
+              codigo: 'EDICION_CONCURRENTE',
+              mensaje:
+                'Otra persona modificó este registro mientras lo editabas. Recarga los datos y vuelve a intentarlo.',
+              traceId: 't1',
+            },
+          },
+          { status: 412 },
+        );
+      }),
+    );
+    montar(<PantallaAdministracion />);
+    await pestana('Feriados');
+    await screen.findByText('2026-12-08', { selector: 'strong' });
+    const antes = consultas;
+
+    fireEvent.click(screen.getByRole('button', { name: /Desactivar el feriado 2026-12-08/ }));
+    await confirmarDialogo();
+    expect(await screen.findByText(/Otra persona modificó este registro/)).toBeTruthy();
+    expect(versiones).toEqual(['W/"1797260400123"']);
+    await waitFor(() => expect(consultas).toBeGreaterThan(antes));
   });
 
   it('CA-CFG-01: lista y crea feriados y los desactiva sin borrarlos', async () => {
