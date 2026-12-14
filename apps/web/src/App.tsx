@@ -7,11 +7,22 @@ import { usePermiso } from '@/features/autorizacion/usePermiso';
 import { PantallaTipos } from '@/features/tipos/PantallaTipos';
 import { PantallaBandeja } from '@/features/tramitacion/PantallaBandeja';
 import { PantallaRegistro } from '@/features/documentos/PantallaRegistro';
+import { PantallaConsulta } from '@/features/consulta/PantallaConsulta';
+import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
+import { PantallaAuditoria } from '@/features/auditoria/PantallaAuditoria';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
 type Vista =
-  'inicio' | 'bandeja' | 'administrativos' | 'valor' | 'administracion' | 'tipos' | 'seguridad';
+  | 'inicio'
+  | 'bandeja'
+  | 'consulta'
+  | 'auditoria'
+  | 'administrativos'
+  | 'valor'
+  | 'administracion'
+  | 'tipos'
+  | 'seguridad';
 
 export function App() {
   return (
@@ -32,6 +43,8 @@ function Vistas() {
     puede('ADMINISTRACION', 'VER') ||
     puede('TIPOS_CAMPOS', 'VER') ||
     puede('TRAMITACION', 'VER') ||
+    puede('SEGUIMIENTO', 'VER') ||
+    puede('AUDITORIA', 'VER') ||
     puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO');
   return (
     <>
@@ -49,6 +62,14 @@ function Vistas() {
               onClick={() => setVista('bandeja')}
             >
               Bandeja
+            </Button>
+          </Puede>
+          <Puede modulo="SEGUIMIENTO" accion="VER">
+            <Button
+              variant={vista === 'consulta' ? 'default' : 'outline'}
+              onClick={() => setVista('consulta')}
+            >
+              Consulta
             </Button>
           </Puede>
           <Puede modulo="REGISTRO" accion="CREAR" categoria="ADMINISTRATIVO">
@@ -81,6 +102,14 @@ function Vistas() {
               Tipos y campos
             </Button>
           </Puede>
+          <Puede modulo="AUDITORIA" accion="VER">
+            <Button
+              variant={vista === 'auditoria' ? 'default' : 'outline'}
+              onClick={() => setVista('auditoria')}
+            >
+              Auditoría
+            </Button>
+          </Puede>
           <Puede modulo="SEGURIDAD" accion="VER">
             <Button
               variant={vista === 'seguridad' ? 'default' : 'outline'}
@@ -91,8 +120,13 @@ function Vistas() {
           </Puede>
         </nav>
       )}
+      <CampanaNotificaciones />
       {vista === 'bandeja' ? (
         <PantallaBandeja />
+      ) : vista === 'auditoria' ? (
+        <PantallaAuditoria />
+      ) : vista === 'consulta' ? (
+        <PantallaConsulta />
       ) : vista === 'administrativos' ? (
         <PantallaRegistro categoria="ADMINISTRATIVO" />
       ) : vista === 'valor' ? (
