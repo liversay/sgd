@@ -1,9 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useInterfaz } from '@/components/interfaz';
+import { Pagina, Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Campo } from '@/components/ui/campo';
+import { EstadoCarga, EstadoError, EstadoVacio, EstadosConsulta } from '@/components/ui/estados';
 import { Input } from '@/components/ui/input';
+import { PanelDetalle } from '@/components/ui/paneles';
+import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
+import { Tabla, Td, Th } from '@/components/ui/tabla';
+import { fechaHora, irAInicio } from '@/lib/formato';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
   consultarBitacora,
@@ -15,14 +22,14 @@ import {
   type FiltroBitacora,
 } from '@/lib/auditoria-api';
 
-const fecha = (iso: string) =>
-  new Date(iso).toLocaleString('es-PA', { timeZone: 'America/Panama' });
-
 /** Bitácora, sellos diarios y verificación de integridad (docs/05 §5.14 y §6.8; BR-70 a BR-75). */
 export function PantallaAuditoria() {
   const puede = usePermiso();
+  const { confirmar, avisar } = useInterfaz();
   const [borrador, setBorrador] = useState<FiltroBitacora>({});
   const [filtro, setFiltro] = useState<FiltroBitacora>({});
+  const [errores, setErrores] = useState<Errores>({});
+  const [intento, setIntento] = useState(0);
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
 
   const bitacora = useInfiniteQuery({
@@ -38,150 +45,235 @@ export function PantallaAuditoria() {
     enabled: seleccionado !== null,
   });
   const sellos = useQuery({ queryKey: ['sellos'], queryFn: listarSellos, retry: false });
-  const verificar = useMutation({ mutationFn: () => verificarBitacora() });
+  const verificar = useMutation({
+    mutationFn: () => verificarBitacora(),
+    onSuccess: (r) =>
+      avisar(
+        r.integra ? 'exito' : 'error',
+        r.integra
+          ? 'Se verificó la bitácora: la cadena está íntegra.'
+          : 'La verificación encontró una alteración en la bitácora.',
+      ),
+    onError: (e) => avisar('error', e.message),
+  });
 
   const buscar = (e: FormEvent) => {
     e.preventDefault();
+    const d = borrador.ocurridoDesde ?? '';
+    const h = borrador.ocurridoHasta ?? '';
+    const encontrados: Errores =
+      d && h && d > h
+        ? { 'f-ocurridoHasta': 'La fecha «Hasta» no puede ser anterior a «Desde»' }
+        : {};
+    setErrores(encontrados);
+    setIntento((n) => n + 1);
+    if (Object.keys(encontrados).length > 0) return;
     setFiltro(borrador);
     setSeleccionado(null);
   };
+  const lanzarVerificacion = async () => {
+    const ok = await confirmar({
+      titulo: '¿Verificar la integridad de la bitácora?',
+      mensaje:
+        'Se recalcula la cadena completa desde el primer evento. Puede tardar unos segundos y la verificación queda registrada.',
+      confirmar: 'Verificar la bitácora',
+    });
+    if (ok) verificar.mutate();
+  };
   const campo = (k: keyof FiltroBitacora, etiqueta: string, tipo = 'text') => (
-    <label className="flex flex-col gap-1 text-sm">
-      {etiqueta}
-      <Input
-        type={tipo}
-        aria-label={etiqueta}
-        value={borrador[k] ?? ''}
-        onChange={(e) => setBorrador({ ...borrador, [k]: e.target.value })}
-      />
-    </label>
+    <Campo id={`f-${k}`} etiqueta={etiqueta} error={errores[`f-${k}`]}>
+      {(p) => (
+        <Input
+          {...p}
+          type={tipo}
+          value={borrador[k] ?? ''}
+          onChange={(e) => setBorrador({ ...borrador, [k]: e.target.value })}
+        />
+      )}
+    </Campo>
   );
   const v = verificar.data;
   const eventos = bitacora.data?.pages.flatMap((p) => p.datos) ?? [];
 
   return (
-    <section aria-labelledby="titulo-auditoria" className="flex flex-col gap-4">
-      <h2 id="titulo-auditoria" className="text-xl font-semibold">
-        Auditoría
-      </h2>
-
+    <Pagina
+      titulo="Auditoría"
+      descripcion="Cada acción del sistema queda en una bitácora de solo inserción, encadenada con hash."
+      migas={[{ texto: 'Inicio', alIr: irAInicio }, { texto: 'Auditoría' }]}
+    >
       {puede('AUDITORIA', 'VERIFICAR') && (
-        <Card>
-          <CardContent className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <Button disabled={verificar.isPending} onClick={() => verificar.mutate()}>
-                Verificar integridad
-              </Button>
-              {v && (
-                <Badge variant={v.integra ? 'secondary' : 'destructive'}>
-                  {v.integra ? 'Cadena íntegra' : 'Alteración detectada'}
-                </Badge>
-              )}
-            </div>
+        <Seccion2 id="titulo-verificacion" titulo="Integridad de la bitácora">
+          <div className="flex flex-wrap items-center gap-4">
+            <Button disabled={verificar.isPending} onClick={() => void lanzarVerificacion()}>
+              {verificar.isPending ? 'Verificando…' : 'Verificar integridad'}
+            </Button>
             {v && (
-              <p className="text-sm" role="status">
-                {v.eventosVerificados} eventos verificados en {v.duracionMs} ms
-                {v.primerEventoInvalido
-                  ? `. Primer evento inválido: n.º ${v.primerEventoInvalido.id} (${v.primerEventoInvalido.accion})`
-                  : ''}
-              </p>
+              <Badge variant={v.integra ? 'success' : 'destructive'}>
+                {v.integra ? 'Cadena íntegra' : 'Alteración detectada'}
+              </Badge>
             )}
-            {verificar.isError && (
-              <p role="alert" className="text-destructive text-sm">
-                {verificar.error.message}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+          </div>
+          {v && (
+            <p role="status">
+              {v.eventosVerificados} eventos verificados en {v.duracionMs} ms
+              {v.primerEventoInvalido
+                ? `. Primer evento inválido: n.º ${v.primerEventoInvalido.id} (${v.primerEventoInvalido.accion})`
+                : ''}
+            </p>
+          )}
+        </Seccion2>
       )}
 
-      <form onSubmit={buscar} aria-label="Filtros" className="flex flex-wrap items-end gap-2">
-        {campo('accion', 'Acción')}
-        {campo('entidad', 'Entidad')}
-        {campo('numeroDocumento', 'Número de documento')}
-        {campo('ocurridoDesde', 'Desde', 'date')}
-        {campo('ocurridoHasta', 'Hasta', 'date')}
-        <Button type="submit">Buscar</Button>
-        {puede('AUDITORIA', 'EXPORTAR') && (
-          <Button variant="outline" onClick={() => window.open(rutaExportacionBitacora(filtro))}>
-            Exportar CSV
+      <Seccion2 id="titulo-eventos" titulo="Eventos">
+        <ResumenErrores errores={errores} version={intento} />
+        <form
+          onSubmit={buscar}
+          noValidate
+          aria-label="Filtros"
+          className="bg-muted grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {campo('accion', 'Acción')}
+          {campo('entidad', 'Entidad')}
+          {campo('numeroDocumento', 'Número de documento')}
+          {campo('ocurridoDesde', 'Desde', 'date')}
+          {campo('ocurridoHasta', 'Hasta', 'date')}
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit">Buscar</Button>
+            {puede('AUDITORIA', 'EXPORTAR') && (
+              <Button
+                variant="secondary"
+                onClick={() => window.open(rutaExportacionBitacora(filtro))}
+              >
+                Exportar CSV
+              </Button>
+            )}
+          </div>
+        </form>
+
+        {bitacora.isPending && <EstadoCarga texto="Cargando la bitácora…" />}
+        {bitacora.isError && (
+          <EstadoError
+            mensaje={bitacora.error.message}
+            alReintentar={() => void bitacora.refetch()}
+          />
+        )}
+        {bitacora.data && eventos.length === 0 && (
+          <EstadoVacio texto="No hay eventos que coincidan." />
+        )}
+        {eventos.length > 0 && (
+          <Tabla titulo="Eventos de la bitácora">
+            <thead>
+              <tr>
+                <Th>N.º</Th>
+                <Th>Fecha y hora</Th>
+                <Th>Acción</Th>
+                <Th>Documento</Th>
+                <Th>Usuario</Th>
+                <Th>
+                  <span className="sr-only">Acciones</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              {eventos.map((e) => (
+                <tr key={e.id}>
+                  <Td>n.º {e.id}</Td>
+                  <Td>{fechaHora(e.ocurridoEn)}</Td>
+                  <Td>
+                    <strong>{e.accion}</strong>
+                    <span className="text-muted-foreground block text-sm">{e.entidad}</span>
+                  </Td>
+                  <Td>{e.documento?.numero ?? '—'}</Td>
+                  <Td>{e.usuario?.nombreCompleto ?? 'Sistema'}</Td>
+                  <Td>
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      aria-label={`Ver el evento ${e.id}`}
+                      onClick={() => setSeleccionado(e.id)}
+                    >
+                      Detalle
+                    </Button>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Tabla>
+        )}
+        {bitacora.hasNextPage && (
+          <Button
+            variant="secondary"
+            className="self-start"
+            disabled={bitacora.isFetchingNextPage}
+            onClick={() => void bitacora.fetchNextPage()}
+          >
+            Cargar más
           </Button>
         )}
-      </form>
 
-      {bitacora.isError && (
-        <p role="alert" className="text-destructive">
-          {bitacora.error.message}
-        </p>
-      )}
-      {bitacora.data && eventos.length === 0 && (
-        <p className="text-muted-foreground">No hay eventos que coincidan.</p>
-      )}
-      <ul className="flex flex-col gap-1">
-        {eventos.map((e) => (
-          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>
-              n.º {e.id} · {fecha(e.ocurridoEn)} · <strong>{e.accion}</strong> · {e.entidad}
-              {e.documento?.numero ? ` · ${e.documento.numero}` : ''}
-              {e.usuario ? ` · ${e.usuario.nombreCompleto}` : ' · Sistema'}
-            </span>
-            <Button
-              variant="outline"
-              aria-label={`Ver el evento ${e.id}`}
-              onClick={() => setSeleccionado(e.id)}
-            >
-              Detalle
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {bitacora.hasNextPage && (
-        <Button
-          variant="outline"
-          disabled={bitacora.isFetchingNextPage}
-          onClick={() => void bitacora.fetchNextPage()}
-        >
-          Cargar más
-        </Button>
-      )}
-
-      {seleccionado && evento.data && (
-        <Card aria-label={`Evento ${evento.data.id}`}>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            <h3 className="font-semibold">Evento n.º {evento.data.id}</h3>
-            <p>Hash: {evento.data.hash}</p>
+        {seleccionado && evento.isError && <EstadoError mensaje={evento.error.message} />}
+        {seleccionado && evento.data && (
+          <PanelDetalle
+            key={evento.data.id}
+            titulo={`Evento n.º ${evento.data.id}`}
+            aria-label={`Evento ${evento.data.id}`}
+            alCerrar={() => setSeleccionado(null)}
+          >
+            <p className="break-all">Hash: {evento.data.hash}</p>
             <p>IP: {evento.data.ip ?? '—'}</p>
-            <pre className="overflow-x-auto" aria-label="Antes">
-              {JSON.stringify(evento.data.antes ?? null, null, 2)}
-            </pre>
-            <pre className="overflow-x-auto" aria-label="Después">
-              {JSON.stringify(evento.data.despues ?? null, null, 2)}
-            </pre>
-          </CardContent>
-        </Card>
-      )}
+            <div className="grid gap-4 lg:grid-cols-2">
+              {(['antes', 'despues'] as const).map((k) => (
+                <div key={k}>
+                  <h4 className="text-lg">{k === 'antes' ? 'Antes' : 'Después'}</h4>
+                  <pre
+                    className="bg-muted overflow-x-auto p-3 text-sm"
+                    aria-label={k === 'antes' ? 'Antes' : 'Después'}
+                  >
+                    {JSON.stringify(evento.data[k] ?? null, null, 2)}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          </PanelDetalle>
+        )}
+      </Seccion2>
 
-      <h3 className="font-semibold">Sellos diarios</h3>
-      {sellos.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {sellos.error.message}
-        </p>
-      )}
-      <ul className="flex flex-col gap-1 text-sm" aria-label="Sellos diarios">
-        {sellos.data?.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {fecha(s.generadoEn)} · hasta el evento {s.ultimoBitacoraId} · {s.notificados}{' '}
-              avisados
-            </span>
-            {puede('AUDITORIA', 'VERIFICAR') && (
-              <Button variant="outline" onClick={() => window.open(rutaDescargaSello(s.id))}>
-                Descargar sello {s.id}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+      <Seccion2
+        id="titulo-sellos"
+        titulo="Sellos diarios"
+        descripcion="Guarde un sello fuera del sistema para poder detectar una cadena recalculada."
+      >
+        <EstadosConsulta
+          consulta={sellos}
+          textoVacio="Todavía no hay sellos."
+          textoCarga="Cargando los sellos…"
+        >
+          {(filas) => (
+            <ul className="flex flex-col" aria-label="Sellos diarios">
+              {filas.map((s) => (
+                <li
+                  key={s.id}
+                  className="border-border flex flex-wrap items-center justify-between gap-3 border-b py-2"
+                >
+                  <span>
+                    {fechaHora(s.generadoEn)} · hasta el evento {s.ultimoBitacoraId} ·{' '}
+                    {s.notificados} avisados
+                  </span>
+                  {puede('AUDITORIA', 'VERIFICAR') && (
+                    <Button
+                      variant="secondary"
+                      tamano="compacto"
+                      onClick={() => window.open(rutaDescargaSello(s.id))}
+                    >
+                      Descargar sello {s.id}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </EstadosConsulta>
+      </Seccion2>
+    </Pagina>
   );
 }

@@ -2,7 +2,7 @@ import type { PermisoEfectivo } from '@sgd/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { montar, perfil, responderSesion } from '../../../test/api';
+import { confirmarDialogo, montar, perfil, responderSesion } from '../../../test/api';
 import { servidor } from '../../../test/setup';
 import { PantallaAuditoria } from './PantallaAuditoria';
 
@@ -81,9 +81,9 @@ describe('PantallaAuditoria (BR-71, BR-72, BR-73, BR-75)', () => {
   it('TEC: lista los eventos, carga más con el cursor y muestra los sellos', async () => {
     servir(['VER']);
     montar(<PantallaAuditoria />);
-    expect(await screen.findByText(/n\.º 2 ·/)).toBeTruthy();
+    expect(await screen.findByText('n.º 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
-    expect(await screen.findByText(/n\.º 1 ·/)).toBeTruthy();
+    expect(await screen.findByText('n.º 1')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Cargar más' })).toBeNull();
     expect(await screen.findByText(/hasta el evento 2 · 3 avisados/)).toBeTruthy();
   });
@@ -92,7 +92,7 @@ describe('PantallaAuditoria (BR-71, BR-72, BR-73, BR-75)', () => {
     const consultas: string[] = [];
     servir(['VER'], consultas);
     montar(<PantallaAuditoria />);
-    await screen.findByText(/n\.º 2 ·/);
+    await screen.findByText('n.º 2');
     fireEvent.change(screen.getByLabelText('Acción'), { target: { value: 'documento.editar' } });
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
@@ -114,8 +114,11 @@ describe('PantallaAuditoria (BR-71, BR-72, BR-73, BR-75)', () => {
     servir(['VER', 'VERIFICAR']);
     montar(<PantallaAuditoria />);
     fireEvent.click(await screen.findByRole('button', { name: 'Verificar integridad' }));
+    await confirmarDialogo();
     expect(await screen.findByText('Alteración detectada')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain('n.º 4 (documento.editar)');
+    expect(screen.getByText(/Primer evento inválido/).textContent).toContain(
+      'n.º 4 (documento.editar)',
+    );
   });
 
   it('TEC: sin VERIFICAR ni EXPORTAR no ofrece verificar, exportar ni descargar sellos', async () => {
