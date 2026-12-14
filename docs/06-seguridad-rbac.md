@@ -1,6 +1,6 @@
 ---
 title: "SGD — Seguridad y RBAC"
-version: "0.12"
+version: "0.13"
 date: 2026-12-14
 ---
 
@@ -555,7 +555,7 @@ El PDF solo sirve para extraer datos (BR-06): llega únicamente a `POST /documen
 
 Al superar el límite se responde `429` con la cabecera `Retry-After`.
 
-**Estado:** están el del inicio de sesión (Better Auth aplica además su límite general de 100 peticiones cada 10 s a sus otras rutas abiertas) y el de la extracción, que se lleva en la memoria de la API por usuario. Faltan el de cambio de contraseña, el general de `/api/v1` y el de las exportaciones. La IP es la de la conexión; con un proxy inverso de confianza delante se pone `TRUST_PROXY=true` y se usa la última de `X-Forwarded-For`. Tras Docker Desktop (y con `localhost` en Linux) los clientes llegan con la IP de la puerta de enlace de Docker, así que todos comparten el límite de 5 inicios de sesión por minuto.
+**Estado:** están todos. El del inicio de sesión lo lleva Better Auth en la base de datos (y aplica además su límite general de 100 peticiones cada 10 s a sus otras rutas abiertas). Los demás son por usuario y se llevan en la memoria de la API, con una ventana deslizante: valen para una sola instancia; con varias, cada una llevaría su cuenta y el límite efectivo se multiplicaría. Cuentan toda petición, también las que fallan. El general suma todas las rutas de `/api/v1` con sesión, incluidas las que tienen un límite propio; `salud` no cuenta. Las exportaciones suman juntas las de documentos, expedientes, bitácora y SIG. El límite de cambio de contraseña se comprueba antes de verificar la actual, así que un intento rechazado por el límite no suma intentos fallidos; el bloqueo de la cuenta (§2.6) sigue llegando tras 5 fallos. La IP es la de la conexión; con un proxy inverso de confianza delante se pone `TRUST_PROXY=true` y se usa la última de `X-Forwarded-For`. Tras Docker Desktop (y con `localhost` en Linux) los clientes llegan con la IP de la puerta de enlace de Docker, así que todos comparten el límite de 5 inicios de sesión por minuto.
 
 ### 8.5 Cabeceras de seguridad
 
@@ -678,3 +678,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.10 | 2026-12-14 | Se retira la segregación de funciones (BR-37): fila 8 de amenazas como riesgo aceptado, verificación 3 de §4.1 y pasadas eliminadas, comentario obligatorio de 20 caracteres (BR-33) |
 | 0.11 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): §2.5 y §2.6 describen la revocación y el desbloqueo manual implementados; fuera las notas de issues cerrados (#15, #17, #29) |
 | 0.12 | 2026-12-14 | §8.4: el límite de 20 extracciones por minuto por usuario ya está |
+| 0.13 | 2026-12-14 | §8.4: están todos los límites; se detalla cómo cuentan |
