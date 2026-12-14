@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.16"
+version: "0.17"
 date: 2026-12-13
 ---
 
@@ -242,7 +242,7 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 | GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.1). Devuelve `ETag` |
 | PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
-> **Hoy (#19, #20):** las categorías `ADMINISTRATIVO` y `VALOR` tienen `POST` (registro), `POST …/verificar-duplicados`, `GET …/:id` y `PATCH …/:id`. La consulta y la exportación llegan con #23. El registro acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`, pero `If-Match` y `412` aún no se exigen. `accionesDisponibles` solo calcula `EDITAR`; el aviso `ASIGNADO` (BR-48) llega con las notificaciones. El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula #23.
+> **Hoy (#19, #20):** las categorías `ADMINISTRATIVO` y `VALOR` tienen `POST` (registro), `POST …/verificar-duplicados`, `GET …/:id` y `PATCH …/:id`. La consulta, la exportación, `/movimientos` y `/linea-tiempo` están desde #24 (la exportación y el filtro `claseValor` aún sin expedientes). El registro acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`, pero `If-Match` y `412` aún no se exigen. `accionesDisponibles` solo calcula `EDITAR`; el aviso `ASIGNADO` (BR-48) llega con las notificaciones. El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula #23.
 
 ### 5.3 Documentos de valor — `/documentos/valor`
 
@@ -1107,3 +1107,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.14 | 2026-12-13 | Configuración de flujos (issue #21): validaciones con ruta del campo, `etapaOrden` en los umbrales, registro sin flujo vigente responde `409`, advertencias de BR-43 también al desactivar una oficina, y `GET /roles` abierto a `ADMINISTRACION · CONFIGURAR` para elegir el rol de cada etapa |
 | 0.15 | 2026-12-13 | Motor de tramitación y bandejas (issue #22): seis acciones de §5.6, `destinos-devolucion` y `reasignables` para los formularios, avisos `ASIGNADO`, `DEVUELTO`, `FINALIZADO` y `RECHAZADO`, liberación de los documentos de un usuario que se desactiva, y vista de oficina solo para el jefe |
 | 0.16 | 2026-12-13 | Seguimiento, job de plazos y notificaciones (issue #23): `GET …/:id/seguimiento`, los cuatro endpoints de §5.15 y el recálculo por feriados y parámetros. `/movimientos` y `/linea-tiempo` siguen en #24 |
+| 0.17 | 2026-12-13 | Consulta de documentos (issue #24): `GET /documentos/{cat}` con filtros y paginación en memoria sobre las primeras 1000 filas visibles, `…/exportar` (CSV con BOM, sin fórmulas ejecutables, evento `documento.exportar`), `…/:id/movimientos` y `…/:id/linea-tiempo` (movimientos y ediciones; los vínculos con expedientes llegan con #30) |

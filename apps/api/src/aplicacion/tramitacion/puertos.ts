@@ -165,6 +165,31 @@ export type ElementoBandeja = {
   oficinaIngresoEn: Date | null;
   oficinaVenceEn: Date | null;
   semaforo: Semaforo | null;
+  creadoEn: Date;
+  remitente: string | null;
+};
+
+/** Filtros de la consulta de documentos (docs/05 §5.2 y §5.3). */
+export type FiltroConsulta = {
+  categoria: CategoriaDocumento;
+  numero?: string;
+  tipoDocumentoId?: string;
+  estado?: EstadoDocumento;
+  semaforo?: Semaforo;
+  areaActualId?: string;
+  areaOrigenId?: string;
+  responsableUsuarioId?: string;
+  remitente?: string;
+  destinatario?: string;
+  asunto?: string;
+  creadoDesde?: Date;
+  creadoHasta?: Date;
+  confidencial?: boolean;
+  q?: string;
+  subtipoDocumentoId?: string;
+  terceroId?: string;
+  montoMin?: string;
+  montoMax?: string;
 };
 
 /** Puerto de salida del motor de tramitación (docs/04 §3.3). Nunca borra (BR-50). */
@@ -218,6 +243,7 @@ export interface RepositorioTramitacion {
     ahora: Date,
   ): Promise<string[]>;
   bandeja(filtro: FiltroBandeja, tope: number): Promise<ElementoBandeja[]>;
+  consultar(filtro: FiltroConsulta, tope: number): Promise<ElementoBandeja[]>;
 
   // Job de plazos (docs/07 §8.4).
   /** Toma el candado del job hasta el `COMMIT`; `false` si otra ejecución lo tiene. */

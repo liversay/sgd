@@ -9,6 +9,7 @@ import type {
   MovimientoDeLista,
   ElementoBandeja,
   FiltroBandeja,
+  FiltroConsulta,
   FlujoDeTramite,
   MovimientoDeTramite,
   MovimientoPrevio,
@@ -565,6 +566,18 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
       );
     }
 
+    return this.seleccionar(
+      condiciones,
+      [sql`${documento.oficinaVenceEn} ASC NULLS LAST`, asc(documento.numero)],
+      tope,
+    );
+  }
+
+  private async seleccionar(
+    condiciones: SQL[],
+    orden: SQL[],
+    tope: number,
+  ): Promise<ElementoBandeja[]> {
     const filas = await this.db
       .select({
         id: documento.id,
@@ -591,6 +604,8 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
         oficinaIngresoEn: documento.oficinaIngresoEn,
         oficinaVenceEn: documento.oficinaVenceEn,
         semaforo: documento.semaforo,
+        creadoEn: documento.creadoEn,
+        remitente: documento.remitente,
       })
       .from(documento)
       .innerJoin(tipoDocumento, eq(tipoDocumento.id, documento.tipoDocumentoId))
@@ -599,7 +614,7 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
       .leftJoin(tercero, eq(tercero.id, documento.terceroId))
       .leftJoin(usuario, eq(usuario.id, documento.responsableUsuarioId))
       .where(and(...condiciones))
-      .orderBy(sql`${documento.oficinaVenceEn} ASC NULLS LAST`, asc(documento.numero))
+      .orderBy(...orden)
       .limit(tope);
 
     return filas.map((r) => ({
@@ -627,6 +642,45 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
       oficinaIngresoEn: r.oficinaIngresoEn,
       oficinaVenceEn: r.oficinaVenceEn,
       semaforo: r.semaforo,
+      creadoEn: r.creadoEn,
+      remitente: r.remitente,
     }));
+  }
+
+  async consultar(f: FiltroConsulta, tope: number): Promise<ElementoBandeja[]> {
+    const c: SQL[] = [eq(documento.categoria, f.categoria)];
+    const parte = (
+      columna: typeof documento.remitente | typeof documento.destinatario,
+      v: string,
+    ) => ilike(columna, `%${escapar(v)}%`);
+    if (f.numero) c.push(ilike(documento.numero, `%${escapar(f.numero)}%`));
+    if (f.tipoDocumentoId) c.push(eq(documento.tipoDocumentoId, f.tipoDocumentoId));
+    if (f.estado) c.push(eq(documento.estado, f.estado));
+    if (f.semaforo) c.push(eq(documento.semaforo, f.semaforo));
+    if (f.areaActualId) c.push(eq(documento.areaActualId, f.areaActualId));
+    if (f.areaOrigenId) c.push(eq(documento.areaOrigenId, f.areaOrigenId));
+    if (f.responsableUsuarioId) c.push(eq(documento.responsableUsuarioId, f.responsableUsuarioId));
+    if (f.remitente) c.push(parte(documento.remitente, f.remitente));
+    if (f.destinatario) c.push(parte(documento.destinatario, f.destinatario));
+    if (f.asunto) c.push(ilike(documento.asunto, `%${escapar(f.asunto)}%`));
+    if (f.creadoDesde) c.push(gte(documento.creadoEn, f.creadoDesde));
+    if (f.creadoHasta) c.push(lte(documento.creadoEn, f.creadoHasta));
+    if (f.confidencial !== undefined) c.push(eq(documento.confidencial, f.confidencial));
+    if (f.subtipoDocumentoId) c.push(eq(documento.subtipoDocumentoId, f.subtipoDocumentoId));
+    if (f.terceroId) c.push(eq(documento.terceroId, f.terceroId));
+    if (f.montoMin) c.push(gte(documento.monto, f.montoMin));
+    if (f.montoMax) c.push(lte(documento.monto, f.montoMax));
+    if (f.q) {
+      const patron = `%${escapar(f.q)}%`;
+      c.push(
+        or(
+          ilike(documento.numero, patron),
+          ilike(documento.asunto, patron),
+          ilike(documento.descripcion, patron),
+          ilike(documento.remitente, patron),
+        )!,
+      );
+    }
+    return this.seleccionar(c, [sql`${documento.creadoEn} DESC`, asc(documento.numero)], tope);
   }
 }
