@@ -1,6 +1,7 @@
 import type {
   AccionTramite,
   CategoriaDocumento,
+  ClaseValor,
   EstadoDocumento,
   Semaforo,
   TipoNotificacion,
@@ -190,7 +191,17 @@ export type FiltroConsulta = {
   terceroId?: string;
   montoMin?: string;
   montoMax?: string;
+  claseValor?: ClaseValor;
+  /** Fechas `AAAA-MM-DD`, inclusive. */
+  fechaVencimientoDesde?: string;
+  fechaVencimientoHasta?: string;
+  /** Sin criterios: `-creadoEn`. El repositorio desempata siempre por `numero`. */
+  orden?: { campo: CampoOrdenConsulta; descendente: boolean }[];
 };
+
+/** Campos por los que se puede ordenar la consulta (docs/05 §5.2 y §5.3). */
+export type CampoOrdenConsulta =
+  'numero' | 'creadoEn' | 'actualizadoEn' | 'oficinaVenceEn' | 'monto' | 'fechaVencimiento';
 
 /** Puerto de salida del motor de tramitación (docs/04 §3.3). Nunca borra (BR-50). */
 export interface RepositorioTramitacion {

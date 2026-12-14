@@ -1,10 +1,11 @@
-import { ESTADOS_DOCUMENTO, SEMAFOROS, type CategoriaDocumento } from '@sgd/shared';
+import { CLASES_VALOR, ESTADOS_DOCUMENTO, SEMAFOROS, type CategoriaDocumento } from '@sgd/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { ActorDocumento } from '../../aplicacion/documentos/servicio-documentos.js';
-import type { FiltroConsulta } from '../../aplicacion/tramitacion/puertos.js';
+import type { CampoOrdenConsulta, FiltroConsulta } from '../../aplicacion/tramitacion/puertos.js';
 import type { ServicioConsulta } from '../../aplicacion/tramitacion/servicio-consulta.js';
 import { alcanceFijo, sinAlcance, type Rbac } from '../middleware/rbac.js';
+import { leerOrden } from '../orden.js';
 import { actorDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
@@ -39,7 +40,17 @@ const consulta = z.object({
     .string()
     .regex(/^\d+(\.\d{1,2})?$/)
     .optional(),
+  claseValor: z.enum(CLASES_VALOR).optional(),
+  fechaVencimientoDesde: z.iso.date().optional(),
+  fechaVencimientoHasta: z.iso.date().optional(),
+  orden: z.string().optional(),
 });
+
+/** Los campos de `orden` que declara cada consulta (docs/05 §5.2 y §5.3). */
+const ORDEN_POR_CATEGORIA: Record<CategoriaDocumento, readonly CampoOrdenConsulta[]> = {
+  ADMINISTRATIVO: ['numero', 'creadoEn', 'actualizadoEn', 'oficinaVenceEn'],
+  VALOR: ['numero', 'creadoEn', 'monto', 'oficinaVenceEn', 'fechaVencimiento'],
+};
 
 const iso = (f: Date | null) => (f ? f.toISOString() : null);
 
@@ -52,9 +63,10 @@ export function crearRutasConsulta({ requierePermiso }: Rbac, servicio: Servicio
     rolesIds: c.get('roles').map((r) => r.id),
   });
   const filtroDe = (c: Context, categoria: CategoriaDocumento) => {
-    const { pagina, tamano, ...q } = validar(consulta, c.req.query());
+    const { pagina, tamano, orden, ...q } = validar(consulta, c.req.query());
     const filtro = { categoria } as Record<string, unknown>;
     for (const [k, v] of Object.entries(q)) if (v !== undefined) filtro[k] = v;
+    filtro.orden = leerOrden(orden, ORDEN_POR_CATEGORIA[categoria]);
     return { filtro: filtro as FiltroConsulta, pagina, tamano };
   };
 

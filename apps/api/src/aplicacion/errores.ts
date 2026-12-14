@@ -74,3 +74,22 @@ export class ErrorDeTransicion extends Error {
     this.name = 'ErrorDeTransicion';
   }
 }
+
+/** La petición está mal formada: parámetros de consulta inválidos (400, docs/05 §2.1, §3). */
+export class ErrorDeSolicitud extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'ErrorDeSolicitud';
+  }
+}
+
+/** Se superó el límite de peticiones (429, docs/06 §8.4); `segundos` va en `Retry-After`. */
+export class ErrorDemasiadasSolicitudes extends Error {
+  constructor(
+    readonly segundos: number,
+    mensaje = 'Demasiadas solicitudes. Espere un momento y vuelva a intentarlo.',
+  ) {
+    super(mensaje);
+    this.name = 'ErrorDemasiadasSolicitudes';
+  }
+}

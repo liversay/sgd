@@ -6,6 +6,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
+- **Pendientes del contrato** ([docs/13](docs/13-plan-de-mejora.md)): la consulta de documentos filtra por `claseValor` y por fecha de vencimiento y ordena con `orden` (un campo no declarado responde `400`). `POST …/extraer` responde `429` con `Retry-After` después de 20 peticiones por minuto del mismo usuario. `esquema-formulario` admite `documentoId`, y la corrección de un devuelto muestra en solo lectura los campos que el tipo ya no usa (BR-21). `docs/05` v0.28, `docs/06` v0.12 y `docs/09` v0.25 (CA-SEG-10, CA-SEG-11, CA-EXT-09 y CA-TIP-14).
 - **Accesibilidad en la E2E** ([docs/13](docs/13-plan-de-mejora.md), fase 6): axe revisa el inicio de sesión y cada sección (WCAG 2.1 A y AA). `docs/10` v0.8.
 - **Procesos automáticos** ([docs/13](docs/13-plan-de-mejora.md), fase 4): el job de plazos y el sello diario dejan una línea JSON en el log por cada ejecución que falla o que hace algo, con `proceso`, `ejecucionId` y duración. `GET /api/v1/auditoria/procesos` (`AUDITORIA · VER`) y la pantalla de Auditoría muestran si están al día, atrasados o con fallos. `docs/05` v0.26 y `docs/09` v0.24 (CA-AUD-05 y 06).
 

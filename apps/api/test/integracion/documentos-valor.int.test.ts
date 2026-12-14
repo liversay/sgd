@@ -635,3 +635,174 @@ describe('detalle y edición de documentos de valor (BR-52)', () => {
     expect(cruzado.status).toBe(404);
   });
 });
+
+describe('consulta de documentos de valor: filtros y orden (docs/05 §3, §5.3)', () => {
+  it('CA-SEG-10: filtra por clase de valor y por fecha de vencimiento, y ordena por los campos declarados (BR-10, BR-14)', async () => {
+    // Un tercero propio: la consulta solo ve los documentos de esta prueba.
+    const terceroId = await tercero('RUC-SEG10', 'Proveedor de la consulta');
+    const registro = async (cuerpo: Record<string, unknown>) => {
+      const r = await registrar(regAna, { ...cuerpo, terceroId });
+      expect(r.status).toBe(201);
+      return (await r.json()).datos.numero as string;
+    };
+    const contrato = (monto: string, fechaVencimiento?: string) =>
+      registro({
+        tipoDocumentoId: ids.CONT,
+        subtipoDocumentoId: ids.ARRENDAMIENTO,
+        monto,
+        descripcion: 'Arrendamiento',
+        datosExtra: {},
+        ...(fechaVencimiento ? { fechaVencimiento } : {}),
+      });
+    const marzo = await contrato('300.00', '2027-03-01');
+    const septiembre = await contrato('100.00', '2027-09-30');
+    const sinFecha = await contrato('200.00');
+    const orden = await registro(oc({ monto: '50.00' }));
+
+    const numeros = async (consulta: string) => {
+      const r = await llamar(regAna.cookie, 'GET', `${RUTA}?terceroId=${terceroId}&${consulta}`);
+      expect(r.status).toBe(200);
+      return ((await r.json()).datos as { numero: string }[]).map((d) => d.numero);
+    };
+
+    expect(await numeros('claseValor=CONTRATO&orden=numero')).toEqual([
+      marzo,
+      septiembre,
+      sinFecha,
+    ]);
+    expect(await numeros('claseValor=ORDEN_COMPRA')).toEqual([orden]);
+    expect(
+      await numeros('fechaVencimientoDesde=2027-01-01&fechaVencimientoHasta=2027-06-30'),
+    ).toEqual([marzo]);
+    // Los extremos se incluyen.
+    expect(await numeros('fechaVencimientoDesde=2027-09-30')).toEqual([septiembre]);
+
+    expect(await numeros('orden=monto')).toEqual([orden, septiembre, sinFecha, marzo]);
+    expect(await numeros('orden=-monto')).toEqual([marzo, sinFecha, septiembre, orden]);
+    // Sin fecha de vencimiento va al final en los dos sentidos.
+    expect(await numeros('claseValor=CONTRATO&orden=fechaVencimiento')).toEqual([
+      marzo,
+      septiembre,
+      sinFecha,
+    ]);
+    expect(await numeros('claseValor=CONTRATO&orden=-fechaVencimiento')).toEqual([
+      septiembre,
+      marzo,
+      sinFecha,
+    ]);
+    // Sin `orden`, los más recientes primero; el reloj de la prueba está quieto, así que todos
+    // tienen la misma hora de registro y desempata `numero`.
+    expect(await numeros('')).toEqual([marzo, septiembre, sinFecha, orden]);
+  });
+
+  it('CA-SEG-11: un orden por un campo que la consulta no declara responde 400 (BR-10)', async () => {
+    for (const [ruta, orden] of [
+      [RUTA, 'asunto'],
+      [RUTA, 'actualizadoEn'],
+      [RUTA, 'monto,monto'],
+      ['/documentos/administrativos', 'monto'],
+      ['/documentos/administrativos', 'fechaVencimiento'],
+    ] as const) {
+      const r = await llamar(regAna.cookie, 'GET', `${ruta}?orden=${orden}`);
+      expect(r.status, `${ruta}?orden=${orden}`).toBe(400);
+      expect((await r.json()).error.codigo).toBe('SOLICITUD_INVALIDA');
+    }
+    for (const [ruta, orden] of [
+      [RUTA, '-oficinaVenceEn,numero'],
+      ['/documentos/administrativos', '-actualizadoEn'],
+    ] as const) {
+      expect((await llamar(regAna.cookie, 'GET', `${ruta}?orden=${orden}`)).status).toBe(200);
+    }
+    const mala = await llamar(regAna.cookie, 'GET', `${RUTA}?fechaVencimientoDesde=2027-02-30`);
+    expect(mala.status).toBe(422);
+  });
+});
+
+describe('esquema del formulario de un documento existente (docs/05 §6.7)', () => {
+  it('CA-TIP-14: con documentoId suma en solo lectura los campos inactivos con valor en el documento (BR-21, BR-23)', async () => {
+    const nuevo = await llamar(admin.cookie, 'POST', `/tipos-documento/${ids.OC}/campos`, {
+      clave: 'referencia_vieja',
+      etiqueta: 'Referencia anterior',
+      tipoDato: 'texto',
+      obligatorio: false,
+      orden: 2,
+    });
+    expect(nuevo.status).toBe(201);
+    const campoId = (await nuevo.json()).datos.id as string;
+    const conValor = await (
+      await registrar(
+        regAna,
+        oc({ datosExtra: { centro_costo: 'CC-10', referencia_vieja: 'REF-1' } }),
+      )
+    ).json();
+    const sinValor = await (await registrar(regAna, oc())).json();
+    const baja = await llamar(
+      admin.cookie,
+      'PATCH',
+      `/tipos-documento/${ids.OC}/campos/${campoId}`,
+      { activo: false },
+    );
+    expect(baja.status).toBe(200);
+
+    const esquema = async (consulta = '', u: Usuario = regAna) => {
+      const r = await llamar(
+        u.cookie,
+        'GET',
+        `/tipos-documento/${ids.OC}/esquema-formulario${consulta}`,
+      );
+      return { status: r.status, cuerpo: await r.json() };
+    };
+    const campos = (e: { cuerpo: { datos: { camposAdicionales: unknown[] } } }) =>
+      e.cuerpo.datos.camposAdicionales.map((c) => {
+        const { clave, soloLectura } = c as { clave: string; soloLectura: boolean };
+        return { clave, soloLectura };
+      });
+
+    // Para registrar, solo los campos activos.
+    expect(campos(await esquema())).toEqual([{ clave: 'centro_costo', soloLectura: false }]);
+    expect(campos(await esquema(`?documentoId=${conValor.datos.id}`))).toEqual([
+      { clave: 'centro_costo', soloLectura: false },
+      { clave: 'referencia_vieja', soloLectura: true },
+    ]);
+    expect(campos(await esquema(`?documentoId=${sinValor.datos.id}`))).toEqual([
+      { clave: 'centro_costo', soloLectura: false },
+    ]);
+
+    // Un documento de otro tipo, uno que no existe o uno que no se puede ver.
+    const contrato = await (
+      await registrar(
+        regAna,
+        oc({ tipoDocumentoId: ids.CONT, subtipoDocumentoId: ids.ARRENDAMIENTO, datosExtra: {} }),
+      )
+    ).json();
+    const otro = await esquema(`?documentoId=${contrato.datos.id}`);
+    expect(otro.status).toBe(422);
+    expect(otro.cuerpo.error.detalles).toContainEqual(
+      expect.objectContaining({ campo: 'documentoId', codigo: 'no_corresponde' }),
+    );
+    expect((await esquema('?documentoId=0193a8e2-0000-7000-8000-000000000000')).status).toBe(404);
+    const [rol] = await consultar(
+      base.urlApp,
+      `INSERT INTO rol (id, codigo, nombre) VALUES (gen_random_uuid(), 'RVAL_SOLO_CREAR', 'Solo crear') RETURNING id`,
+    );
+    await consultar(
+      base.urlApp,
+      `INSERT INTO permiso (id, rol_id, modulo, accion, alcance_oficina)
+       VALUES (gen_random_uuid(), '${rol!.id}', 'REGISTRO', 'CREAR', 'TODAS')`,
+    );
+    const soloCrear = await entrar({ rol: rol!.id as string, area: ids.GER });
+    expect((await esquema('', soloCrear)).status).toBe(200);
+    expect((await esquema(`?documentoId=${conValor.datos.id}`, soloCrear)).status).toBe(404);
+    expect((await esquema('?documentoId=no-es-un-id')).status).toBe(422);
+
+    // Un tipo inactivo no se ofrece para registrar, pero sus documentos se siguen corrigiendo.
+    const tipoBaja = await llamar(admin.cookie, 'PATCH', `/tipos-documento/${ids.OC}`, {
+      activo: false,
+    });
+    expect(tipoBaja.status).toBe(200);
+    const paraRegistrar = await esquema();
+    expect(paraRegistrar.status).toBe(422);
+    expect(paraRegistrar.cuerpo.error.regla).toBe('BR-23');
+    expect((await esquema(`?documentoId=${conValor.datos.id}`)).status).toBe(200);
+  });
+});

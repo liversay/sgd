@@ -9,6 +9,7 @@ import type {
   MovimientoDeLista,
   ElementoBandeja,
   FiltroBandeja,
+  CampoOrdenConsulta,
   FiltroConsulta,
   FlujoDeTramite,
   MovimientoDeTramite,
@@ -672,6 +673,13 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
     if (f.terceroId) c.push(eq(documento.terceroId, f.terceroId));
     if (f.montoMin) c.push(gte(documento.monto, f.montoMin));
     if (f.montoMax) c.push(lte(documento.monto, f.montoMax));
+    if (f.claseValor) c.push(eq(tipoDocumento.claseValor, f.claseValor));
+    if (f.fechaVencimientoDesde) {
+      c.push(gte(documento.fechaVencimiento, f.fechaVencimientoDesde));
+    }
+    if (f.fechaVencimientoHasta) {
+      c.push(lte(documento.fechaVencimiento, f.fechaVencimientoHasta));
+    }
     if (f.q) {
       c.push(
         or(
@@ -682,6 +690,29 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
         )!,
       );
     }
-    return this.seleccionar(c, [sql`${documento.creadoEn} DESC`, asc(documento.numero)], tope);
+    return this.seleccionar(c, ordenDeConsulta(f.orden), tope);
   }
+}
+
+const COLUMNA_ORDEN: Record<CampoOrdenConsulta, AnyPgColumn> = {
+  numero: documento.numero,
+  creadoEn: documento.creadoEn,
+  actualizadoEn: documento.actualizadoEn,
+  oficinaVenceEn: documento.oficinaVenceEn,
+  monto: documento.monto,
+  fechaVencimiento: documento.fechaVencimiento,
+};
+
+/**
+ * `ORDER BY` de la consulta (docs/05 §3): los vacíos van al final en ambos sentidos y `numero`
+ * desempata, para que las páginas no repitan ni salten filas.
+ */
+function ordenDeConsulta(orden: FiltroConsulta['orden']): SQL[] {
+  const criterios = orden?.length ? orden : [{ campo: 'creadoEn' as const, descendente: true }];
+  const sentencias = criterios.map(
+    ({ campo, descendente }) =>
+      sql`${COLUMNA_ORDEN[campo]} ${sql.raw(descendente ? 'DESC' : 'ASC')} NULLS LAST`,
+  );
+  if (!criterios.some((x) => x.campo === 'numero')) sentencias.push(asc(documento.numero));
+  return sentencias;
 }

@@ -214,13 +214,45 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
   return {
     /**
      * Esquema del formulario dinámico de un tipo (docs/05 §6.7): campos base de su categoría, los
-     * adicionales activos y si ofrece cargar un PDF. Un tipo inactivo no se ofrece (BR-23).
+     * adicionales activos y si ofrece cargar un PDF. Un tipo inactivo no se ofrece para registrar
+     * (BR-23). Con `edicion` es el de un documento existente: el tipo puede estar inactivo (sus
+     * documentos terminan el trámite) y se suman, en solo lectura, los campos inactivos que tienen
+     * valor en él (BR-21).
      */
-    async esquemaFormulario(tipoId: string) {
+    async esquemaFormulario(
+      tipoId: string,
+      edicion?: { documentoId: string; actor: ActorDocumento; permisos: PermisosEfectivos },
+    ) {
       const tipo = await tipos.tipoPorId(tipoId).catch(() => null);
       if (!tipo) throw new ErrorNoEncontrado('El tipo de documento no existe.');
-      if (!tipo.activo) throw new ErrorDeRegla('BR-23', 'El tipo de documento está inactivo.');
-      const adicionales = (await tipos.listarCampos(tipo.id, false)).filter((c) => c.activo);
+      let conValor: Record<string, unknown> = {};
+      if (edicion) {
+        const doc = await visibleOFalla(
+          edicion.documentoId,
+          tipo.categoria,
+          edicion.actor,
+          edicion.permisos,
+        );
+        if (doc.tipoDocumentoId !== tipo.id) {
+          throw new ErrorDeValidacion([
+            {
+              campo: 'documentoId',
+              codigo: 'no_corresponde',
+              mensaje: 'El documento no es de este tipo.',
+            },
+          ]);
+        }
+        conValor = doc.datosExtra;
+      } else if (!tipo.activo) {
+        throw new ErrorDeRegla('BR-23', 'El tipo de documento está inactivo.');
+      }
+      const tieneValor = (clave: string) => {
+        const v = conValor[clave];
+        return v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
+      };
+      const adicionales = (await tipos.listarCampos(tipo.id, edicion !== undefined))
+        .filter((c) => c.activo || tieneValor(c.clave))
+        .sort((a, b) => a.orden - b.orden);
       const subtipos =
         tipo.categoria === 'VALOR'
           ? (await tipos.listarSubtipos(tipo.id))
@@ -249,7 +281,7 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
           opciones: c.opciones,
           validacion: c.validacion,
           ayuda: c.ayuda,
-          soloLectura: false,
+          soloLectura: !c.activo,
         })),
         generadoEn: reloj.ahora().toISOString(),
       };

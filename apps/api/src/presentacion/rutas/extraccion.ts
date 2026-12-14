@@ -11,11 +11,15 @@ import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
 import { responderError } from '../errores.js';
 import type { AlcanceResolver, Rbac } from '../middleware/rbac.js';
 import { conEtag, versionEsperada } from '../concurrencia.js';
+import { crearLimitador, limitePorUsuario, type Limitador } from '../middleware/limite-usuario.js';
 import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
 const cuerpo = z.record(z.string(), z.unknown());
 const filtro = z.object({ activo: z.enum(['true', 'todos']).optional() });
+
+/** 20 extracciones por minuto por usuario (docs/06 §8.4). */
+export const LIMITE_EXTRACCION = { limite: 20, ventanaMs: 60_000 };
 
 /** Tope duro de la petición: `pdf_max_mb` admite hasta 50 MB (docs/05 §5.5). */
 const TOPE_PETICION = 51 * 1024 * 1024;
@@ -31,8 +35,11 @@ export function crearRutasExtraccion(
   { requierePermiso }: Rbac,
   servicio: ServicioExtraccion,
   tipos: Pick<RepositorioTipos, 'tipoPorId'>,
+  limitador: Limitador = crearLimitador(LIMITE_EXTRACCION),
 ): Hono {
   const rutas = new Hono();
+  // Un solo límite para las dos categorías: cuenta las extracciones del usuario.
+  const limite = limitePorUsuario(limitador);
 
   const alcanceDeTipo: AlcanceResolver = async (c) => {
     const tipo = await tipos.tipoPorId(idDeRuta(c));
@@ -91,6 +98,8 @@ export function crearRutasExtraccion(
         onError: (c) =>
           responderError(c, 413, 'ARCHIVO_DEMASIADO_GRANDE', 'El PDF supera el tamaño máximo.'),
       }),
+      // Antes del permiso, que lee el cuerpo: una petición de más no llega a procesarse.
+      limite,
       requierePermiso('REGISTRO', 'CREAR', alcanceDelFormulario),
       async (c) => {
         const form = await c.req.parseBody().catch(() => null);

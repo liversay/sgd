@@ -113,6 +113,50 @@ describe('DatosDocumento (BR-52)', () => {
     expect(enviados).toEqual([]);
   });
 
+  it('BR-21: pide el esquema del documento y muestra en solo lectura los campos que el tipo ya no usa', async () => {
+    const enviados: unknown[] = [];
+    const pedidos: string[] = [];
+    servir({ ...DOC, datosExtra: { prioridad: 'alta', lote: 'L-7' } }, enviados);
+    servidor.use(
+      http.get('*/api/v1/tipos-documento/t1/esquema-formulario', ({ request }) => {
+        pedidos.push(new URL(request.url).searchParams.get('documentoId') ?? '');
+        return HttpResponse.json({
+          datos: {
+            ...ESQUEMA,
+            camposAdicionales: [
+              ...ESQUEMA.camposAdicionales,
+              {
+                id: 'c2',
+                clave: 'lote',
+                etiqueta: 'Lote anterior',
+                tipoDato: 'texto',
+                obligatorio: true,
+                orden: 2,
+                opciones: null,
+                ayuda: null,
+                soloLectura: true,
+              },
+            ],
+          },
+        });
+      }),
+    );
+    montarDatos();
+    // El resumen ya muestra la etiqueta del campo inactivo, no su clave.
+    expect(await screen.findByText('Lote anterior')).toBeTruthy();
+    expect(pedidos).toContain('d1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Corregir datos' }));
+    const historicos = await screen.findByRole('region', { name: 'Campos que el tipo ya no usa' });
+    expect(historicos.textContent).toContain('L-7');
+    expect(screen.queryByLabelText('Lote anterior')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar correcciones' }));
+    await confirmarDialogo();
+    await waitFor(() => expect(enviados).toHaveLength(1));
+    // Obligatorio pero inactivo: no bloquea ni se envía.
+    expect((enviados[0] as { datosExtra: unknown }).datosExtra).toEqual({ prioridad: 'alta' });
+  });
+
   it('BR-52: sin la acción EDITAR no ofrece corregir', async () => {
     servir({ ...DOC, accionesDisponibles: [] });
     montarDatos();

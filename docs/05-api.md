@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.27"
+version: "0.28"
 date: 2026-12-14
 ---
 
@@ -243,7 +243,7 @@ Notación de la columna **Permiso**: `MÓDULO · ACCIÓN · alcance`. «Sesión�
 | GET | `/documentos/administrativos/:id` | `SEGUIMIENTO · VER · <tipo>` | BR-62, BR-65 | Detalle (§4.1). Devuelve `ETag` |
 | PATCH | `/documentos/administrativos/:id` | `REGISTRO · EDITAR · <tipo>` | BR-08, BR-12, BR-13, BR-18, BR-21, BR-22, BR-52, BR-70 | Edición parcial (§5.4), solo en `DEVUELTO` |
 
-> **Detalles de la implementación:** el registro administrativo acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo), `412`/`428` (versión, §1) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`. `accionesDisponibles` reúne `EDITAR` y las acciones de trámite que el usuario puede hacer hoy (§4.1). El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula el job de plazos. La exportación incluye los expedientes de cada documento. **Pendiente:** la consulta no admite todavía `claseValor`, `fechaVencimientoDesde`, `fechaVencimientoHasta` ni `orden` (los parámetros que no conoce se ignoran) y ordena por `creadoEn` descendente.
+> **Detalles de la implementación:** el registro administrativo acepta y **ignora** `numero` (BR-02); `monto`, `terceroId`, `subtipoDocumentoId` o `fechaVencimiento` responden `422` (`no_permitido`). `GET` y `PATCH` responden `404` si el documento no existe o el usuario no lo puede ver (BR-62, BR-65), antes de comprobar el permiso de la acción; en `PATCH` el orden es `404`, `403` (sin `REGISTRO · EDITAR`), `409` (no está `DEVUELTO`), `403` (no lo tiene a cargo), `412`/`428` (versión, §1) y `422`. `ETag` se devuelve en `POST`, `GET` y `PATCH`. `accionesDisponibles` reúne `EDITAR` y las acciones de trámite que el usuario puede hacer hoy (§4.1). El plazo y el semáforo nacen con `EN_TIEMPO` y los recalcula el job de plazos. La exportación incluye los expedientes de cada documento. Sin `orden`, la consulta va de la más reciente a la más antigua (`-creadoEn`). En todo orden `numero` desempata y los valores vacíos (`oficinaVenceEn`, `fechaVencimiento`) van al final en los dos sentidos. Un campo de `orden` que la ruta no declara, vacío o repetido responde `400 SOLICITUD_INVALIDA`; los demás parámetros que no conoce se ignoran. La exportación acepta el mismo `orden`.
 
 ### 5.3 Documentos de valor — `/documentos/valor`
 
@@ -292,7 +292,7 @@ El registro desde PDF se hace en **dos pasos**. El PDF solo sirve para **prellen
 1. **Extraer:** `POST /documentos/{cat}/extraer` (`multipart/form-data`) con las partes `tipoDocumentoId` (texto) y `archivo` (el PDF). El *Extractor PDF* lee el texto **en memoria**, aplica las reglas de extracción activas del tipo (§5.10) y descarta el archivo al terminar la petición. No inserta nada en la base de datos ni en la bitácora.
 2. **Registrar:** el usuario revisa y corrige los valores y la SPA envía `POST /documentos/{cat}` con `application/json`, incluyendo el `pdfOrigen` que devolvió el paso 1 (§6.1, §6.2). Ningún valor extraído se guarda sin esa confirmación (BR-25).
 
-> **Detalles de la implementación:** `advertencias` va al lado de `datos` (no dentro) y avisa del PDF que ya originó un registro (BR-07, sin límite de días). **Pendiente:** el límite de peticiones de `/extraer` (`429`). Un PDF con la firma `%PDF-` pero ilegible responde `415`, igual que uno que no la tiene. El tamaño se mide sobre los bytes del archivo, no sobre la petición completa.
+> **Detalles de la implementación:** `advertencias` va al lado de `datos` (no dentro) y avisa del PDF que ya originó un registro (BR-07, sin límite de días). El límite de 20 extracciones por minuto ([06 §8.4](06-seguridad-rbac.md)) es por usuario y suma las dos rutas; cuenta toda petición, también las que fallan, y se comprueba antes de leer el archivo. Vive en la memoria de la API: con varias instancias, cada una lleva su cuenta. Un PDF con la firma `%PDF-` pero ilegible responde `415`, igual que uno que no la tiene. El tamaño se mide sobre los bytes del archivo, no sobre la petición completa.
 
 Validaciones del paso 1: el tipo existe, está activo y es de la categoría de la ruta (BR-10, BR-23); tamaño máximo `pdf_max_mb` (`413`); firma `%PDF-` (`415`); si el PDF no tiene texto seleccionable (escaneado) → `422 REGLA_NEGOCIO` con `regla: "BR-06"`, y el documento se registra a mano.
 
@@ -415,7 +415,7 @@ Cada elemento de la bandeja trae: `id`, `numero`, `categoria`, `tipo`, `asunto` 
 | PATCH | `/tipos-documento/:id/reglas-extraccion/:reglaId` | `TIPOS_CAMPOS · EDITAR · <tipo>` | BR-25, BR-50, BR-63, BR-70 | Edita `metodo`, `etiqueta`, `patron` y `activo`. `campo` no se modifica. Las reglas no se borran: se desactivan |
 | GET | `/tipos-documento/:id/esquema-formulario` | `REGISTRO · CREAR · <tipo>` o `REGISTRO · EDITAR · <tipo>` | BR-08, BR-13 a BR-16, BR-18, BR-19, BR-21, BR-22 | Esquema del **formulario dinámico** del tipo (§6.7) |
 
-> **Detalles de la implementación:** `GET /tipos-documento` también lo puede leer quien tiene `REGISTRO · CREAR`: recibe los tipos **activos** que ese permiso alcanza, para elegir el tipo al registrar. `esquema-formulario` solo ofrece los tipos activos (`422 BR-23`). **Pendiente:** `esquema-formulario` no admite `documentoId` (los campos inactivos de un devuelto en solo lectura).
+> **Detalles de la implementación:** `GET /tipos-documento` también lo puede leer quien tiene `REGISTRO · CREAR`: recibe los tipos **activos** que ese permiso alcanza, para elegir el tipo al registrar. `esquema-formulario` solo ofrece los tipos activos (`422 BR-23`). Con `documentoId` (§6.7): `404` si el usuario no puede ver el documento (BR-62, BR-65); `422 VALIDACION` con `codigo: "no_corresponde"` si es de otro tipo. El tipo puede estar inactivo, porque sus documentos terminan el trámite (BR-23).
 
 ### 5.11 Flujos, etapas y umbrales
 
@@ -1127,3 +1127,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.25 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): las notas «Hoy (#…)» pasan a «Detalles de la implementación», sin las referencias a issues ya cerrados; `/sesion` trae `configuracion`; `accionesDisponibles` incluye las acciones de trámite; quedan marcadas como **pendientes** las diferencias que siguen: filtros `claseValor` y `fechaVencimiento*` y `orden` de la consulta, límite de `/extraer` y `documentoId` de `esquema-formulario` |
 | 0.26 | 2026-12-14 | `GET /auditoria/procesos` (estado del job de plazos y del sello) y log JSON de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4) |
 | 0.27 | 2026-12-14 | §2.2: `q` y los filtros de texto de documentos no distinguen tildes ni mayúsculas y usan índices trigrama ([13](13-plan-de-mejora.md) fase 5) |
+| 0.28 | 2026-12-14 | Se implementan los pendientes del contrato: `claseValor`, `fechaVencimientoDesde`/`Hasta` y `orden` en la consulta (§5.2, §5.3), el límite de `/extraer` (§5.5) y `documentoId` en `esquema-formulario` (§6.7). Las notas «Pendiente» pasan a «Detalles de la implementación» |
