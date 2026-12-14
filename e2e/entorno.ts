@@ -29,3 +29,7 @@ export async function iniciarSesion(page: Page, password = ADMIN_PASSWORD!) {
 
 /** La navegación principal de la cabecera (el inicio repite las secciones como enlaces). */
 export const menu = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
+
+/** Confirma el diálogo que abre toda acción que cambia datos (el botón que confirma es el último). */
+export const confirmar = (page: Page) =>
+  page.getByRole('alertdialog').getByRole('button').last().click();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { iniciarSesion, menu } from '../entorno.js';
+import { confirmar, iniciarSesion, menu } from '../entorno.js';
 
 test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la pantalla de Seguridad', async ({
   page,
@@ -15,6 +15,7 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await page.getByLabel('Código del rol').fill(codigo);
   await page.getByLabel('Nombre del rol').fill('Rol de prueba E2E');
   await page.getByRole('button', { name: 'Crear rol' }).click();
+  await confirmar(page);
   await expect(page.locator('strong', { hasText: codigo })).toBeVisible();
 
   await page
@@ -24,6 +25,7 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   await page.getByLabel('Acción').selectOption('VER');
   await page.getByRole('button', { name: 'Añadir' }).click();
   await page.getByRole('button', { name: 'Guardar permisos' }).click();
+  await confirmar(page);
   await expect(page.getByText('Permisos guardados.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: 'EXPEDIENTES · VER' })).toBeVisible();
 });
