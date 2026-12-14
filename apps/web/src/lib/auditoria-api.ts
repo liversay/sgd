@@ -78,6 +78,20 @@ export const rutaExportacionBitacora = (filtro: FiltroBitacora) =>
   `/api/v1/auditoria/bitacora/exportar?${parametrosBitacora(filtro)}`;
 export const eventoDeBitacora = (id: number) =>
   pedir<EventoBitacora>('GET', `/auditoria/bitacora/${id}`);
+/** Estado de un proceso automático desde que arrancó la API (docs/13 fase 4). */
+export type Proceso = {
+  nombre: 'plazos' | 'sello';
+  situacion: 'OK' | 'SIN_EJECUTAR' | 'FALLANDO' | 'ATRASADO';
+  intervaloMinutos: number;
+  ultimoInicio: string | null;
+  ultimoExito: string | null;
+  ultimoFallo: string | null;
+  ultimoError: string | null;
+  ultimaDuracionMs: number | null;
+  ejecuciones: number;
+  fallos: number;
+};
+export const listarProcesos = () => pedir<Proceso[]>('GET', '/auditoria/procesos');
 export const listarSellos = () => pedir<Sello[]>('GET', '/auditoria/sellos');
 export const rutaDescargaSello = (id: number) => `/api/v1/auditoria/sellos/${id}/descarga`;
 export const verificarBitacora = (sello?: unknown) =>

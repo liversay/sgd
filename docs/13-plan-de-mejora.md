@@ -2,7 +2,7 @@
 
 | Versión | Fecha | Estado |
 | --- | --- | --- |
-| 0.4 | 2026-12-14 | Fases 1 a 3 hechas |
+| 0.5 | 2026-12-14 | Fases 1 a 4 hechas |
 
 Este plan sale de una revisión completa de la aplicación cuando el backlog M0–M4 ya estaba cerrado. En ese momento, el typecheck pasaba limpio, las 839 pruebas unitarias y web estaban en verde y `pnpm audit --prod` no encontraba vulnerabilidades. El plan no agrega funciones nuevas: corrige diferencias con la especificación y prepara el sistema para crecer.
 
@@ -46,3 +46,4 @@ Al poner la documentación al día (fase 2) aparecieron diferencias entre el con
 | 0.2 | 2026-12-14 | Fase 1 hecha: `If-Match` obligatorio en la API (`428` y `412`), versión en los listados y la SPA, CA-CON-01 a 07 en [09 §21](09-criterios-de-aceptacion.md) |
 | 0.3 | 2026-12-14 | Fase 2 hecha: [04](04-modelo-de-datos.md) v0.13, [05](05-api.md) v0.25 y [06](06-seguridad-rbac.md) v0.11 sin notas de issues cerrados; CHANGELOG cerrado como 1.0.0; diferencias que quedan fuera de las fases |
 | 0.4 | 2026-12-14 | Fase 3 hecha: cada sección se carga con `React.lazy` (el script inicial baja de 166 a 132 KB con gzip); consultas vigentes 30 s, sin reintentos en 4xx y vencidas tras cada edición guardada; presupuesto de tamaño en el job `build` ([10 §7.1](10-estrategia-de-pruebas.md)) |
+| 0.5 | 2026-12-14 | Fase 4 hecha, con un ajuste: en lugar de pino, un registro JSON propio (`infraestructura/registro-json.ts`) solo para los procesos automáticos, que no tienen `X-Request-Id`. Los logs de las peticiones ya llevan ese identificador y conservan su formato, que [06](06-seguridad-rbac.md) y las pruebas fijan. Un monitor anota cada ejecución del job de plazos y del sello; `GET /auditoria/procesos` y la pantalla de Auditoría muestran su estado (CA-AUD-05 y 06) |

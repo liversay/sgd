@@ -6,6 +6,7 @@ import type {
   SelloFila,
 } from '../../aplicacion/auditoria/puertos.js';
 import type { ServicioAuditoria } from '../../aplicacion/auditoria/servicio-auditoria.js';
+import type { EstadoProceso, MonitorProcesos } from '../../aplicacion/procesos.js';
 import { fechaEnPanama } from '../../dominio/documentos/plazo.js';
 import type { Rbac } from '../middleware/rbac.js';
 import { actorDe, validar } from './http.js';
@@ -60,9 +61,32 @@ const presentar = (s: SelloFila) => ({
   notificados: s.notificados.length,
 });
 
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+const presentarProceso = (p: EstadoProceso) => ({
+  nombre: p.nombre,
+  situacion: p.situacion,
+  intervaloMinutos: p.intervaloMs / 60_000,
+  ultimoInicio: iso(p.ultimoInicio),
+  ultimoExito: iso(p.ultimoExito),
+  ultimoFallo: iso(p.ultimoFallo),
+  ultimoError: p.ultimoError,
+  ultimaDuracionMs: p.ultimaDuracionMs,
+  ejecuciones: p.ejecuciones,
+  fallos: p.fallos,
+});
+
 /** docs/05 §5.14 y §6.8: verificación de integridad y sellos diarios (BR-71, BR-73, BR-75). */
-export function crearRutasAuditoria({ requierePermiso }: Rbac, servicio: ServicioAuditoria): Hono {
+export function crearRutasAuditoria(
+  { requierePermiso }: Rbac,
+  servicio: ServicioAuditoria,
+  procesos?: Pick<MonitorProcesos, 'estado'>,
+): Hono {
   const rutas = new Hono();
+
+  // docs/13 fase 4: cómo les va al job de plazos y al sello desde que arrancó la API.
+  rutas.get('/auditoria/procesos', requierePermiso('AUDITORIA', 'VER'), (c) =>
+    c.json({ datos: (procesos?.estado() ?? []).map(presentarProceso) }),
+  );
 
   rutas.post(
     '/auditoria/bitacora/verificaciones',

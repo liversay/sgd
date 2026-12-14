@@ -1,4 +1,6 @@
 import { versionesPg } from './infraestructura/db/versiones-pg.js';
+import { crearMonitorProcesos } from './aplicacion/procesos.js';
+import { crearRegistroJson } from './infraestructura/registro-json.js';
 import { crearServicioNotificaciones } from './aplicacion/notificaciones/servicio-notificaciones.js';
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from './aplicacion/auditoria/servicio-auditoria.js';
@@ -56,6 +58,16 @@ try {
   const conexion = crearConexion(databaseUrl);
   const verificadorBd = new VerificadorBaseDatosPg(conexion);
   const reloj = new RelojSistema();
+  // docs/13 fase 4: estado y log estructurado de los procesos automáticos.
+  const procesos = crearMonitorProcesos({ reloj, nuevoId: uuidV7, escribir: crearRegistroJson() });
+  procesos.registrar('plazos', 15 * 60_000);
+  procesos.registrar('sello', 60_000);
+  const correrPlazos = (motivo?: Parameters<typeof plazos.ejecutar>[0]) =>
+    void procesos.ejecutar(
+      'plazos',
+      () => plazos.ejecutar(motivo),
+      (r) => (r.ejecutado ? { motivo: motivo ?? 'periodico', ...r } : null),
+    );
   const auditoria = {
     unidadDeTrabajo: crearUnidadDeTrabajo(conexion.$client),
     bitacora: crearBitacoraPg(reloj),
@@ -76,9 +88,7 @@ try {
     repositorio: new RepositorioConfiguracionPg(conexion),
     nuevoId: uuidV7,
     // BR-46, BR-90: un cambio de feriados o de plazo recalcula los documentos en curso.
-    alCambiarPlazos: (motivo) => {
-      void plazos.ejecutar(motivo).catch((e: unknown) => console.error('Job de plazos:', e));
-    },
+    alCambiarPlazos: (motivo) => correrPlazos(motivo),
   });
   const repositorioTipos = new RepositorioTiposPg(conexion);
   const repositorioTramitacion = new RepositorioTramitacionPg(conexion);
@@ -189,6 +199,7 @@ try {
     nuevoId: uuidV7,
   });
   const app = crearApp({
+    procesos,
     flujos,
     tramitacion,
     seguimiento,
@@ -246,15 +257,19 @@ try {
     throw error;
   });
   // docs/07 §8.4: el job de plazos corre cada `job_plazos_minutos` y una vez al arrancar.
-  const correrJob = () =>
-    void plazos.ejecutar().catch((e: unknown) => console.error('Job de plazos:', e));
   const minutos = Number((await configuracion.parametroPorClave('job_plazos_minutos')).valor);
-  const temporizador = setInterval(correrJob, minutos * 60_000);
+  procesos.registrar('plazos', minutos * 60_000);
+  const temporizador = setInterval(() => correrPlazos(), minutos * 60_000);
   temporizador.unref();
-  correrJob();
+  correrPlazos();
   // BR-75: cada minuto se mira si ya son las 23:59 de Panamá y falta el sello del día.
   const sellador = setInterval(
-    () => void integridad.sellarSiCorresponde().catch((e: unknown) => console.error('Sello:', e)),
+    () =>
+      void procesos.ejecutar(
+        'sello',
+        () => integridad.sellarSiCorresponde(),
+        (sello) => (sello ? { selloId: sello.id, ultimoBitacoraId: sello.ultimoBitacoraId } : null),
+      ),
     60_000,
   );
   sellador.unref();

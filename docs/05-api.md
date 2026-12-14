@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.25"
+version: "0.26"
 date: 2026-12-14
 ---
 
@@ -507,6 +507,7 @@ Validaciones (`422`): al menos una etapa que no sea adicional; `orden` consecuti
 | GET | `/auditoria/bitacora/exportar` | `AUDITORIA · EXPORTAR · todos` | BR-74 | CSV (`text/csv; charset=utf-8`, con BOM para Excel) con los mismos filtros de la consulta, transmitido en *streaming*. Columnas: `id, ocurridoEn, usuario, accion, entidad, entidadId, documentoNumero, antes, despues, ip, hash`. Registra el evento `bitacora.exportar` con los filtros usados |
 | GET | `/auditoria/sellos` | `AUDITORIA · VER · todos` | BR-75 | Sellos diarios generados a las 23:59, hora de Panamá: `id`, `generadoEn`, `ultimoBitacoraId`, `ultimoHash`, `notificados`. Filtros: `generadoDesde`, `generadoHasta` |
 | GET | `/auditoria/sellos/:id` | `AUDITORIA · VER · todos` | BR-75 | Un sello |
+| GET | `/auditoria/procesos` | `AUDITORIA · VER · todos` | BR-46, BR-75 | Estado de los procesos automáticos desde que arrancó la API: el job de plazos (`plazos`) y el sello diario (`sello`). Cada uno trae `nombre`, `situacion` (`OK`; `SIN_EJECUTAR` si aún no terminó ninguna ejecución; `FALLANDO` si la última terminada falló; `ATRASADO` si la última correcta es más vieja que dos intervalos), `intervaloMinutos`, `ultimoInicio`, `ultimoExito`, `ultimoFallo`, `ultimoError` (solo el mensaje), `ultimaDuracionMs`, `ejecuciones` y `fallos`. Se guarda en memoria: un reinicio lo vacía. Cada ejecución que falla o que hace algo deja además una línea JSON en el log con `proceso` y `ejecucionId` |
 | GET | `/auditoria/sellos/:id/descarga` | `AUDITORIA · VERIFICAR · todos` | BR-75 | Descarga el sello como archivo JSON (`application/json`, `Content-Disposition: attachment; filename="sello-AAAA-MM-DD.json"`) con `generadoEn`, `ultimoBitacoraId` y `ultimoHash`, para guardarlo fuera del sistema |
 
 No existen `POST`, `PATCH` ni `DELETE` sobre eventos de la bitácora ni sobre los sellos (BR-71): los eventos los inserta la capa de aplicación y los sellos los genera el job diario, que avisa a los usuarios con `AUDITORIA · VERIFICAR` con una notificación `SELLO_BITACORA` dentro del sistema (BR-75).
@@ -1124,3 +1125,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.23 | 2026-12-14 | Series adicionales en `datos` de los indicadores del SIG para sus gráficos (sin cambios en rutas ni permisos) |
 | 0.24 | 2026-12-14 | Concurrencia ([13](13-plan-de-mejora.md) fase 1): todo `PATCH` y `PUT` exige `If-Match` (`428 PRECONDICION_REQUERIDA` sin él, `412 EDICION_CONCURRENTE` si la versión cambió), comprobado con la fila bloqueada; los listados de recursos editables traen `actualizadoEn` y los detalles de tipos, reglas, feriados, parámetros y expedientes devuelven `ETag`; las colecciones (roles, permisos, orden de campos, vínculos) usan la versión del recurso que las contiene |
 | 0.25 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): las notas «Hoy (#…)» pasan a «Detalles de la implementación», sin las referencias a issues ya cerrados; `/sesion` trae `configuracion`; `accionesDisponibles` incluye las acciones de trámite; quedan marcadas como **pendientes** las diferencias que siguen: filtros `claseValor` y `fechaVencimiento*` y `orden` de la consulta, límite de `/extraer` y `documentoId` de `esquema-formulario` |
+| 0.26 | 2026-12-14 | `GET /auditoria/procesos` (estado del job de plazos y del sello) y log JSON de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4) |

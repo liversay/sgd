@@ -37,6 +37,7 @@ import { crearRutasCatalogos } from './rutas/catalogos.js';
 import { crearRutasConfiguracion } from './rutas/configuracion.js';
 import { crearRutasDocumentos } from './rutas/documentos.js';
 import { crearRutasAuditoria } from './rutas/auditoria.js';
+import type { MonitorProcesos } from '../aplicacion/procesos.js';
 import { crearRutasExpedientes } from './rutas/expedientes.js';
 import { crearRutasSig } from './rutas/sig.js';
 import { crearRutasConsulta } from './rutas/consulta.js';
@@ -72,6 +73,7 @@ export function crearApp({
   sig,
   expedientes,
   integridad,
+  procesos,
   notificaciones,
   repositorioTipos,
   configuracion,
@@ -105,6 +107,8 @@ export function crearApp({
   sig: ServicioSig;
   expedientes: ServicioExpedientes;
   integridad: ServicioAuditoria;
+  /** Estado del job de plazos y del sello (docs/13 fase 4); sin él, la lista va vacía. */
+  procesos?: Pick<MonitorProcesos, 'estado'>;
   notificaciones: ServicioNotificaciones;
   repositorioTipos: Pick<RepositorioTipos, 'tipoPorId'>;
   /** Feriados, motivos y parámetros (docs/05 §5.14). */
@@ -189,7 +193,7 @@ export function crearApp({
     crearRutasDocumentos(rbac, documentos, repositorioTipos, tramitacion, expedientes),
   );
   app.route('/api/v1', crearRutasTramitacion(rbac, tramitacion, seguimiento));
-  app.route('/api/v1', crearRutasAuditoria(rbac, integridad));
+  app.route('/api/v1', crearRutasAuditoria(rbac, integridad, procesos));
   app.route('/api/v1', crearRutasNotificaciones(rbac, notificaciones));
   app.route('/api/v1', crearRutasFlujos(rbac, flujos, repositorioTipos));
   app.route('/api/v1', crearRutasConfiguracion(rbac, configuracion));
