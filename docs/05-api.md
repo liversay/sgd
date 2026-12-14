@@ -1,6 +1,6 @@
 ---
 title: "SGD — Contrato de la API REST"
-version: "0.20"
+version: "0.21"
 date: 2026-12-13
 ---
 
@@ -523,6 +523,8 @@ Cada usuario ve solo las suyas (BR-48).
 
 ### 5.16 Indicadores SIG
 
+> **Hoy (#28):** todas las rutas de este apartado están implementadas. Se calculan en memoria sobre hasta 20 000 documentos del filtro (`desde`/`hasta` por fecha de registro). Cada indicador se devuelve en `datos`; los porcentajes tienen un decimal como máximo y los montos son cadenas con 2 decimales, en balboas. `devoluciones-rechazos` usa documentos devueltos (o rechazados) sobre documentos registrados, no sobre acciones.
+
 Todos son de solo lectura, se calculan a partir de documentos, movimientos y bitácora (BR-80) y aceptan los filtros comunes `desde`, `hasta` (fechas), `categoria`, `tipoDocumentoId`, `claseValor`, `areaId` y `agrupacion` (`dia`, `semana`, `mes`). Solo incluyen los tipos que el usuario puede ver por su alcance. **Alcance de oficina (BR-65):** con `SIG · VER` en `PROPIA` (el jefe de oficina), los indicadores se limitan a los datos de la oficina del usuario y `areaId`, si se envía, debe ser esa oficina; con `TODAS` (Gerencia) se ven todas las oficinas. Los documentos confidenciales se **cuentan** en los agregados, pero su detalle solo se muestra a quien puede verlos (BR-62). Los anulados no cuentan en tiempos ni en cumplimiento (BR-82). Un documento devuelto a su oficina de origen cuenta en esa oficina como *con el registrador* (BR-83). Las definiciones están en [08-indicadores-sig.md](08-indicadores-sig.md).
 
 | Método | Ruta | Permiso | Reglas | Indicador |
@@ -537,6 +539,8 @@ Todos son de solo lectura, se calculan a partir de documentos, movimientos y bit
 | GET | `/sig/indicadores/vencimientos` | `SIG · VER · VALOR` | BR-14, BR-24, BR-65, BR-80 | Cobros y contratos por tramo de `fechaVencimiento` (vencidos, 0–30, 31–60, 61–90 días), con su monto en B/. |
 | GET | `/sig/indicadores/anulados` | `SIG · VER · <categoría/tipo>` | BR-65, BR-82 | Contador propio de documentos anulados, por motivo |
 | GET | `/sig/indicadores/exportar` | `SIG · EXPORTAR · <categoría/tipo>` | BR-65, BR-74, BR-80 | CSV de un indicador (`indicador=<nombre>` y los mismos filtros), con el mismo alcance de oficina. Registra `sig.exportar` |
+| GET | `/sig/indicadores/resumen` | `SIG · VER · <categoría/tipo>` | BR-16, BR-65, BR-80, BR-81, BR-82 | Los indicadores principales del tablero en una respuesta: documentos registrados (administrativos y de valor), anulados, tasa de devoluciones, tasa de rechazos, tiempo promedio de trámite de los finalizados (días hábiles), cumplimiento de plazos y montos en trámite (B/.) |
+| GET | `/sig/oficinas` | `SIG · VER · <categoría/tipo>` | BR-65 | Las oficinas que el usuario puede pedir como `areaId`: la suya con `PROPIA` y todas las activas con `TODAS` |
 
 ## 6. Ejemplos detallados
 
@@ -1111,3 +1115,4 @@ Estos puntos estaban abiertos. El product owner confirmó el 2026-12-08 el supue
 | 0.18 | 2026-12-13 | Verificación de integridad y sellos diarios (issue #25): `POST /auditoria/bitacora/verificaciones`, `GET /auditoria/sellos`, `…/:id` y `…/:id/descarga`; el sello se genera a las 23:59 de Panamá, avisa con `SELLO_BITACORA` (con `selloId`) y no deja evento propio. La consulta y la exportación siguen en #26 |
 | 0.19 | 2026-12-13 | Consulta y exportación de la bitácora (issue #26): `GET /auditoria/bitacora` con filtros y cursor `despuesDeId` (respuesta con `siguiente`), `GET …/:id` y `GET …/exportar` en streaming, que registra `bitacora.exportar` con los filtros y llega hasta el evento anterior al suyo |
 | 0.20 | 2026-12-13 | Anulación (issue #27): `POST …/acciones/anular` ya está implementada; quien tenga `TRAMITACION · ANULAR` con el alcance del documento la ejecuta en cualquier etapa, con motivo `ANULACION` y comentario; avisa al registrador (`ANULADO`). Un documento `FINALIZADO` responde `409` con «Un documento finalizado no se puede anular»; `accionesDisponibles` incluye `ANULAR` en `EN_TRAMITE` y `DEVUELTO` |
+| 0.21 | 2026-12-13 | Indicadores SIG (issue #28): las diez rutas de §5.16 están implementadas, más `GET /sig/indicadores/resumen` (tablero) y `GET /sig/oficinas`; `sig.exportar` deja el evento con el indicador y los filtros |
