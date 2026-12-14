@@ -248,6 +248,8 @@ describe('PantallaAdministracion (docs/05 §5.13 a §5.15)', () => {
 
     await confirmarDialogo();
     await waitFor(() => expect(enviados.some((e) => e.ruta.endsWith('/desbloquear'))).toBe(true));
+    // Los botones de la fila siguen deshabilitados hasta que la acción termina.
+    await screen.findByText('Se desbloqueó a Luis Gómez.');
     fireEvent.click(screen.getByRole('button', { name: /Restablecer contraseña de Luis Gómez/ }));
     await confirmarDialogo();
     expect(await screen.findByText('Otra-Temporal-456')).toBeTruthy();
