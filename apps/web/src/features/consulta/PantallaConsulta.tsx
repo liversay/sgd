@@ -295,7 +295,7 @@ function TablaResultados({
               <Button
                 variant="secondary"
                 tamano="compacto"
-                aria-label={`Ver seguimiento de ${f.numero}`}
+                aria-label={`Seguimiento de ${f.numero}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   alAbrir(f.id);

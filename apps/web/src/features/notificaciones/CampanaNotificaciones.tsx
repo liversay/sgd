@@ -162,7 +162,7 @@ export function CampanaNotificaciones() {
                       <Button
                         variant="secondary"
                         tamano="compacto"
-                        aria-label={`Marcar como leída: ${descripcion(n)}`}
+                        aria-label={`Leída: ${descripcion(n)}`}
                         disabled={leer.isPending}
                         onClick={() => leer.mutate(n.id)}
                       >

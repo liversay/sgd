@@ -150,7 +150,7 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
     montar(<PantallaConsulta />);
     buscarPorNumero();
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Ver seguimiento de SGD-2026-000101' }),
+      await screen.findByRole('button', { name: 'Seguimiento de SGD-2026-000101' }),
     );
     expect(await screen.findByText(/Responde: Tomás Rey/)).toBeTruthy();
     expect(screen.getByText(/31 de 30 días hábiles/)).toBeTruthy();

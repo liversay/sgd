@@ -47,7 +47,7 @@ describe('CampanaNotificaciones (BR-48)', () => {
     const leidas = servir();
     montar(<CampanaNotificaciones />);
     fireEvent.click(await screen.findByRole('button', { name: /^Avisos/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Marcar como leída/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Leída: / }));
     await waitFor(() => expect(leidas).toEqual(['n1']));
     fireEvent.click(screen.getByRole('button', { name: 'Marcar todas como leídas' }));
     await waitFor(() => expect(leidas).toEqual(['n1', 'todas']));

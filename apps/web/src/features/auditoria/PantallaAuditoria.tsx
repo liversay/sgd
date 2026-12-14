@@ -319,7 +319,7 @@ export function PantallaAuditoria() {
                     <Button
                       variant="secondary"
                       tamano="compacto"
-                      aria-label={`Ver el evento ${e.id}`}
+                      aria-label={`Detalle del evento ${e.id}`}
                       onClick={() => setSeleccionado(e.id)}
                     >
                       Detalle
