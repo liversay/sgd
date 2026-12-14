@@ -40,10 +40,8 @@ export type AltaDeUsuario = {
 export const listarAreas = () => pedir<Area[]>('GET', '/areas');
 export const crearArea = (a: { codigo: string; nombre: string; jefeUsuarioId: string }) =>
   pedir<Area>('POST', '/areas', a);
-export const editarArea = (
-  id: string,
-  cambios: { nombre?: string; jefeUsuarioId?: string | null; activo?: boolean },
-) => pedir<Area>('PATCH', `/areas/${id}`, cambios);
+export const editarArea = (id: string, cambios: Record<string, unknown>) =>
+  pedir<Area>('PATCH', `/areas/${id}`, cambios);
 
 export const listarTerceros = () => pedir<Tercero[]>('GET', '/terceros');
 export const crearTercero = (t: {
@@ -53,13 +51,13 @@ export const crearTercero = (t: {
   correo?: string;
   telefono?: string;
 }) => pedir<Tercero>('POST', '/terceros', t);
-export const editarTercero = (id: string, cambios: { activo?: boolean }) =>
+export const editarTercero = (id: string, cambios: Record<string, unknown>) =>
   pedir<Tercero>('PATCH', `/terceros/${id}`, cambios);
 
 export const listarUsuariosAdmin = () => pedir<Usuario[]>('GET', '/usuarios');
 export const crearUsuario = (u: AltaDeUsuario) =>
   pedir<{ usuario: Usuario; contrasenaTemporal: string }>('POST', '/usuarios', u);
-export const editarUsuario = (id: string, cambios: { activo?: boolean }) =>
+export const editarUsuario = (id: string, cambios: Record<string, unknown>) =>
   pedir<Usuario>('PATCH', `/usuarios/${id}`, cambios);
 export const desbloquearUsuario = (id: string) =>
   pedir<void>('POST', `/usuarios/${id}/desbloquear`);

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { EdicionDeRegistro } from '@/components/edicion';
 import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +27,7 @@ export function SeccionTerceros({
   const terceros = useQuery({ queryKey: ['administracion', 'terceros'], queryFn: listarTerceros });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['administracion', 'terceros'] });
   const formulario = useFormulario();
+  const [editado, setEditado] = useState<Tercero | null>(null);
 
   const crear = useAccion({
     fn: (t: Parameters<typeof crearTercero>[0] & { form: HTMLFormElement }) =>
@@ -108,6 +110,7 @@ export function SeccionTerceros({
       >
         {(filas) => (
           <TablaTerceros
+            alEditar={setEditado}
             filas={filas}
             puedeEditar={puedeEditar}
             pendiente={cambiar.pendiente}
@@ -117,6 +120,27 @@ export function SeccionTerceros({
           />
         )}
       </EstadosConsulta>
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={editado.razonSocial}
+          campos={[
+            { clave: 'razonSocial', etiqueta: 'Razón social', obligatorio: true, maximo: 200 },
+            { clave: 'identificacion', etiqueta: 'Identificación', obligatorio: true, maximo: 40 },
+            { clave: 'correo', etiqueta: 'Correo', tipo: 'correo' },
+            { clave: 'telefono', etiqueta: 'Teléfono', maximo: 40 },
+          ]}
+          inicial={{
+            razonSocial: editado.razonSocial,
+            identificacion: editado.identificacion,
+            correo: editado.correo ?? '',
+            telefono: editado.telefono ?? '',
+          }}
+          guardar={(c) => editarTercero(editado.id, c)}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
+        />
+      )}
       {puedeCrear && (
         <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo tercero</h3>
@@ -174,11 +198,13 @@ function TablaTerceros({
   puedeEditar,
   pendiente,
   alCambiar,
+  alEditar,
 }: {
   filas: Tercero[];
   puedeEditar: boolean;
   pendiente: boolean;
   alCambiar: (t: Tercero) => void;
+  alEditar: (t: Tercero) => void;
 }) {
   const {
     orden,
@@ -217,15 +243,20 @@ function TablaTerceros({
             </Td>
             <Td>
               {puedeEditar && (
-                <Button
-                  variant={t.activo ? 'warning' : 'secondary'}
-                  tamano="compacto"
-                  disabled={pendiente}
-                  onClick={() => alCambiar(t)}
-                >
-                  {t.activo ? 'Desactivar' : 'Activar'}{' '}
-                  <span className="sr-only">a {t.razonSocial}</span>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" tamano="compacto" onClick={() => alEditar(t)}>
+                    Editar <span className="sr-only">a {t.razonSocial}</span>
+                  </Button>
+                  <Button
+                    variant={t.activo ? 'warning' : 'secondary'}
+                    tamano="compacto"
+                    disabled={pendiente}
+                    onClick={() => alCambiar(t)}
+                  >
+                    {t.activo ? 'Desactivar' : 'Activar'}{' '}
+                    <span className="sr-only">a {t.razonSocial}</span>
+                  </Button>
+                </div>
               )}
             </Td>
           </tr>
