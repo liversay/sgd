@@ -91,7 +91,7 @@ export const editarFeriado = (id: string, cambios: { activo?: boolean; descripci
 export const listarMotivos = () => pedir<Motivo[]>('GET', '/motivos?activo=todos');
 export const crearMotivo = (m: { tipo: Motivo['tipo']; codigo: string; descripcion: string }) =>
   pedir<Motivo>('POST', '/motivos', m);
-export const editarMotivo = (id: string, cambios: { activo?: boolean }) =>
+export const editarMotivo = (id: string, cambios: { activo?: boolean; descripcion?: string }) =>
   pedir<Motivo>('PATCH', `/motivos/${id}`, cambios);
 
 export const listarParametros = () => pedir<Parametro[]>('GET', '/parametros');

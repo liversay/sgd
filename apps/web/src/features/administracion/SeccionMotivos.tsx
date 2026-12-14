@@ -1,6 +1,7 @@
+import { EdicionDeRegistro } from '@/components/edicion';
 import { TIPOS_MOTIVO } from '@sgd/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useAccion, useFormulario, sinFormulario } from '@/components/acciones';
 import { Seccion2 } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +29,7 @@ export function SeccionMotivos({
   puedeEditar: boolean;
 }) {
   const cliente = useQueryClient();
+  const [editado, setEditado] = useState<Motivo | null>(null);
   const motivos = useQuery({ queryKey: ['administracion', 'motivos'], queryFn: listarMotivos });
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['administracion', 'motivos'] });
   const formulario = useFormulario();
@@ -128,17 +130,22 @@ export function SeccionMotivos({
                   </Td>
                   <Td>
                     {puedeEditar && (
-                      <Button
-                        variant={m.activo ? 'warning' : 'secondary'}
-                        tamano="compacto"
-                        disabled={cambiar.pendiente}
-                        onClick={() =>
-                          void cambiar.pedir({ id: m.id, codigo: m.codigo, activo: !m.activo })
-                        }
-                      >
-                        {m.activo ? 'Desactivar' : 'Activar'}{' '}
-                        <span className="sr-only">el motivo {m.codigo}</span>
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" tamano="compacto" onClick={() => setEditado(m)}>
+                          Editar <span className="sr-only">el motivo {m.codigo}</span>
+                        </Button>
+                        <Button
+                          variant={m.activo ? 'warning' : 'secondary'}
+                          tamano="compacto"
+                          disabled={cambiar.pendiente}
+                          onClick={() =>
+                            void cambiar.pedir({ id: m.id, codigo: m.codigo, activo: !m.activo })
+                          }
+                        >
+                          {m.activo ? 'Desactivar' : 'Activar'}{' '}
+                          <span className="sr-only">el motivo {m.codigo}</span>
+                        </Button>
+                      </div>
                     )}
                   </Td>
                 </tr>
@@ -147,6 +154,19 @@ export function SeccionMotivos({
           </Tabla>
         )}
       </EstadosConsulta>
+      {editado && (
+        <EdicionDeRegistro
+          key={editado.id}
+          nombre={`el motivo ${editado.codigo}`}
+          campos={[
+            { clave: 'descripcion', etiqueta: 'Descripción', obligatorio: true, maximo: 200 },
+          ]}
+          inicial={{ descripcion: editado.descripcion }}
+          guardar={(c) => editarMotivo(editado.id, { descripcion: c.descripcion! })}
+          alGuardar={refrescar}
+          alCerrar={() => setEditado(null)}
+        />
+      )}
       {puedeCrear && (
         <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
           <h3 className="text-xl">Nuevo motivo</h3>
