@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { SelloFila } from '../../aplicacion/auditoria/puertos.js';
+import type {
+  EventoConsultado,
+  FiltroBitacora,
+  SelloFila,
+} from '../../aplicacion/auditoria/puertos.js';
 import type { ServicioAuditoria } from '../../aplicacion/auditoria/servicio-auditoria.js';
 import { fechaEnPanama } from '../../dominio/documentos/plazo.js';
 import type { Rbac } from '../middleware/rbac.js';
@@ -12,10 +16,41 @@ const consulta = z.object({
   generadoDesde: z.coerce.date().optional(),
   generadoHasta: z.coerce.date().optional(),
 });
+const consultaBitacora = z.object({
+  usuarioId: z.uuid().optional(),
+  entidad: z.string().trim().min(1).max(50).optional(),
+  entidadId: z.string().trim().min(1).max(64).optional(),
+  documentoId: z.uuid().optional(),
+  numeroDocumento: z.string().trim().min(1).max(16).optional(),
+  accion: z.string().trim().min(1).max(50).optional(),
+  ocurridoDesde: z.coerce.date().optional(),
+  ocurridoHasta: z.coerce.date().optional(),
+  orden: z.enum(['asc', 'desc']).default('desc'),
+  despuesDeId: z.coerce.number().int().min(0).optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
 const idSello = (texto: string) => {
   const n = Number(texto);
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 };
+
+const presentarEvento = (e: EventoConsultado, completo: boolean) => ({
+  id: e.id,
+  ocurridoEn: e.ocurridoEn.toISOString(),
+  usuario: e.usuario,
+  accion: e.accion,
+  entidad: e.entidad,
+  entidadId: e.entidadId,
+  documento: e.documentoId ? { id: e.documentoId, numero: e.documentoNumero } : null,
+  ...(completo && {
+    antes: e.antes,
+    despues: e.despues,
+    ip: e.ip,
+    userAgent: e.userAgent,
+    hashAnterior: e.hashAnterior,
+    hash: e.hash,
+  }),
+});
 
 const presentar = (s: SelloFila) => ({
   id: s.id,
@@ -43,6 +78,51 @@ export function crearRutasAuditoria({ requierePermiso }: Rbac, servicio: Servici
         },
       });
     },
+  );
+
+  const filtroDe = (consulta: z.infer<typeof consultaBitacora>): FiltroBitacora => {
+    const campos = [
+      'usuarioId',
+      'entidad',
+      'entidadId',
+      'documentoId',
+      'numeroDocumento',
+      'accion',
+      'ocurridoDesde',
+      'ocurridoHasta',
+    ] as const;
+    return Object.fromEntries(
+      campos.filter((k) => consulta[k] !== undefined).map((k) => [k, consulta[k]]),
+    );
+  };
+
+  // `/exportar` va antes que `/:id`.
+  rutas.get('/auditoria/bitacora/exportar', requierePermiso('AUDITORIA', 'EXPORTAR'), async (c) => {
+    const q = validar(consultaBitacora, c.req.query());
+    const flujo = await servicio.exportar(filtroDe(q), actorDe(c));
+    return new Response(flujo, {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="bitacora.csv"',
+      },
+    });
+  });
+
+  rutas.get('/auditoria/bitacora', requierePermiso('AUDITORIA', 'VER'), async (c) => {
+    const q = validar(consultaBitacora, c.req.query());
+    const r = await servicio.consultar(filtroDe(q), {
+      orden: q.orden,
+      limite: q.limite,
+      ...(q.despuesDeId !== undefined && { despuesDeId: q.despuesDeId }),
+    });
+    return c.json({
+      datos: r.eventos.map((e) => presentarEvento(e, false)),
+      siguiente: r.siguiente,
+    });
+  });
+
+  rutas.get('/auditoria/bitacora/:id', requierePermiso('AUDITORIA', 'VER'), async (c) =>
+    c.json({ datos: presentarEvento(await servicio.evento(idSello(c.req.param('id'))), true) }),
   );
 
   rutas.get('/auditoria/sellos', requierePermiso('AUDITORIA', 'VER'), async (c) => {

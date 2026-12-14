@@ -106,10 +106,12 @@ describe('TEC: consulta de documentos (BR-62, BR-74)', () => {
   });
 
   it('exportar entrega un CSV sin fórmulas ejecutables y registra el evento', async () => {
-    repo.filas = [fila('a', { asunto: '=1+1, "x"' })];
+    repo.filas = [fila('a', { asunto: '=1+1, "x"' }), fila('b', { asunto: 'x;=cmd|calc' })];
     const csv = await servicio().exportar({ categoria: 'ADMINISTRATIVO' }, actor, todos);
     expect(csv.startsWith('﻿numero,tipo')).toBe(true);
     expect(csv).toContain(`"'=1+1, ""x"""`);
+    // Con `;` como separador regional, el texto sigue siendo una sola celda entre comillas.
+    expect(csv).toContain('"x;=cmd|calc"');
     expect(bitacora.registros.map((r) => r.evento.accion)).toEqual(['documento.exportar']);
   });
 });

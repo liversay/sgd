@@ -4,13 +4,15 @@ import { RelojFalso } from '../../../test/falsos/reloj-falso.js';
 import { calcularHash, HASH_INICIAL } from '../../dominio/bitacora/cadena.js';
 import type { EventoGuardado } from '../../dominio/bitacora/verificacion.js';
 import { ErrorDeValidacion, ErrorNoEncontrado } from '../errores.js';
-import type { RepositorioAuditoria, SelloFila } from './puertos.js';
+import type { EventoConsultado, RepositorioAuditoria, SelloFila } from './puertos.js';
 import { crearServicioAuditoria } from './servicio-auditoria.js';
 
 const pa = (f: string) => new Date(`${f.replace(' ', 'T')}:00-05:00`);
 const actor = { usuarioId: 'aud', contexto: { ip: null, userAgent: null, requestId: null } };
 
 let eventos: EventoGuardado[];
+let lote: EventoConsultado[];
+const consultas: { limite: number; despuesDeId?: number }[] = [];
 let sellos: SelloFila[];
 let verifican: string[];
 let avisos: unknown[];
@@ -55,6 +57,12 @@ const repo: RepositorioAuditoria = {
   avisarSelloTx: async (_tx, a) => {
     avisos.push(...a);
   },
+  consultarBitacora: async (_f, o) => {
+    consultas.push(o);
+    return lote.slice(0, o.limite);
+  },
+  eventoConsultado: async (id) => lote.find((e) => e.id === id) ?? null,
+  ultimoEventoId: async () => eventos.length,
   listarSellos: async () => sellos,
   selloPorId: async (id) => sellos.find((s) => s.id === id) ?? null,
 };
@@ -69,6 +77,23 @@ const servicio = () =>
 
 beforeEach(() => {
   eventos = cadena(2500);
+  lote = Array.from({ length: 5 }, (_, i) => ({
+    id: i + 1,
+    ocurridoEn: new Date('2026-12-01T00:00:00Z'),
+    usuario: null,
+    accion: i === 0 ? '=cmd' : 'a.b',
+    entidad: 'x',
+    entidadId: 'e',
+    documentoId: null,
+    documentoNumero: null,
+    antes: null,
+    despues: { k: 'v, "q"' },
+    ip: null,
+    userAgent: null,
+    hashAnterior: 'a',
+    hash: 'b',
+  }));
+  consultas.length = 0;
   sellos = [];
   verifican = ['aud', 'adm'];
   avisos = [];
@@ -141,5 +166,27 @@ describe('TEC: verificación y sello de la bitácora (BR-72, BR-73, BR-75)', () 
     expect(await servicio().sellarSiCorresponde()).toBeNull();
     await expect(servicio().sello(9)).rejects.toBeInstanceOf(ErrorNoEncontrado);
     expect(await servicio().listarSellos({})).toEqual([]);
+  });
+
+  it('la consulta pide uno más para saber si hay otra página y el detalle exige que exista', async () => {
+    const s = servicio();
+    const pagina = await s.consultar({}, { orden: 'desc', limite: 3 });
+    expect(pagina.eventos.map((e) => e.id)).toEqual([1, 2, 3]);
+    expect(pagina.siguiente).toBe(3);
+    expect((await s.consultar({}, { orden: 'desc', limite: 10 })).siguiente).toBeNull();
+    expect((await s.evento(2)).id).toBe(2);
+    await expect(s.evento(99)).rejects.toBeInstanceOf(ErrorNoEncontrado);
+  });
+
+  it('exportar deja el evento con los filtros y entrega el CSV sin fórmulas ejecutables', async () => {
+    const flujo = await servicio().exportar({ accion: 'a.b' }, actor);
+    expect(bitacora.registros[0]!.evento).toMatchObject({
+      accion: 'bitacora.exportar',
+      despues: { filtros: { accion: 'a.b' } },
+    });
+    const csv = await new Response(flujo).text();
+    expect(csv.split('\r\n')).toHaveLength(7);
+    expect(csv).toContain("'=cmd");
+    expect(csv).toContain('"{""k"":""v, \\""q\\""""}"');
   });
 });
