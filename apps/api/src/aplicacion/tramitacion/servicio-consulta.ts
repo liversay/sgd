@@ -33,11 +33,12 @@ export function crearServicioConsulta({
     filtro: FiltroConsulta,
     actor: ActorDocumento,
     permisos: PermisosEfectivos,
+    accion: 'VER' | 'EXPORTAR' = 'VER',
   ): Promise<ElementoBandeja[]> {
     const filas = await tramitacion.consultar(filtro, TOPE_CONSULTA);
     const visibles: ElementoBandeja[] = [];
     for (const f of filas) {
-      const permitido = permisos.permite('SEGUIMIENTO', 'VER', {
+      const permitido = permisos.permite('SEGUIMIENTO', accion, {
         clase: 'documento',
         categoria: f.categoria,
         tipoDocumentoId: f.tipoDocumentoId,
@@ -98,7 +99,8 @@ export function crearServicioConsulta({
       actor: ActorDocumento,
       permisos: PermisosEfectivos,
     ): Promise<string> {
-      const filas = await consultar(filtro, actor, permisos);
+      // Cada fila debe estar dentro del alcance de EXPORTAR, no solo del de VER (BR-65, BR-74).
+      const filas = await consultar(filtro, actor, permisos, 'EXPORTAR');
       const encabezado = [
         'numero',
         'tipo',

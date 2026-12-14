@@ -96,6 +96,15 @@ describe('TEC: consulta de documentos (BR-62, BR-74)', () => {
     );
   });
 
+  it('exportar exige EXPORTAR en cada fila, no solo VER (BR-65, BR-74)', async () => {
+    repo.filas = [fila('a')];
+    const soloVer = {
+      permite: (_m: string, accion: string) => accion === 'VER',
+    } as unknown as PermisosEfectivos;
+    const csv = await servicio().exportar({ categoria: 'ADMINISTRATIVO' }, actor, soloVer);
+    expect(csv).not.toContain('SGD-a');
+  });
+
   it('exportar entrega un CSV sin fórmulas ejecutables y registra el evento', async () => {
     repo.filas = [fila('a', { asunto: '=1+1, "x"' })];
     const csv = await servicio().exportar({ categoria: 'ADMINISTRATIVO' }, actor, todos);
