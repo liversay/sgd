@@ -11,6 +11,7 @@ import { Paginacion, Pestanas } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
 import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
+import { DatosDocumento } from '@/features/documentos/DatosDocumento';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
   consultarDocumentos,
@@ -377,7 +378,8 @@ function Seguimiento({
           </ol>
         </div>
       )}
-      <h4 className="text-lg">Línea de tiempo</h4>
+      <DatosDocumento categoria={categoria} id={id} />
+      <h4 className="text-base">Línea de tiempo</h4>
       {linea.isPending && <EstadoCarga texto="Cargando la línea de tiempo…" />}
       {linea.isError && <EstadoError mensaje={linea.error.message} />}
       <ol className="border-border flex flex-col border-l-2" aria-label="Línea de tiempo">

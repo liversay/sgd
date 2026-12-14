@@ -216,4 +216,20 @@ describe('PantallaBandeja (BR-35, BR-36, BR-41)', () => {
     expect(screen.getByText('Segregación de funciones')).toBeTruthy();
     expect(screen.getByRole('form', { name: 'Formulario para aprobar' })).toBeTruthy();
   });
+
+  it('BR-52: quien solo registra y corrige ve directamente los devueltos a su oficina', async () => {
+    servir([]);
+    responderSesion(() =>
+      HttpResponse.json({
+        datos: {
+          ...perfil,
+          permisos: [permiso('REGISTRO', 'VER'), permiso('REGISTRO', 'EDITAR')],
+        },
+      }),
+    );
+    montar(<PantallaBandeja />);
+    const devueltos = await screen.findByRole('button', { name: 'Devueltos a mi oficina' });
+    await waitFor(() => expect(devueltos.getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.queryByRole('button', { name: 'Pendientes' })).toBeNull();
+  });
 });
