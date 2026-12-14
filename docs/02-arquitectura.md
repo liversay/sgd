@@ -1,7 +1,7 @@
 ---
 title: "SGD — Arquitectura del MVP"
-version: "0.2"
-date: 2026-12-06
+version: "0.3"
+date: 2026-12-14
 ---
 
 # Arquitectura del MVP
@@ -73,7 +73,7 @@ apps/
   api/                    # Hono
     src/presentacion/     # rutas, middleware (auth, rbac, auditoría), mapeo de errores
     src/aplicacion/       # casos de uso y puertos
-    src/dominio/          # entidades, value objects, reglas
+    src/dominio/          # entidades, value objects, reglas (tramitacion/: máquina de estados, a quién le toca, requisitos y siguiente etapa)
     src/infraestructura/  # db (Drizzle schema, repositorios), auth (Better Auth), archivos, jobs
 packages/
   shared/                 # esquemas Zod, tipos y enums compartidos

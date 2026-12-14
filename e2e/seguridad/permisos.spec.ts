@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { revisarAccesibilidad } from '../accesibilidad.js';
 import { confirmar, iniciarSesion, menu } from '../entorno.js';
 import {
   recorrerExpedientes,
@@ -51,5 +52,8 @@ test('CA-RBAC-01: el administrador crea un rol y le otorga un permiso desde la p
   });
   await test.step('TEC: la auditoría encuentra los eventos del documento y verifica la cadena', async () => {
     await revisarAuditoria(page, numero);
+  });
+  await test.step('TEC: ninguna sección tiene fallas de accesibilidad graves o críticas (axe)', async () => {
+    await revisarAccesibilidad(page);
   });
 });

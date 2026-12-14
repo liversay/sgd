@@ -35,7 +35,10 @@ describe('CampanaNotificaciones (BR-48)', () => {
   it('TEC: muestra cuántos avisos hay sin leer y los lista al abrirla', async () => {
     servir();
     montar(<CampanaNotificaciones />);
-    const boton = await screen.findByRole('button', { name: 'Notificaciones, 1 sin leer' });
+    const boton = await screen.findByRole('button', {
+      name: 'Avisos',
+      description: '1 sin leer',
+    });
     fireEvent.click(boton);
     expect(await screen.findByText('Se le asignó el documento SGD-2026-000101')).toBeTruthy();
   });
@@ -43,8 +46,8 @@ describe('CampanaNotificaciones (BR-48)', () => {
   it('TEC: marcar un aviso o todos como leídos llama a la API', async () => {
     const leidas = servir();
     montar(<CampanaNotificaciones />);
-    fireEvent.click(await screen.findByRole('button', { name: /Notificaciones/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Marcar como leída/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Avisos/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Leída: / }));
     await waitFor(() => expect(leidas).toEqual(['n1']));
     fireEvent.click(screen.getByRole('button', { name: 'Marcar todas como leídas' }));
     await waitFor(() => expect(leidas).toEqual(['n1', 'todas']));
@@ -53,7 +56,7 @@ describe('CampanaNotificaciones (BR-48)', () => {
   it('TEC: sin avisos lo dice y no ofrece marcar todas', async () => {
     servir([], 0);
     montar(<CampanaNotificaciones />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Notificaciones, 0 sin leer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Avisos' }));
     expect(await screen.findByText('No tiene avisos.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Marcar todas como leídas' })).toBeNull();
   });
@@ -69,7 +72,7 @@ describe('CampanaNotificaciones (BR-48)', () => {
       } as never,
     ]);
     montar(<CampanaNotificaciones />);
-    fireEvent.click(await screen.findByRole('button', { name: /Notificaciones/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Avisos/ }));
     expect(await screen.findByText(/MEMO, etapa 2/)).toBeTruthy();
   });
 });

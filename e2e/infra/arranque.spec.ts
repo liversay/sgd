@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sinFallasGraves } from '../accesibilidad.js';
 import { compose, iniciarSesion } from '../entorno.js';
 
 test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volumen de PDF', async ({
@@ -13,6 +14,8 @@ test('CA-INF-01: la SPA servida por api muestra la base conectada y no hay volum
   });
 
   const respuesta = await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+  await sinFallasGraves(page, 'el inicio de sesión');
   await iniciarSesion(page);
 
   await expect(page.getByText('Base de datos: conectada')).toBeVisible();

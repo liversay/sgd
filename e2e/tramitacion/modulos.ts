@@ -52,7 +52,7 @@ export async function revisarAuditoria(page: Page, numero: string) {
   const eventos = page.getByRole('region', { name: 'Eventos de la bitácora' });
   await expect(eventos.getByRole('cell', { name: numero, exact: true }).first()).toBeVisible();
   await eventos
-    .getByRole('button', { name: /Ver el evento/ })
+    .getByRole('button', { name: /Detalle del evento/ })
     .first()
     .click();
   await expect(page.getByText(/^Hash: /)).toBeVisible();

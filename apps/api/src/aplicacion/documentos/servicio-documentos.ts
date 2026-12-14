@@ -15,8 +15,7 @@ import type {
   Transaccion,
   UnidadDeTrabajo,
 } from '../bitacora/puertos.js';
-import { validarTercero } from '../catalogos/servicio-catalogos.js';
-import type { RepositorioCatalogos, TerceroFila } from '../catalogos/puertos.js';
+import type { RepositorioCatalogos } from '../catalogos/puertos.js';
 import {
   ErrorDeRegla,
   ErrorDeTransicion,
@@ -38,6 +37,18 @@ import type {
   FlujoVigente,
   RepositorioDocumentos,
 } from './puertos.js';
+import {
+  BASE_ADMINISTRATIVO,
+  BASE_VALOR,
+  CAMPOS_EDITABLES,
+  CAMPOS_EDITABLES_VALOR,
+  CAMPOS_REGISTRO,
+  CAMPOS_REGISTRO_VALOR,
+  TEXTOS_BASE,
+} from './categorias.js';
+import { detalle, esObjeto } from './comun.js';
+import { crearDatosValor } from './datos-valor.js';
+import { crearVisibilidad } from './visibilidad.js';
 
 export type DependenciasDocumentos = {
   unidadDeTrabajo: UnidadDeTrabajo;
@@ -70,67 +81,10 @@ export type ResultadoRegistro = { documento: DocumentoDetalle; advertencias: str
 const DIAS_DUPLICADO = 7;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
-const CAMPOS_REGISTRO_VALOR = [
-  'tipoDocumentoId',
-  'subtipoDocumentoId',
-  'monto',
-  'terceroId',
-  'tercero',
-  'fechaVencimiento',
-  'descripcion',
-  'datosExtra',
-  'confidencial',
-  'pdfOrigen',
-  'numero', // se ignora: lo asigna el sistema (BR-02)
-];
-const CAMPOS_EDITABLES_VALOR = [
-  'subtipoDocumentoId',
-  'monto',
-  'terceroId',
-  'fechaVencimiento',
-  'descripcion',
-  'datosExtra',
-  'confidencial',
-];
-const CAMPOS_REGISTRO = [
-  'tipoDocumentoId',
-  'remitente',
-  'destinatario',
-  'asunto',
-  'descripcion',
-  'datosExtra',
-  'confidencial',
-  'pdfOrigen',
-  'numero', // se ignora: lo asigna el sistema (BR-02)
-];
-const CAMPOS_EDITABLES = [
-  'remitente',
-  'destinatario',
-  'asunto',
-  'descripcion',
-  'datosExtra',
-  'confidencial',
-];
-/** Columnas base de texto del documento administrativo, con su tope (docs/04 §3.2). */
-const TEXTOS_BASE = [
-  { campo: 'remitente', etiqueta: 'El remitente (de)', max: 200 },
-  { campo: 'destinatario', etiqueta: 'El destinatario (para)', max: 200 },
-  { campo: 'asunto', etiqueta: 'El asunto', max: 300 },
-  { campo: 'descripcion', etiqueta: 'La descripción', max: 20_000 },
-] as const;
-
-const detalle = (campo: string, codigo: string, mensaje: string, regla?: string): DetalleError => ({
-  campo,
-  codigo,
-  mensaje,
-  ...(regla ? { regla } : {}),
-});
-
-const esObjeto = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
 export function crearServicioDocumentos(deps: DependenciasDocumentos) {
   const { unidadDeTrabajo, documentos, tipos, firmador, reloj, nuevoId } = deps;
+  const { aCargo, visibleOFalla } = crearVisibilidad(documentos);
+  const datosValor = crearDatosValor(deps);
 
   /**
    * Primera etapa que aplica al documento (BR-32): una etapa adicional solo aplica si el monto
@@ -256,227 +210,6 @@ export function crearServicioDocumentos(deps: DependenciasDocumentos) {
     if (!tipo.activo) throw new ErrorDeRegla('BR-23', 'El tipo de documento está inactivo.');
     return tipo;
   }
-
-  /** ¿Le toca el documento devuelto al usuario? (BR-35, BR-41, docs/06 §4.3). */
-  function aCargo(doc: DocumentoDetalle, actor: ActorDocumento): boolean {
-    if (doc.responsableUsuarioId) return doc.responsableUsuarioId === actor.usuarioId;
-    if (!doc.etapaActual) return actor.areaId !== null && actor.areaId === doc.areaOrigenId;
-    return (
-      actor.areaId !== null &&
-      actor.areaId === doc.etapaActual.areaId &&
-      actor.rolesIds.includes(doc.etapaActual.rolId)
-    );
-  }
-
-  /** BR-62 y BR-65: el documento que el usuario no puede ver «no existe». */
-  async function visible(
-    doc: DocumentoDetalle,
-    actor: ActorDocumento,
-    permisos: PermisosEfectivos,
-  ): Promise<boolean> {
-    const area = actor.areaId;
-    const esDeLaOficina =
-      doc.responsableUsuarioId === actor.usuarioId ||
-      (area !== null &&
-        (doc.areaOrigenId === area ||
-          doc.areaActualId === area ||
-          (await documentos.pasoPorOficina(doc.id, area))));
-    const alcance = {
-      clase: 'documento',
-      categoria: doc.categoria,
-      tipoDocumentoId: doc.tipoDocumentoId,
-      esDeLaOficina,
-    } as const;
-    if (!permisos.permite('SEGUIMIENTO', 'VER', alcance)) return false;
-    if (!doc.confidencial) return true;
-    return (
-      doc.creadoPor === actor.usuarioId ||
-      doc.responsableUsuarioId === actor.usuarioId ||
-      (doc.etapaActual !== null &&
-        area === doc.etapaActual.areaId &&
-        actor.rolesIds.includes(doc.etapaActual.rolId)) ||
-      permisos.permite('EXPEDIENTES', 'VER_CONFIDENCIAL', alcance) ||
-      (await documentos.actuoSobre(doc.id, actor.usuarioId))
-    );
-  }
-
-  async function visibleOFalla(
-    id: string,
-    categoria: CategoriaDocumento,
-    actor: ActorDocumento,
-    permisos: PermisosEfectivos,
-  ): Promise<DocumentoDetalle> {
-    const doc = await documentos.detalle(id);
-    if (!doc || doc.categoria !== categoria || !(await visible(doc, actor, permisos))) {
-      throw new ErrorNoEncontrado('El documento no existe.');
-    }
-    return doc;
-  }
-
-  type DatosValor = {
-    subtipoDocumentoId?: string;
-    monto?: string;
-    terceroId?: string;
-    terceroNuevo?: TerceroFila;
-    fechaVencimiento?: string | null;
-  };
-
-  /**
-   * Valida los datos propios del documento de valor (BR-14 a BR-17). En una edición (`parcial`)
-   * solo se miran los campos que llegan.
-   */
-  async function datosValor(
-    entrada: Record<string, unknown>,
-    tipoId: string,
-    errores: DetalleError[],
-    permisos: PermisosEfectivos | undefined,
-    parcial: boolean,
-  ): Promise<DatosValor> {
-    const salida: DatosValor = {};
-    if (!parcial || entrada.subtipoDocumentoId !== undefined) {
-      const id = entrada.subtipoDocumentoId;
-      if (typeof id !== 'string' || !id) {
-        errores.push(
-          detalle('subtipoDocumentoId', 'requerido', 'El subtipo es obligatorio.', 'BR-14'),
-        );
-      } else {
-        const subtipo = (await tipos.listarSubtipos(tipoId)).find((x) => x.id === id);
-        if (!subtipo) {
-          errores.push(
-            detalle(
-              'subtipoDocumentoId',
-              'no_pertenece',
-              'El subtipo no pertenece al tipo',
-              'BR-15',
-            ),
-          );
-        } else if (!subtipo.activo) {
-          errores.push(
-            detalle('subtipoDocumentoId', 'inactivo', 'El subtipo no está activo', 'BR-23'),
-          );
-        } else {
-          salida.subtipoDocumentoId = id;
-        }
-      }
-    }
-    if (!parcial || entrada.monto !== undefined) {
-      if (entrada.monto === undefined || entrada.monto === null || entrada.monto === '') {
-        errores.push(detalle('monto', 'requerido', 'El monto es obligatorio.', 'BR-14'));
-      } else {
-        const m = validarMonto(entrada.monto);
-        if (m.ok) salida.monto = m.valor;
-        else errores.push(detalle('monto', 'invalido', m.mensaje, 'BR-16'));
-      }
-    }
-    const nuevo = entrada.tercero;
-    if (entrada.terceroId !== undefined && nuevo !== undefined) {
-      errores.push(detalle('tercero', 'ambos', 'Envíe terceroId o tercero, no ambos.', 'BR-17'));
-    } else if (nuevo !== undefined) {
-      const alcance = { clase: 'documento', categoria: 'VALOR', esDeLaOficina: true } as const;
-      if (!permisos?.permite('ADMINISTRACION', 'CREAR', alcance)) {
-        throw new ErrorSinPermiso('No tiene permiso para crear terceros de documentos de valor.');
-      }
-      const t = esObjeto(nuevo) ? nuevo : {};
-      const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-      const fila: TerceroFila = {
-        id: nuevoId(),
-        tipoIdentificacion: texto(t.tipoIdentificacion).toUpperCase(),
-        identificacion: texto(t.identificacion).toUpperCase(),
-        razonSocial: texto(t.razonSocial),
-        correo: texto(t.correo) || null,
-        telefono: texto(t.telefono) || null,
-        activo: true,
-      };
-      validarTercero(fila);
-      salida.terceroNuevo = fila;
-    } else if (entrada.terceroId !== undefined || !parcial) {
-      const id = entrada.terceroId;
-      if (typeof id !== 'string' || !id) {
-        errores.push(
-          detalle('terceroId', 'requerido', 'El proveedor/acreedor es obligatorio.', 'BR-14'),
-        );
-      } else {
-        const t = await deps.terceros.terceroPorId(id).catch(() => null);
-        if (!t) errores.push(detalle('terceroId', 'no_existe', 'El tercero no existe.', 'BR-17'));
-        else if (!t.activo) {
-          errores.push(detalle('terceroId', 'inactivo', 'El tercero no está activo.', 'BR-17'));
-        } else salida.terceroId = id;
-      }
-    }
-    if (entrada.fechaVencimiento !== undefined) {
-      const f = entrada.fechaVencimiento;
-      if (f === null) salida.fechaVencimiento = null;
-      else if (
-        typeof f === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(f) &&
-        new Date(`${f}T00:00:00Z`).toISOString().startsWith(f)
-      ) {
-        salida.fechaVencimiento = f;
-      } else {
-        errores.push(
-          detalle('fechaVencimiento', 'formato', 'La fecha de vencimiento es AAAA-MM-DD.', 'BR-14'),
-        );
-      }
-    }
-    return salida;
-  }
-
-  const BASE_ADMINISTRATIVO = [
-    { clave: 'remitente', etiqueta: 'De', tipoDato: 'texto', obligatorio: true, regla: 'BR-13' },
-    {
-      clave: 'destinatario',
-      etiqueta: 'Para',
-      tipoDato: 'texto',
-      obligatorio: true,
-      regla: 'BR-13',
-    },
-    { clave: 'asunto', etiqueta: 'Asunto', tipoDato: 'texto', obligatorio: true, regla: 'BR-13' },
-    {
-      clave: 'descripcion',
-      etiqueta: 'Descripción',
-      tipoDato: 'texto_largo',
-      obligatorio: true,
-      regla: 'BR-13',
-    },
-  ];
-  const BASE_VALOR = [
-    {
-      clave: 'subtipoDocumentoId',
-      etiqueta: 'Subtipo',
-      tipoDato: 'lista',
-      obligatorio: true,
-      regla: 'BR-14',
-    },
-    {
-      clave: 'monto',
-      etiqueta: 'Monto (B/.)',
-      tipoDato: 'decimal',
-      obligatorio: true,
-      validacion: { min: 0.01, decimales: 2 },
-      regla: 'BR-16',
-    },
-    {
-      clave: 'terceroId',
-      etiqueta: 'Proveedor / acreedor',
-      tipoDato: 'lista',
-      obligatorio: true,
-      regla: 'BR-17',
-    },
-    {
-      clave: 'fechaVencimiento',
-      etiqueta: 'Fecha de vencimiento',
-      tipoDato: 'fecha',
-      obligatorio: false,
-      regla: 'BR-14',
-    },
-    {
-      clave: 'descripcion',
-      etiqueta: 'Descripción',
-      tipoDato: 'texto_largo',
-      obligatorio: true,
-      regla: 'BR-14',
-    },
-  ];
 
   return {
     /**

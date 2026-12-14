@@ -135,7 +135,7 @@ describe('PantallaAuditoria (BR-71, BR-72, BR-73, BR-75)', () => {
   it('TEC: el detalle de un evento muestra el antes, el después y el hash', async () => {
     servir(['VER']);
     montar(<PantallaAuditoria />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Ver el evento 2' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Detalle del evento 2' }));
     expect(await screen.findByText('Hash: abc')).toBeTruthy();
     expect(screen.getByLabelText('Después').textContent).toContain('Nuevo');
   });

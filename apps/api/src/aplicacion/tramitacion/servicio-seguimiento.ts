@@ -1,6 +1,6 @@
 import type { CategoriaDocumento } from '@sgd/shared';
 import type { PermisosEfectivos } from '../../dominio/seguridad/permisos-efectivos.js';
-import { etapaAplica } from '../../dominio/documentos/tramitacion.js';
+import { etapaAplica } from '../../dominio/tramitacion/etapas.js';
 import { calcularSemaforo, diasHabilesCompletos } from '../../dominio/documentos/plazo.js';
 import type { Reloj } from '../autenticacion/puertos.js';
 import type { ActorDocumento, ServicioDocumentos } from '../documentos/servicio-documentos.js';

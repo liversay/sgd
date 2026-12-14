@@ -1,6 +1,6 @@
 ---
 title: "SGD — Estrategia de pruebas"
-version: "0.7"
+version: "0.8"
 date: 2026-12-14
 ---
 
@@ -314,6 +314,8 @@ Además, una prueba de integración ejecuta `EXPLAIN` sobre las consultas de bú
 
 **Tamaño de la SPA.** El job `build` ejecuta `pnpm presupuesto` después de compilar y falla si la carga inicial (lo que pide `index.html`: script de entrada, hoja de estilos y `modulepreload`) pasa de **160 KB** comprimidos con gzip, o si alguna sección que se descarga al abrirla pasa de **40 KB**. Cada sección de la SPA se carga con `React.lazy` ([13](13-plan-de-mejora.md) fase 3). Los límites están en `scripts/presupuesto-bundle.ts`; subirlos es una decisión explícita del PR que lo haga.
 
+**Accesibilidad.** La E2E revisa con axe (`@axe-core/playwright`, reglas WCAG 2.1 A y AA) la pantalla de inicio de sesión y cada sección del menú con la sesión del administrador (`e2e/accesibilidad.ts`). Falla con cualquier problema de impacto grave o crítico. Antes de analizar espera a que terminen las animaciones que no son infinitas, porque a mitad de una animación de entrada el contraste medido no es el real ([13](13-plan-de-mejora.md) fase 6).
+
 ### 7.2 Seguridad
 
 | Verificación | Cómo | Dónde |
@@ -403,3 +405,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.5 | 2026-12-09 | §8.2: sin protección de rama (decisión del product owner): los checks y la revisión humana son una convención y no una regla de GitHub; la trazabilidad agrega CA-INF-02 al completarse #19 |
 | 0.6 | 2026-12-10 | Trazabilidad endurecida (§4): para los CA exigidos y las BR de su línea Verifica solo cuentan los títulos de pruebas de integración y E2E; las pruebas técnicas unitarias o de componentes usan `TEC:` |
 | 0.7 | 2026-12-14 | §7.1: presupuesto de tamaño de la SPA en el job `build` (carga inicial ≤ 160 KB y cada sección ≤ 40 KB, gzip), del plan de mejora ([13](13-plan-de-mejora.md) fase 3) |
+| 0.8 | 2026-12-14 | §7.1: revisión de accesibilidad con axe en la E2E (inicio de sesión y cada sección; falla con impacto grave o crítico) |

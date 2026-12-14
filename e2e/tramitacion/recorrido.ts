@@ -171,7 +171,7 @@ export async function recorrerUnDocumento(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(page.getByRole('cell', { name: `Asunto corregido ${sufijo}` })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Finalizado' })).toBeVisible();
-  await page.getByRole('button', { name: `Ver seguimiento de ${numero}` }).click();
+  await page.getByRole('button', { name: `Seguimiento de ${numero}` }).click();
   const linea = page.getByRole('list', { name: 'Línea de tiempo' });
   for (const paso of ['Registrado', 'Devuelto', 'Reenviado', 'Aprobado']) {
     await expect(linea.getByText(paso).first()).toBeVisible();
