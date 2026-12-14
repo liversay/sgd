@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.19"
+version: "0.20"
 date: 2026-12-13
 ---
 
@@ -3161,3 +3161,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.17 | 2026-12-13 | CA-EXP-02 y CA-EXP-03 se exigen; CA-EXP-01 espera a los expedientes (#30) y CA-EXP-04 a la anulación (#27). Del CA-EXP-02 no se prueba la fila del proveedor/acreedor ni el rol de auditoría de CA-EXP-03 (issue #24) |
 | 0.18 | 2026-12-13 | CA-BIT-04 a 09 se exigen; las pruebas usan una bitácora de unas decenas de eventos en lugar de 500 y restauran la cadena después de alterarla (issue #25) |
 | 0.19 | 2026-12-13 | CA-AUD-01 a 03 se exigen; CA-AUD-04 solo se prueba con la bitácora (la exportación de documentos tiene su prueba técnica y la del tablero llega con #28). El filtro por número de documento solo se prueba con un número inexistente (issue #26) |
+| 0.20 | 2026-12-13 | CA-ANU-01 a 08 se exigen (issue #27). La sesión de «adm.carlos» se prueba con un rol de prueba con `ANULAR · todos`; la ficha web con la acción «Anular» llega con la pantalla de trámite |

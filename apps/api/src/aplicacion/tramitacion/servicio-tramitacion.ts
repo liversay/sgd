@@ -63,7 +63,8 @@ export type MovimientoPresentado = {
 
 export type ResultadoAccion = { documento: DocumentoDetalle; movimiento: MovimientoPresentado };
 
-type PermisoAccion = 'APROBAR' | 'RECHAZAR' | 'DEVOLVER' | 'REENVIAR' | 'REASIGNAR' | 'ARCHIVAR';
+type PermisoAccion =
+  'APROBAR' | 'RECHAZAR' | 'DEVOLVER' | 'REENVIAR' | 'REASIGNAR' | 'ARCHIVAR' | 'ANULAR';
 
 /** Tope de filas que se leen antes de filtrar por permisos y paginar la bandeja. */
 const TOPE_BANDEJA = 500;
@@ -488,6 +489,21 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     };
   }
 
+  /**
+   * Anular (BR-03, BR-51): quien tenga `TRAMITACION · ANULAR` sobre el documento, en cualquier
+   * etapa; el motivo del catálogo y el comentario quedan en el movimiento. El número se conserva.
+   */
+  async function anular(c: Contexto, entrada: Record<string, unknown>): Promise<Resultado> {
+    const motivo = await motivoDe(c, entrada, 'ANULACION', 'La anulación');
+    const comentario = exigeComentario(comentarioDe(entrada), 'La anulación');
+    return {
+      cambio: terminal('ANULADO'),
+      movimiento: movimientoBase(c.etapa, 'ANULAR', 'ANULADO', comentario, { motivoId: motivo.id }),
+      avisos: [{ usuariosIds: [c.doc.creadoPor], tipo: 'ANULADO' }],
+      despues: { estado: 'ANULADO', motivoId: motivo.id },
+    };
+  }
+
   function archivar(c: Contexto, entrada: Record<string, unknown>): Resultado {
     return {
       cambio: terminal('ARCHIVADO'),
@@ -515,6 +531,7 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
     REENVIAR: ['DEVUELTO'],
     REASIGNAR: ['EN_TRAMITE', 'DEVUELTO'],
     ARCHIVAR: ['FINALIZADO'],
+    ANULAR: ['EN_TRAMITE', 'DEVUELTO'],
   };
 
   async function ejecutar(
@@ -545,9 +562,11 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       if (!ESTADO_ORIGEN[accion].includes(doc.estado)) {
         throw new ErrorDeTransicion(
           'BR-40',
-          esTerminal(doc.estado) && doc.estado !== 'FINALIZADO'
-            ? `El documento está ${doc.estado} y es un estado terminal.`
-            : `La acción no se puede hacer con el documento en estado ${doc.estado}.`,
+          accion === 'ANULAR' && doc.estado === 'FINALIZADO'
+            ? 'Un documento finalizado no se puede anular'
+            : esTerminal(doc.estado) && doc.estado !== 'FINALIZADO'
+              ? `El documento está ${doc.estado} y es un estado terminal.`
+              : `La acción no se puede hacer con el documento en estado ${doc.estado}.`,
         );
       }
       const flujo = doc.flujoId ? await tramitacion.flujoTx(tx, doc.flujoId) : null;
@@ -574,7 +593,9 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
                 ? await reenviar(c, entrada, permisos)
                 : accion === 'REASIGNAR'
                   ? await reasignar(c, entrada)
-                  : archivar(c, entrada);
+                  : accion === 'ANULAR'
+                    ? await anular(c, entrada)
+                    : archivar(c, entrada);
 
       const duracion = doc.oficinaIngresoEn
         ? Math.max(0, Math.floor((ahora.getTime() - doc.oficinaIngresoEn.getTime()) / DIA_SEG))
@@ -701,6 +722,8 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       acciones.push('REASIGNAR');
     }
     if (doc.estado === 'FINALIZADO' && puede('ARCHIVAR')) acciones.push('ARCHIVAR');
+    if ((doc.estado === 'EN_TRAMITE' || doc.estado === 'DEVUELTO') && puede('ANULAR'))
+      acciones.push('ANULAR');
     return acciones;
   }
 
@@ -878,6 +901,13 @@ export function crearServicioTramitacion(deps: DependenciasTramitacion) {
       actor: ActorDocumento,
       permisos: PermisosEfectivos,
     ) => ejecutar('ARCHIVAR', id, categoria, entrada, actor, permisos),
+    anular: (
+      id: string,
+      categoria: CategoriaDocumento,
+      entrada: Record<string, unknown>,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+    ) => ejecutar('ANULAR', id, categoria, entrada, actor, permisos),
   };
 }
 

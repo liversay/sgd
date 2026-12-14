@@ -19,6 +19,22 @@ import { crearServicioTramitacion } from './servicio-tramitacion.js';
 const LUNES = new Date('2026-12-14T14:00:00Z');
 const contexto = { ip: null, userAgent: null, requestId: null };
 const ACCIONES = ['APROBAR', 'RECHAZAR', 'DEVOLVER', 'REENVIAR', 'REASIGNAR', 'ARCHIVAR'] as const;
+const permisosAnula = new PermisosEfectivos([
+  {
+    modulo: 'TRAMITACION',
+    accion: 'ANULAR',
+    categoria: null,
+    tipoDocumentoId: null,
+    alcanceOficina: 'TODAS',
+  },
+  {
+    modulo: 'REGISTRO',
+    accion: 'VER',
+    categoria: null,
+    tipoDocumentoId: null,
+    alcanceOficina: 'TODAS',
+  },
+]);
 const permisos = new PermisosEfectivos([
   ...ACCIONES.map((a) => ({
     modulo: 'TRAMITACION' as const,
@@ -174,6 +190,13 @@ beforeEach(() => {
               tipo: 'DEVOLUCION',
               codigo: 'FALTA_INFO',
               descripcion: 'y',
+              activo: true,
+            },
+            m4: {
+              id: 'm4',
+              tipo: 'ANULACION',
+              codigo: 'ERROR_REGISTRO',
+              descripcion: 'w',
               activo: true,
             },
             m3: { id: 'm3', tipo: 'DEVOLUCION', codigo: 'VIEJO', descripcion: 'z', activo: false },
@@ -664,5 +687,58 @@ describe('TEC: bandejas y consultas de apoyo (BR-08, BR-41, BR-62, BR-65)', () =
       ['documento.liberar', 'd1'],
       ['documento.liberar', 'd2'],
     ]);
+  });
+});
+
+describe('TEC: anular (BR-03, BR-39, BR-40, BR-51)', () => {
+  const marta = quien('marta', 'leg', ['apr']);
+  const anular = (entrada: Record<string, unknown>) =>
+    servicio.anular('doc', 'ADMINISTRATIVO', entrada, marta, permisosAnula);
+
+  it('cierra el trámite, conserva el número y avisa al registrador', async () => {
+    await anular({ motivoId: 'm4', comentario: ' Se registró dos veces ' });
+    expect(repo.doc).toMatchObject({
+      estado: 'ANULADO',
+      etapaActualId: null,
+    });
+    expect(repo.movimientos[0]).toMatchObject({
+      accion: 'ANULAR',
+      motivoId: 'm4',
+      comentario: 'Se registró dos veces',
+      estadoNuevo: 'ANULADO',
+    });
+    expect(avisosDe('ANULADO')).toEqual(['ana']);
+  });
+
+  it('la acción «Anular» se ofrece en trámite y devuelto, y no en uno finalizado (BR-51)', async () => {
+    expect(await servicio.accionesDisponibles(repo.doc, marta, permisosAnula)).toContain('ANULAR');
+    repo.doc = documento({ estado: 'FINALIZADO', etapaActualId: null, etapaActual: null });
+    expect(await servicio.accionesDisponibles(repo.doc, marta, permisosAnula)).not.toContain(
+      'ANULAR',
+    );
+  });
+
+  it('también anula un documento devuelto sin etapa', async () => {
+    repo.doc = documento({ estado: 'DEVUELTO', etapaActualId: null, etapaActual: null });
+    await anular({ motivoId: 'm4', comentario: 'x' });
+    expect(repo.doc.estado).toBe('ANULADO');
+  });
+
+  it('exige un motivo activo del tipo ANULACION y un comentario', async () => {
+    for (const entrada of [{ comentario: 'x' }, { motivoId: 'm1', comentario: 'x' }]) {
+      await expect(anular(entrada)).rejects.toThrow('La anulación exige un motivo');
+    }
+    await expect(anular({ motivoId: 'm4' })).rejects.toThrow('La anulación exige un comentario');
+    expect(repo.doc.estado).toBe('EN_TRAMITE');
+  });
+
+  it('un documento finalizado o en estado terminal no se anula (BR-40, BR-51)', async () => {
+    repo.doc = documento({ estado: 'FINALIZADO', etapaActualId: null, etapaActual: null });
+    await expect(anular({ motivoId: 'm4', comentario: 'x' })).rejects.toThrow(
+      'Un documento finalizado no se puede anular',
+    );
+    repo.doc = documento({ estado: 'ARCHIVADO', etapaActualId: null, etapaActual: null });
+    await expect(anular({ motivoId: 'm4', comentario: 'x' })).rejects.toThrow('terminal');
+    expect(repo.movimientos).toHaveLength(0);
   });
 });
