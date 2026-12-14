@@ -64,7 +64,7 @@ describe('PantallaSig (BR-65, BR-80)', () => {
     await screen.findByText('Documentos registrados');
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'VALOR' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtros' }));
     await waitFor(() => expect(consultas.at(-1)).toContain('categoria=VALOR'));
     expect(decodeURIComponent(consultas.at(-1)!)).toContain('desde=2026-12-01T00:00:00-05:00');
   });
