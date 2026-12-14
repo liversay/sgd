@@ -5,6 +5,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Cambiado
+- **Rendimiento web** ([docs/13](docs/13-plan-de-mejora.md), fase 3): cada sección de la SPA se descarga al abrirla (`React.lazy`), y el script inicial baja de 166 a 132 KB con gzip. Las consultas valen 30 s (la sesión se comprueba siempre), no se reintentan ante un 4xx y toda edición guardada las marca como vencidas. El job `build` falla si la carga inicial pasa de 160 KB o una sección de 40 KB (`pnpm presupuesto`, `docs/10` v0.7).
+
 ## [1.0.0] - 2026-12-14
 
 Primera versión completa: el backlog M0–M4 (issues #1 a #34) implementado, más la fase 1 del plan de mejora ([docs/13](docs/13-plan-de-mejora.md)).

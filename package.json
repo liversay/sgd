@@ -17,6 +17,7 @@
     "test:cov:total": "COBERTURA=total vitest run --coverage",
     "test:e2e": "playwright test",
     "build": "pnpm -r --if-present run build",
+    "presupuesto": "node --experimental-strip-types scripts/presupuesto-bundle-cli.ts",
     "seed:admin": "pnpm --filter @sgd/api seed:admin"
   },
   "devDependencies": {

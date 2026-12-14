@@ -1,7 +1,7 @@
 ---
 title: "SGD — Estrategia de pruebas"
-version: "0.6"
-date: 2026-12-10
+version: "0.7"
+date: 2026-12-14
 ---
 
 # Estrategia de pruebas
@@ -312,6 +312,8 @@ Se ejecutan en el job nocturno `perf` (y a demanda), no en cada PR, sobre el Com
 
 Además, una prueba de integración ejecuta `EXPLAIN` sobre las consultas de búsqueda, bandeja y SIG con la semilla `volumen` y falla si aparece un `Seq Scan` sobre `documento` o `movimiento` en las consultas filtradas. La herramienta de carga es **k6**; el resultado (JSON + resumen) se publica como artefacto. **Una regresión** (un objetivo incumplido, o un empeoramiento mayor al 20 % respecto a la última ejecución) **abre un issue y no bloquea** el merge: `perf` no es un check requerido (§8.2).
 
+**Tamaño de la SPA.** El job `build` ejecuta `pnpm presupuesto` después de compilar y falla si la carga inicial (lo que pide `index.html`: script de entrada, hoja de estilos y `modulepreload`) pasa de **160 KB** comprimidos con gzip, o si alguna sección que se descarga al abrirla pasa de **40 KB**. Cada sección de la SPA se carga con `React.lazy` ([13](13-plan-de-mejora.md) fase 3). Los límites están en `scripts/presupuesto-bundle.ts`; subirlos es una decisión explícita del PR que lo haga.
+
 ### 7.2 Seguridad
 
 | Verificación | Cómo | Dónde |
@@ -400,3 +402,4 @@ La cobertura es un piso, no un objetivo: una línea cubierta sin aserción signi
 | 0.4 | 2026-12-09 | Ajustes al implementar el issue #14: la trazabilidad es incremental (§4, `trazabilidad.config.json` con los CA exigidos); Vitest 5 usa `test.projects` en lugar de `vitest.workspace.ts` (§5.1); se quita `dependency-review-action` (§7.2, §8.1) porque exige GitHub Advanced Security en repositorios privados; §8.1 indica en qué job se exige cada umbral de cobertura; Node 22; §5.1: en CI `unit` ejecuta `unit` y `web` e `integration` ejecuta todos los proyectos; §8.3: el resumen de cobertura va en el resumen del job y no en un comentario del PR |
 | 0.5 | 2026-12-09 | §8.2: sin protección de rama (decisión del product owner): los checks y la revisión humana son una convención y no una regla de GitHub; la trazabilidad agrega CA-INF-02 al completarse #19 |
 | 0.6 | 2026-12-10 | Trazabilidad endurecida (§4): para los CA exigidos y las BR de su línea Verifica solo cuentan los títulos de pruebas de integración y E2E; las pruebas técnicas unitarias o de componentes usan `TEC:` |
+| 0.7 | 2026-12-14 | §7.1: presupuesto de tamaño de la SPA en el job `build` (carga inicial ≤ 160 KB y cada sección ≤ 40 KB, gzip), del plan de mejora ([13](13-plan-de-mejora.md) fase 3) |
