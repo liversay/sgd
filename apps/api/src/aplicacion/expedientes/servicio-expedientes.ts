@@ -199,6 +199,24 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
 
   const cuerpo = (entrada: unknown): Record<string, unknown> => (esObjeto(entrada) ? entrada : {});
 
+  async function tieneDocumentoVisible(
+    e: ExpedienteFila,
+    numero: string,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ): Promise<boolean> {
+    const buscado = numero.toLowerCase();
+    for (const v of await expedientes.vinculosDe(e.id, false)) {
+      if (
+        v.numero.toLowerCase().includes(buscado) &&
+        (await verDocumento(v.documentoId, actor, permisos))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   async function listarVisibles(
     filtro: FiltroExpedientes,
     actor: ActorDocumento,
@@ -206,9 +224,18 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
     accion: 'VER' | 'EXPORTAR',
   ): Promise<ExpedienteFila[]> {
     const filas = await expedientes.listar(filtro, TOPE_EXPEDIENTES);
-    if (veTodas(permisos, accion)) return filas;
     const visibles: ExpedienteFila[] = [];
-    for (const e of filas) if (await puedeVer(e, actor, permisos, accion)) visibles.push(e);
+    for (const e of filas) {
+      if (!veTodas(permisos, accion) && !(await puedeVer(e, actor, permisos, accion))) continue;
+      // Buscar por número no confirma la existencia de un documento que el usuario no puede ver.
+      if (
+        filtro.numeroDocumento &&
+        !(await tieneDocumentoVisible(e, filtro.numeroDocumento, actor, permisos))
+      ) {
+        continue;
+      }
+      visibles.push(e);
+    }
     return visibles;
   }
 
@@ -580,6 +607,27 @@ export function crearServicioExpedientes(deps: DependenciasExpedientes) {
      * Los expedientes de un documento y los demás documentos de cada uno que el usuario puede ver
      * (BR-62). Sin `EXPEDIENTES · VER` no se muestra nada.
      */
+    /** Los vínculos del documento con expedientes que el usuario puede ver (BR-62, BR-65). */
+    async eventosDeVinculo(
+      documentoId: string,
+      actor: ActorDocumento,
+      permisos: PermisosEfectivos,
+    ) {
+      if (permisos.de('EXPEDIENTES', 'VER').length === 0) return [];
+      const salida = [];
+      const permitidos = new Map<string, boolean>();
+      for (const ev of await expedientes.eventosDeVinculo(documentoId)) {
+        let ok = permitidos.get(ev.expedienteId);
+        if (ok === undefined) {
+          const e = await expedientes.porId(ev.expedienteId);
+          ok = e !== null && (await puedeVer(e, actor, permisos));
+          permitidos.set(ev.expedienteId, ok);
+        }
+        if (ok) salida.push(ev);
+      }
+      return salida;
+    },
+
     async deDocumento(documentoId: string, actor: ActorDocumento, permisos: PermisosEfectivos) {
       if (permisos.de('EXPEDIENTES', 'VER').length === 0) return [];
       const salida = [];

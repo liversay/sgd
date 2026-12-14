@@ -145,7 +145,7 @@ try {
     ...auditoria,
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
-    vinculos: (id) => repositorioExpedientes.eventosDeVinculo(id),
+    vinculos: (id, actor, permisos) => expedientes.eventosDeVinculo(id, actor, permisos),
   });
   const sig = crearServicioSig({
     ...auditoria,

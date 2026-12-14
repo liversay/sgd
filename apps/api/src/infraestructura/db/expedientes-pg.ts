@@ -189,6 +189,7 @@ export class RepositorioExpedientesPg implements RepositorioExpedientes {
         usuarioId: bitacora.usuarioId,
         nombre: usuario.nombreCompleto,
         accion: bitacora.accion,
+        entidadId: bitacora.entidadId,
         despues: bitacora.despues,
       })
       .from(bitacora)
@@ -203,6 +204,7 @@ export class RepositorioExpedientesPg implements RepositorioExpedientes {
           ? (f.despues as Record<string, unknown>)
           : {};
       return {
+        expedienteId: f.entidadId,
         ocurridoEn: f.ocurridoEn,
         usuario: f.usuarioId ? { id: f.usuarioId, nombreCompleto: f.nombre ?? '' } : null,
         accion: f.accion,

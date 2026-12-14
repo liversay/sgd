@@ -15,7 +15,11 @@ export type DependenciasConsulta = {
   tramitacion: RepositorioTramitacion;
   detalleVisible: ServicioDocumentos['detalle'];
   /** Los vínculos y desvínculos del documento con expedientes (BR-95). */
-  vinculos: (documentoId: string) => Promise<EventoDeVinculo[]>;
+  vinculos: (
+    documentoId: string,
+    actor: ActorDocumento,
+    permisos: PermisosEfectivos,
+  ) => Promise<EventoDeVinculo[]>;
 };
 
 /** Una celda de CSV: comillas dobles y sin fórmulas que Excel ejecutaría (BR-74). */
@@ -97,7 +101,7 @@ export function crearServicioConsulta({
       const [movimientos, ediciones, expedientes] = await Promise.all([
         tramitacion.movimientosDelDocumento(id),
         tramitacion.edicionesDelDocumento(id),
-        vinculos(id),
+        vinculos(id, actor, permisos),
       ]);
       const elementos = [
         ...movimientos.map((m) => ({ clase: 'MOVIMIENTO' as const, ocurridoEn: m.ocurridoEn, m })),

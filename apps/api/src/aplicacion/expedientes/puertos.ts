@@ -40,6 +40,7 @@ export type VinculoDeDocumento = {
 };
 
 export type EventoDeVinculo = {
+  expedienteId: string;
   ocurridoEn: Date;
   usuario: { id: string; nombreCompleto: string } | null;
   accion: string;

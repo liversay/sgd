@@ -160,7 +160,7 @@ export function prepararApi({
     ...auditoria,
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
-    vinculos: (id) => repositorioExpedientes.eventosDeVinculo(id),
+    vinculos: (id, actor, permisos) => expedientes.eventosDeVinculo(id, actor, permisos),
   });
   const integridad = crearServicioAuditoria({
     ...auditoria,

@@ -10,7 +10,12 @@ import {
   ErrorDuplicado,
   ErrorNoEncontrado,
 } from '../errores.js';
-import type { ExpedienteFila, RepositorioExpedientes, VinculoFila } from './puertos.js';
+import type {
+  EventoDeVinculo,
+  ExpedienteFila,
+  RepositorioExpedientes,
+  VinculoFila,
+} from './puertos.js';
 import { crearServicioExpedientes } from './servicio-expedientes.js';
 
 const actor = (areaId: string | null = 'mesa'): ActorDocumento => ({
@@ -55,6 +60,7 @@ let ocultos: Set<string>;
 let pasan: Set<string>;
 let bitacora: BitacoraEnMemoria;
 let n: number;
+let eventosV: EventoDeVinculo[];
 
 const repo: RepositorioExpedientes = {
   siguienteCorrelativoTx: async () => 7,
@@ -97,7 +103,7 @@ const repo: RepositorioExpedientes = {
         expediente: expedientes.find((e) => e.id === v.expedienteId)!,
         relacion: v.relacion,
       })),
-  eventosDeVinculo: async () => [],
+  eventosDeVinculo: async () => eventosV,
 };
 
 const servicio = () =>
@@ -131,6 +137,7 @@ const exp = (id: string, extra: Partial<ExpedienteFila> = {}): ExpedienteFila =>
 
 beforeEach(() => {
   n = 100;
+  eventosV = [];
   expedientes = [exp(UUID(1))];
   vinculos = [];
   documentos = new Map([
@@ -300,5 +307,37 @@ describe('TEC: servicio de expedientes (BR-50, BR-62, BR-65, BR-95)', () => {
     expect(await s.exportar({}, actor('otra'), PROPIA)).toBe(
       '﻿"codigo","titulo","descripcion","activo","creadoEn"\r\n',
     );
+  });
+
+  it('los vínculos del documento en su línea de tiempo respetan el alcance sobre el expediente (BR-62)', async () => {
+    const ev = (expedienteId: string): EventoDeVinculo => ({
+      expedienteId,
+      ocurridoEn: new Date('2026-12-01T00:00:00Z'),
+      usuario: null,
+      accion: 'documento_expediente.vincular',
+      expedienteCodigo: 'EXP-001',
+      relacion: 'ANEXO',
+    });
+    expedientes = [exp(UUID(1)), exp(UUID(2))];
+    eventosV = [ev(UUID(1)), ev(UUID(1)), ev(UUID(2))];
+    vinculos = [{ expedienteId: UUID(1), documentoId: UUID(10), relacion: 'ANEXO', activo: true }];
+    const s = servicio();
+    expect(await s.eventosDeVinculo(UUID(10), actor(), new PermisosEfectivos([]))).toEqual([]);
+    expect(await s.eventosDeVinculo(UUID(10), actor(), TODAS)).toHaveLength(3);
+    // Con PROPIA solo el expediente con un documento de la oficina del usuario.
+    expect(await s.eventosDeVinculo(UUID(10), actor('mesa'), PROPIA)).toHaveLength(2);
+  });
+
+  it('buscar por número de documento no revela los expedientes cuyo documento no se puede ver', async () => {
+    vinculos = [{ expedienteId: UUID(1), documentoId: UUID(11), relacion: 'ANEXO', activo: true }];
+    const s = servicio();
+    expect(
+      await s.listar({ numeroDocumento: String(UUID(11)).slice(-6) }, actor(), TODAS),
+    ).toHaveLength(1);
+    ocultos = new Set([UUID(11)]);
+    expect(await s.listar({ numeroDocumento: String(UUID(11)).slice(-6) }, actor(), TODAS)).toEqual(
+      [],
+    );
+    expect(await s.listar({ numeroDocumento: '999999' }, actor(), TODAS)).toEqual([]);
   });
 });
