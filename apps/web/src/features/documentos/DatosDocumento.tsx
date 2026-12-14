@@ -35,10 +35,11 @@ export function DatosDocumento({ categoria, id }: { categoria: CategoriaDocument
     retry: false,
   });
   const tipoId = documento.data?.tipo?.id;
-  // Da las etiquetas de los campos adicionales. Sin permiso para verlo se muestran sus claves.
+  // Da las etiquetas de los campos adicionales, también las de los que ya no se usan (BR-21).
+  // Sin permiso para verlo se muestran sus claves.
   const esquema = useQuery({
-    queryKey: ['registro', 'esquema', tipoId],
-    queryFn: () => esquemaFormulario(tipoId!),
+    queryKey: ['registro', 'esquema', tipoId, id],
+    queryFn: () => esquemaFormulario(tipoId!, id),
     enabled: tipoId !== undefined,
     retry: false,
   });
@@ -190,6 +191,9 @@ function FormularioCorreccion({
   });
 
   const base = esquema.camposBase;
+  // Los campos desactivados conservan su valor en la API: se muestran, no se editan (BR-21).
+  const vigentes = esquema.camposAdicionales.filter((c) => !c.soloLectura);
+  const historicos = esquema.camposAdicionales.filter((c) => c.soloLectura);
   function enviar(evento: FormEvent) {
     evento.preventDefault();
     const reglas: Record<string, Regla[]> = {};
@@ -205,7 +209,7 @@ function FormularioCorreccion({
       ];
     }
     const faltan = Object.fromEntries(
-      esquema.camposAdicionales
+      vigentes
         .filter((c) => {
           const v = extra[c.clave];
           return (
@@ -222,9 +226,7 @@ function FormularioCorreccion({
       descripcion: valores.descripcion,
       // Solo los campos vigentes del tipo: los desactivados conservan su valor en la API.
       datosExtra: Object.fromEntries(
-        esquema.camposAdicionales
-          .filter((c) => extra[c.clave] !== undefined)
-          .map((c) => [c.clave, extra[c.clave]]),
+        vigentes.filter((c) => extra[c.clave] !== undefined).map((c) => [c.clave, extra[c.clave]]),
       ),
       confidencial: exigida || confidencial,
     };
@@ -297,7 +299,7 @@ function FormularioCorreccion({
           </Campo>
         );
       })}
-      {esquema.camposAdicionales.map((c) => (
+      {vigentes.map((c) => (
         <CampoExtra
           key={c.id}
           campo={c}
@@ -306,6 +308,15 @@ function FormularioCorreccion({
           alCambiar={(v) => setExtra((a) => ({ ...a, [c.clave]: v }))}
         />
       ))}
+      {historicos.length > 0 && (
+        <section aria-labelledby="campos-historicos" className="flex flex-col gap-2">
+          <h5 id="campos-historicos" className="text-sm font-semibold">
+            Campos que el tipo ya no usa
+          </h5>
+          <Nota>Se conservan con el documento y no se pueden cambiar.</Nota>
+          <ListaResumen filas={historicos.map((c) => [c.etiqueta, comoTexto(extra[c.clave])])} />
+        </section>
+      )}
       <Casilla
         checked={exigida || confidencial}
         disabled={exigida}

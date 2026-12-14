@@ -488,3 +488,55 @@ describe('extracción desde un PDF (BR-05, BR-06, BR-07, BR-25)', () => {
       expect([404, 405]).toContain((await llamar(admin.cookie, metodo, ruta)).status);
   });
 });
+
+describe('límite de peticiones de la extracción (docs/06 §8.4)', () => {
+  it('CA-EXT-09: más de 20 extracciones por minuto del mismo usuario responden 429 con Retry-After (BR-06)', async () => {
+    const tipo = await memoConReglas();
+    const rol = await (
+      await llamar(admin.cookie, 'POST', '/roles', {
+        codigo: `LIMITE_${codigoNuevo().toUpperCase()}`.slice(0, 29),
+        nombre: 'Registrador con límite',
+      })
+    ).json();
+    await llamar(admin.cookie, 'PUT', `/roles/${rol.datos.id}/permisos`, {
+      permisos: [
+        {
+          modulo: 'REGISTRO',
+          accion: 'CREAR',
+          categoria: 'ADMINISTRATIVO',
+          alcanceOficina: 'TODAS',
+        },
+      ],
+    });
+    const [ana, luis] = [await entrar(), await entrar()];
+    for (const u of [ana, luis]) {
+      await consultar(
+        base.urlApp,
+        `INSERT INTO usuario_rol (usuario_id, rol_id) VALUES ('${u.id}', '${rol.datos.id}')`,
+      );
+    }
+    // Cuentan todas las peticiones del usuario, también las que fallan.
+    const sinArchivo = () => {
+      const form = new FormData();
+      form.set('tipoDocumentoId', tipo.id);
+      return api.app.request('/api/v1/documentos/administrativos/extraer', {
+        method: 'POST',
+        headers: { Cookie: ana.cookie, Origin: ORIGEN },
+        body: form,
+      });
+    };
+    for (let i = 0; i < 19; i++) expect((await sinArchivo()).status).toBe(400);
+    expect((await extraer(ana.cookie, 'administrativos', tipo.id, MEMO)).status).toBe(200);
+
+    const r = await extraer(ana.cookie, 'administrativos', tipo.id, MEMO);
+    expect(r.status).toBe(429);
+    expect((await r.json()).error.codigo).toBe('DEMASIADAS_SOLICITUDES');
+    const espera = Number(r.headers.get('Retry-After'));
+    expect(espera).toBeGreaterThanOrEqual(1);
+    expect(espera).toBeLessThanOrEqual(60);
+    // La ruta de la otra categoría comparte el límite del usuario.
+    expect((await extraer(ana.cookie, 'valor', tipo.id, MEMO)).status).toBe(429);
+    // Cada usuario tiene su propio límite.
+    expect((await extraer(luis.cookie, 'administrativos', tipo.id, MEMO)).status).toBe(200);
+  });
+});

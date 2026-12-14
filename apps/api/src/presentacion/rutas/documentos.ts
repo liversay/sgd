@@ -12,10 +12,11 @@ import type { RepositorioTipos } from '../../aplicacion/tipos/puertos.js';
 import type { ServicioExpedientes } from '../../aplicacion/expedientes/servicio-expedientes.js';
 import type { ServicioTramitacion } from '../../aplicacion/tramitacion/servicio-tramitacion.js';
 import { etagDe, versionEsperada } from '../concurrencia.js';
-import { actorDe, cuerpoDe, idDeRuta } from './http.js';
+import { actorDe, cuerpoDe, idDeRuta, validar } from './http.js';
 import '../contexto-usuario.js';
 
 const cuerpo = z.record(z.string(), z.unknown());
+const esquemaConsulta = z.object({ documentoId: z.uuid().optional() });
 const iso = (f: Date | null) => (f ? f.toISOString() : null);
 
 /** `ETag` débil con la última modificación (docs/05 §1). */
@@ -122,7 +123,14 @@ export function crearRutasDocumentos(
       { modulo: 'REGISTRO', accion: 'CREAR', alcance: alcanceDeTipo },
       { modulo: 'REGISTRO', accion: 'EDITAR', alcance: alcanceDeTipo },
     ),
-    async (c) => c.json({ datos: await servicio.esquemaFormulario(idDeRuta(c)) }),
+    async (c) => {
+      // Con `documentoId`, el formulario de corrección de un documento existente (docs/05 §6.7).
+      const { documentoId } = validar(esquemaConsulta, c.req.query());
+      const edicion = documentoId
+        ? { documentoId, actor: actorDocumento(c), permisos: c.get('permisos') }
+        : undefined;
+      return c.json({ datos: await servicio.esquemaFormulario(idDeRuta(c), edicion) });
+    },
   );
 
   const categorias: {

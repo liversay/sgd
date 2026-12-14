@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.24"
+version: "0.25"
 date: 2026-12-14
 ---
 
@@ -980,6 +980,31 @@ Escenario: El administrador define que un tipo es confidencial por defecto
   Y la bitácora tiene un evento con confidencial_por_defecto false en "antes" y true en "despues"
 ```
 
+### CA-TIP-14 · El formulario de corrección muestra los campos inactivos con valor
+
+**Issue:** plan de mejora, pendientes del contrato · **Verifica:** BR-21, BR-23
+
+```gherkin
+Escenario: Un campo desactivado aparece en solo lectura al corregir el documento que lo tiene
+  Dado el documento "SGD-2026-000010" de tipo "CONT" con "fecha_fin" = "2027-06-30", devuelto a "reg.ana"
+  Y el campo "fecha_fin" de "CONT" desactivado
+  Cuando la SPA pide el esquema del formulario de "CONT" con documentoId = "SGD-2026-000010"
+  Entonces el esquema incluye "fecha_fin" con soloLectura = true
+  Y el esquema sin documentoId no lo incluye
+  Y el esquema para un documento de "CONT" sin "fecha_fin" tampoco lo incluye
+
+Escenario: El documento debe poder verse y ser del tipo
+  Cuando "reg.ana" pide el esquema de "OC" con el documentoId de un "CONT"
+  Entonces la respuesta es 422 con el detalle "documentoId" y el código "no_corresponde"
+  Y con el documentoId de un documento que no puede ver, la respuesta es 404
+
+Escenario: Un tipo desactivado no se ofrece para registrar, pero sus documentos se siguen corrigiendo
+  Dado el tipo "OC" desactivado
+  Cuando la SPA pide su esquema sin documentoId
+  Entonces la respuesta es 422 con la regla "BR-23"
+  Y con el documentoId de un documento de "OC" la respuesta es 200
+```
+
 ---
 
 ## 9. Registro de documento administrativo (#19)
@@ -1609,6 +1634,18 @@ Escenario: Un PDF distinto no genera la advertencia por hash
   Dado el documento "SGD-2026-000090" registrado desde "memo-dg.pdf"
   Cuando "reg.ana" elige el tipo "OC" y carga "oc-papelera.pdf"
   Entonces la respuesta no incluye ninguna advertencia de duplicado por hash
+```
+
+### CA-EXT-09 · Límite de extracciones por usuario
+
+**Issue:** plan de mejora, pendientes del contrato · **Verifica:** BR-06
+
+```gherkin
+Escenario: La extracción número 21 de un minuto responde 429
+  Dado que "reg.ana" hizo 20 peticiones de extracción en el último minuto, válidas o no
+  Cuando hace otra, en cualquiera de las dos categorías
+  Entonces la respuesta es 429 con el código "DEMASIADAS_SOLICITUDES" y la cabecera Retry-After en segundos
+  Y "reg.luis" puede seguir extrayendo, porque el límite es de cada usuario
 ```
 
 ---
@@ -2318,6 +2355,43 @@ Esquema del escenario: El registrador es avisado del cierre de su documento y de
     | 1     | rev.luis   | lo rechaza con el motivo "NO_CORRESPONDE" y un comentario                    | RECHAZADO  |
     | 1     | adm.carlos | lo anula con el motivo "ERROR_REGISTRO" y un comentario                      | ANULADO    |
     | 2     | apr.marta  | lo devuelve a la oficina de origen con el motivo "FALTA_INFO" y un comentario | DEVUELTO   |
+```
+
+### CA-SEG-10 · Filtros de valor y orden de la consulta
+
+**Issue:** plan de mejora, pendientes del contrato · **Verifica:** BR-10, BR-14
+
+```gherkin
+Escenario: La consulta de valor filtra por clase y por vencimiento
+  Dados los contratos de "Papelera Central S.A." con vencimiento "2027-03-01", "2027-09-30" y sin vencimiento, y una orden de compra
+  Cuando "con.rosa" consulta los documentos de valor con claseValor = "CONTRATO"
+  Entonces ve los tres contratos y no la orden de compra
+  Y con fechaVencimientoDesde = "2027-01-01" y fechaVencimientoHasta = "2027-06-30" ve solo el de marzo
+  Y los extremos del rango se incluyen
+
+Escenario: La consulta ordena por los campos que declara
+  Cuando consulta con orden = "-monto"
+  Entonces los documentos vienen del monto mayor al menor
+  Y con orden = "fechaVencimiento" o "-fechaVencimiento" el contrato sin vencimiento va al final
+  Y sin orden vienen los más recientes primero, y el número desempata
+```
+
+### CA-SEG-11 · Un orden no declarado responde 400
+
+**Issue:** plan de mejora, pendientes del contrato · **Verifica:** BR-10
+
+```gherkin
+Esquema del escenario: Solo se ordena por los campos de cada consulta
+  Cuando "con.rosa" consulta "<ruta>" con orden = "<orden>"
+  Entonces la respuesta es 400 con el código "SOLICITUD_INVALIDA"
+
+  Ejemplos:
+    | ruta                         | orden            |
+    | /documentos/valor            | asunto           |
+    | /documentos/valor            | actualizadoEn    |
+    | /documentos/valor            | monto,monto      |
+    | /documentos/administrativos  | monto            |
+    | /documentos/administrativos  | fechaVencimiento |
 ```
 
 ---
@@ -3174,23 +3248,23 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | BR-03 | Número inmutable | CA-RADM-09, CA-RADM-10, CA-ANU-01, CA-ANU-05 | 4 |
 | BR-04 | Datos de auditoría | CA-RADM-01, CA-RVAL-01 | 2 |
 | BR-05 | Registro manual o a partir de un PDF | CA-RADM-01, CA-RADM-02, CA-RADM-03, CA-EXT-03, CA-EXT-04 | 5 |
-| BR-06 | El PDF solo sirve para extraer datos; se guardan su hash y su nombre | CA-CFG-06, CA-RADM-02, CA-EXT-02, CA-EXT-04, CA-EXT-05, CA-EXT-07 | 6 |
+| BR-06 | El PDF solo sirve para extraer datos; se guardan su hash y su nombre | CA-CFG-06, CA-RADM-02, CA-EXT-02, CA-EXT-04, CA-EXT-05, CA-EXT-07, CA-EXT-09 | 7 |
 | BR-07 | Advertencia de posible duplicado (datos clave o hash del PDF) | CA-RADM-11, CA-RVAL-08, CA-EXT-08 | 3 |
 | BR-08 | Confidencial heredado del tipo; nadie la quita si el tipo la exige | CA-TIP-13, CA-RADM-13, CA-RADM-14 | 3 |
-| BR-10 | Dos categorías en menús separados | CA-RBAC-02, CA-TIP-01, CA-TIP-02, CA-RADM-04, CA-RVAL-03, CA-TRA-15, CA-EXP-02 | 7 |
+| BR-10 | Dos categorías en menús separados | CA-RBAC-02, CA-TIP-01, CA-TIP-02, CA-RADM-04, CA-RVAL-03, CA-TRA-15, CA-EXP-02, CA-SEG-10, CA-SEG-11 | 9 |
 | BR-11 | Tipo en una sola categoría; catálogo abierto | CA-TIP-01, CA-TIP-02 | 2 |
 | BR-12 | Categoría y tipo no cambian | CA-TIP-02, CA-RADM-12 | 2 |
 | BR-13 | Campos base administrativos | CA-INF-02, CA-RADM-01, CA-RADM-03, CA-RADM-04, CA-RVAL-09 | 5 |
-| BR-14 | Campos base de valor; fecha de vencimiento opcional | CA-INF-02, CA-RVAL-01, CA-RVAL-02, CA-RVAL-03, CA-RVAL-09 | 5 |
+| BR-14 | Campos base de valor; fecha de vencimiento opcional | CA-INF-02, CA-RVAL-01, CA-RVAL-02, CA-RVAL-03, CA-RVAL-09, CA-SEG-10 | 6 |
 | BR-15 | Subtipos solo en VALOR y del tipo elegido | CA-TIP-03, CA-RVAL-04, CA-RVAL-05 | 3 |
 | BR-16 | Monto en B/., > 0 y con 2 decimales; sin otras monedas | CA-INF-02, CA-RVAL-01, CA-RVAL-03, CA-RVAL-06, CA-FLU-04, CA-TRA-14, CA-SIG-01 | 7 |
 | BR-17 | Proveedor/acreedor del catálogo; crear con ADMINISTRACION · CREAR · VALOR | CA-CAT-03, CA-CAT-04, CA-RVAL-01, CA-RVAL-07, CA-EXT-03 | 5 |
 | BR-18 | Campos adicionales por tipo | CA-TIP-01, CA-TIP-04, CA-RADM-05, CA-RADM-06, CA-EXT-01 | 5 |
 | BR-19 | Tipos de dato permitidos | CA-TIP-04, CA-TIP-05, CA-RADM-06 | 3 |
 | BR-20 | Clave única, inmutable, distinta de las columnas base | CA-TIP-06, CA-TIP-07, CA-TIP-08 | 3 |
-| BR-21 | Los campos nunca se eliminan, solo se desactivan | CA-TIP-09 | 1 |
+| BR-21 | Los campos nunca se eliminan, solo se desactivan | CA-TIP-09, CA-TIP-14 | 2 |
 | BR-22 | Obligatoriedad nueva solo hacia adelante | CA-TIP-10 | 1 |
-| BR-23 | Tipo o subtipo desactivado | CA-TIP-11, CA-RVAL-05 | 2 |
+| BR-23 | Tipo o subtipo desactivado | CA-TIP-11, CA-RVAL-05, CA-TIP-14 | 3 |
 | BR-24 | Clase de valor de los tipos de valor | CA-TIP-12, CA-SIG-05 | 2 |
 | BR-25 | Reglas de extracción desde PDF; campo sin regla queda vacío | CA-EXT-01, CA-EXT-02, CA-EXT-03 | 3 |
 | BR-30 | Flujo vigente con etapas ordenadas, sin plazo por etapa | CA-FLU-01, CA-FLU-02, CA-FLU-03, CA-FLU-05 | 4 |
@@ -3264,3 +3338,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.22 | 2026-12-13 | CA-GEX-01 a 05, CA-EXP-01 y CA-EXP-04 se exigen (issues #30, #24, #27). CA-GEX-04 usa `SEGUIMIENTO · VER · ADMINISTRATIVO` (no `EXPEDIENTES · VER`) para la usuaria que no ve la OC, porque la visibilidad del documento la decide el permiso de seguimiento (docs/05 §5.14). CA-EXP-01 se prueba con el detalle del documento y la línea de tiempo del expediente |
 | 0.23 | 2026-12-14 | Sección 21: CA-CON-01 a 07, ediciones concurrentes con `If-Match` (`412` si la versión cambió, `428` si falta), del plan de mejora ([13](13-plan-de-mejora.md) fase 1). Se exigen CA-CON-01 a 05; CA-CON-06 se prueba en el servicio de documentos y CA-CON-07 en la pantalla de Administración |
 | 0.24 | 2026-12-14 | CA-AUD-05 y 06: estado de los procesos automáticos ([13](13-plan-de-mejora.md) fase 4); se exigen |
+| 0.25 | 2026-12-14 | Pendientes del contrato ([13](13-plan-de-mejora.md)): CA-SEG-10 y 11 (filtros de valor y `orden` de la consulta), CA-EXT-09 (límite de extracciones) y CA-TIP-14 (esquema del formulario con `documentoId`) |

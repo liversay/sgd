@@ -25,6 +25,8 @@ export type CampoAdicional = {
   orden: number;
   opciones: Opcion[] | null;
   ayuda: string | null;
+  /** Campo desactivado que tiene valor en el documento que se corrige (BR-21). */
+  soloLectura?: boolean;
 };
 export type SubtipoRegistro = { id: string; codigo: string; nombre: string };
 export type EsquemaFormulario = {
@@ -71,8 +73,12 @@ export const listarTiposRegistro = (categoria: CategoriaDocumento) =>
 /** Los terceros activos que se ofrecen como proveedor/acreedor (BR-17). */
 export const listarTercerosActivos = () => pedir<TerceroRegistro[]>('GET', '/terceros?activo=true');
 
-export const esquemaFormulario = (tipoId: string) =>
-  pedir<EsquemaFormulario>('GET', `/tipos-documento/${tipoId}/esquema-formulario`);
+/** Con `documentoId`, el de la corrección de ese documento: suma sus campos inactivos con valor. */
+export const esquemaFormulario = (tipoId: string, documentoId?: string) =>
+  pedir<EsquemaFormulario>(
+    'GET',
+    `/tipos-documento/${tipoId}/esquema-formulario${documentoId ? `?documentoId=${documentoId}` : ''}`,
+  );
 
 /** Paso 1 del registro desde PDF: el servidor lee el PDF en memoria y no guarda nada (BR-06). */
 export async function extraerDePdf(
