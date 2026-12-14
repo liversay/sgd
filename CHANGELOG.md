@@ -26,6 +26,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Eventos `usuario.bloquear`, `usuario.desbloquear`, `usuario.crear` (*seed*), `sesion.iniciar` y `sesion.cerrar`, y una línea de log con la IP por cada inicio de sesión rechazado (#34).
 - `CA-AUT-07`, `CA-BIT-02` y `CA-BIT-03` pasan a exigidos en la trazabilidad (#34).
 
+- Catálogos de oficinas, usuarios, terceros, feriados, motivos y parámetros; tipos de documento con subtipos, campos y reglas de extracción; flujos por tipo con etapas, etapas adicionales y umbrales de monto (#16 a #18, #21, #29).
+- Registro de documentos administrativos y de valor, con numeración `SGD-AAAA-NNNNNN`, plazo en días hábiles, aviso de duplicados y extracción de datos desde un PDF que no se guarda (#19, #20, #32).
+- Motor de tramitación con bandejas, seguimiento, semáforo de plazos recalculado por un job, notificaciones y anulación con motivo (#22, #23, #27).
+- Consulta de documentos, movimientos, línea de tiempo y exportación CSV (#24).
+- Consulta y exportación de la bitácora, verificación de integridad y sello diario (#25, #26).
+- Tablero SIG con diez indicadores y exportación CSV (#28).
+- Expedientes con vínculos a documentos, visibles según los permisos del usuario (#30).
+- Pantallas web de consulta y seguimiento, avisos, auditoría, indicadores, expedientes y la acción «Anular».
+
 ### Cambiado
 - Si `sesion.iniciar` no se puede registrar, el inicio de sesión responde `500` y no deja sesión (#34).
 - La API y el *seed* piden a PostgreSQL `statement_timeout` y `lock_timeout` de 2 s e `idle_in_transaction_session_timeout` de 3 s (#34).
