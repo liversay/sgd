@@ -1,5 +1,5 @@
-import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Transaccion } from '../../aplicacion/bitacora/puertos.js';
 import type {
   CambioDeTramite,
@@ -41,6 +41,13 @@ import { ejecutorDe } from './unidad-de-trabajo.js';
 const CANDADO_JOB_PLAZOS = 7_240_072;
 
 const escapar = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * La columna contiene `texto`, sin distinguir tildes ni mayúsculas. Usa los índices trigrama de
+ * la migración 0013 (`sgd_normalizar`, docs/04 §3.2): «gestion» encuentra «Gestión».
+ */
+const contiene = (columna: AnyPgColumn, texto: string) =>
+  sql`public.sgd_normalizar(${columna}) LIKE public.sgd_normalizar(${`%${escapar(texto)}%`})`;
 
 export class RepositorioTramitacionPg implements RepositorioTramitacion {
   constructor(private readonly db: Conexion) {}
@@ -556,12 +563,11 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
     if (f.montoMin) condiciones.push(gte(documento.monto, f.montoMin));
     if (f.montoMax) condiciones.push(lte(documento.monto, f.montoMax));
     if (f.q) {
-      const patron = `%${escapar(f.q)}%`;
       condiciones.push(
         or(
-          ilike(documento.numero, patron),
-          ilike(documento.asunto, patron),
-          ilike(documento.descripcion, patron),
+          contiene(documento.numero, f.q),
+          contiene(documento.asunto, f.q),
+          contiene(documento.descripcion, f.q),
         )!,
       );
     }
@@ -649,20 +655,16 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
 
   async consultar(f: FiltroConsulta, tope: number): Promise<ElementoBandeja[]> {
     const c: SQL[] = [eq(documento.categoria, f.categoria)];
-    const parte = (
-      columna: typeof documento.remitente | typeof documento.destinatario,
-      v: string,
-    ) => ilike(columna, `%${escapar(v)}%`);
-    if (f.numero) c.push(ilike(documento.numero, `%${escapar(f.numero)}%`));
+    if (f.numero) c.push(contiene(documento.numero, f.numero));
     if (f.tipoDocumentoId) c.push(eq(documento.tipoDocumentoId, f.tipoDocumentoId));
     if (f.estado) c.push(eq(documento.estado, f.estado));
     if (f.semaforo) c.push(eq(documento.semaforo, f.semaforo));
     if (f.areaActualId) c.push(eq(documento.areaActualId, f.areaActualId));
     if (f.areaOrigenId) c.push(eq(documento.areaOrigenId, f.areaOrigenId));
     if (f.responsableUsuarioId) c.push(eq(documento.responsableUsuarioId, f.responsableUsuarioId));
-    if (f.remitente) c.push(parte(documento.remitente, f.remitente));
-    if (f.destinatario) c.push(parte(documento.destinatario, f.destinatario));
-    if (f.asunto) c.push(ilike(documento.asunto, `%${escapar(f.asunto)}%`));
+    if (f.remitente) c.push(contiene(documento.remitente, f.remitente));
+    if (f.destinatario) c.push(contiene(documento.destinatario, f.destinatario));
+    if (f.asunto) c.push(contiene(documento.asunto, f.asunto));
     if (f.creadoDesde) c.push(gte(documento.creadoEn, f.creadoDesde));
     if (f.creadoHasta) c.push(lte(documento.creadoEn, f.creadoHasta));
     if (f.confidencial !== undefined) c.push(eq(documento.confidencial, f.confidencial));
@@ -671,13 +673,12 @@ export class RepositorioTramitacionPg implements RepositorioTramitacion {
     if (f.montoMin) c.push(gte(documento.monto, f.montoMin));
     if (f.montoMax) c.push(lte(documento.monto, f.montoMax));
     if (f.q) {
-      const patron = `%${escapar(f.q)}%`;
       c.push(
         or(
-          ilike(documento.numero, patron),
-          ilike(documento.asunto, patron),
-          ilike(documento.descripcion, patron),
-          ilike(documento.remitente, patron),
+          contiene(documento.numero, f.q),
+          contiene(documento.asunto, f.q),
+          contiene(documento.descripcion, f.q),
+          contiene(documento.remitente, f.q),
         )!,
       );
     }

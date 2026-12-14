@@ -1,6 +1,6 @@
 ---
 title: "SGD — Modelo de datos"
-version: "0.13"
+version: "0.14"
 date: 2026-12-14
 ---
 
@@ -146,9 +146,9 @@ erDiagram
 - `ADMINISTRATIVO` ⇒ `remitente`, `destinatario` y `asunto` NOT NULL; `monto`, `tercero_id`, `subtipo_documento_id` y `fecha_vencimiento` NULL.
 - `VALOR` ⇒ `subtipo_documento_id`, `monto > 0` y `tercero_id` NOT NULL; `remitente`, `destinatario` y `asunto` NULL.
 
-**Índices:** `(categoria, estado)`, `(tipo_documento_id)`, `(area_actual_id, semaforo)`, `(area_origen_id)`, `(pdf_origen_sha256)`, `(tercero_id)`, `(creado_en)`, GIN sobre `datos_extra` y un índice de texto (`to_tsvector('spanish', asunto || descripcion)`) para la búsqueda.
+**Índices:** `(categoria, estado)`, `(tipo_documento_id)`, `(area_actual_id, semaforo)`, `(area_origen_id)`, `(pdf_origen_sha256)`, `(tercero_id)`, `(creado_en)`, GIN sobre `datos_extra` e índices trigrama (GIN con `gin_trgm_ops`) sobre `sgd_normalizar(numero)`, `sgd_normalizar(asunto)`, `sgd_normalizar(descripcion)`, `sgd_normalizar(remitente)` y `sgd_normalizar(destinatario)` para la búsqueda por texto. `sgd_normalizar(texto)` es una función `IMMUTABLE` de la migración `0013` que quita tildes (`unaccent`) y pasa a minúsculas: la búsqueda encuentra el texto en cualquier parte, sin distinguir tildes ni mayúsculas, y usa el índice. Las extensiones `pg_trgm` y `unaccent` las crea la misma migración.
 
-> **Detalles de la implementación:** `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` nacen en la migración `0008`. `sgd_app` puede `SELECT`, `INSERT` y `UPDATE` esas tablas, salvo `movimiento`, que solo admite `SELECT` e `INSERT` (BR-39). Los índices de §3.2 están, salvo el de texto (`to_tsvector`): **pendiente**, ver [13](13-plan-de-mejora.md) fase 5. `notificacion` nace en la migración `0009`: `sgd_app` puede `SELECT` e `INSERT`, y `UPDATE` solo de `leida`.
+> **Detalles de la implementación:** `documento`, `secuencia_documento`, `movimiento`, `flujo`, `etapa` y `umbral_monto` nacen en la migración `0008`. `sgd_app` puede `SELECT`, `INSERT` y `UPDATE` esas tablas, salvo `movimiento`, que solo admite `SELECT` e `INSERT` (BR-39). Los índices de §3.2 están; los trigrama nacen en la migración `0013`. `notificacion` nace en la migración `0009`: `sgd_app` puede `SELECT` e `INSERT`, y `UPDATE` solo de `leida`.
 
 **`secuencia_documento`** (BR-02): `anio smallint PK`, `ultimo integer`. Se incrementa dentro de la transacción del registro con `INSERT INTO secuencia_documento (anio, ultimo) VALUES ($1, 1) ON CONFLICT (anio) DO UPDATE SET ultimo = secuencia_documento.ultimo + 1 RETURNING ultimo`. Así el año nuevo se crea sin carreras, y como un rollback deshace el incremento, no quedan huecos. El año se calcula con la hora de Panamá (BR-90).
 
@@ -290,3 +290,4 @@ Las alternativas eran un modelo **EAV puro** (una fila por valor) y una **tabla 
 | 0.11 | 2026-12-13 | `sello_bitacora` y `notificacion.sello_id` (migración `0011`, issue #25) |
 | 0.12 | 2026-12-13 | `expediente`, `documento_expediente`, `secuencia_expediente` y el tipo `relacion_expediente` (migración `0012`, issue #30); `sgd_app` no tiene `DELETE` sobre ellas |
 | 0.13 | 2026-12-14 | Documentación al día ([13](13-plan-de-mejora.md) fase 2): la nota de §3.2 deja de remitir a issues cerrados y marca como pendiente el índice de texto |
+| 0.14 | 2026-12-14 | §3.2: índices trigrama con `sgd_normalizar` (sin tildes ni mayúsculas) en lugar del índice `to_tsvector` que nunca se creó ([13](13-plan-de-mejora.md) fase 5) |
