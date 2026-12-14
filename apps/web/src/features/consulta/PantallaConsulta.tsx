@@ -1,6 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { ESTADOS_DOCUMENTO, SEMAFOROS, type CategoriaDocumento } from '@sgd/shared';
+import {
+  CLASES_VALOR,
+  ESTADOS_DOCUMENTO,
+  SEMAFOROS,
+  type CategoriaDocumento,
+  type ClaseValor,
+} from '@sgd/shared';
 import { Pagina } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +20,9 @@ import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
 import { DatosDocumento } from '@/features/documentos/DatosDocumento';
 import { usePermiso } from '@/features/autorizacion/usePermiso';
 import {
+  ORDENES,
   consultarDocumentos,
+  filtroPara,
   lineaDeTiempo,
   rutaExportacion,
   seguimientoDe,
@@ -38,8 +46,23 @@ const ACCION: Record<string, string> = {
   ARCHIVAR: 'Archivado',
   ANULAR: 'Anulado',
 };
+const CLASE_VALOR: Record<ClaseValor, string> = {
+  ORDEN_COMPRA: 'Órdenes de compra',
+  COBRO: 'Cobros',
+  CONTRATO: 'Contratos',
+  OTRO: 'Otros',
+};
+/** El orden no es un criterio: solo cambia cómo vienen los resultados. */
 const hayCriterio = (f: FiltroConsulta) =>
-  [f.numero, f.q, f.estado, f.semaforo].some((v) => (v ?? '').trim() !== '');
+  [
+    f.numero,
+    f.q,
+    f.estado,
+    f.semaforo,
+    f.claseValor,
+    f.fechaVencimientoDesde,
+    f.fechaVencimientoHasta,
+  ].some((v) => (v ?? '').trim() !== '');
 const titulo = (f: FilaConsulta) =>
   f.categoria === 'VALOR' ? (f.tercero?.razonSocial ?? '') : (f.asunto ?? '');
 
@@ -77,9 +100,16 @@ export function PantallaConsulta() {
         'filtro-texto': [maximo(200, 'El texto de búsqueda no puede pasar de 200 caracteres')],
       },
     );
+    const desde = borrador.fechaVencimientoDesde;
+    const hasta = borrador.fechaVencimientoHasta;
+    if (desde && hasta && desde > hasta) {
+      encontrados['filtro-vence-hasta'] = '«Vence hasta» no puede ser anterior a «Vence desde»';
+    }
     if (Object.keys(encontrados).length === 0 && !hayCriterio(borrador)) {
       encontrados['filtro-numero'] =
-        'Indique al menos un criterio: número, texto, estado o semáforo';
+        categoria === 'VALOR'
+          ? 'Indique al menos un criterio: número, texto, estado, semáforo, clase o vencimiento'
+          : 'Indique al menos un criterio: número, texto, estado o semáforo';
     }
     setErrores(encontrados);
     setIntento((n) => n + 1);
@@ -90,11 +120,21 @@ export function PantallaConsulta() {
   };
   const cambiarCategoria = (c: CategoriaDocumento) => {
     setCategoria(c);
+    setBorrador(filtroPara(borrador, c));
+    setFiltro(filtroPara(filtro, c));
     setPagina(1);
     setSeleccionado(null);
   };
   const cambio = (campo: keyof FiltroConsulta, valor: string) =>
     setBorrador({ ...borrador, [campo]: valor });
+  // El orden se aplica en el acto si ya hay resultados; si no, con la próxima búsqueda.
+  const ordenar = (orden: string) => {
+    setBorrador({ ...borrador, orden });
+    if (buscando) {
+      setFiltro({ ...filtro, orden });
+      setPagina(1);
+    }
+  };
   const limpiar = () => {
     setBorrador({});
     setFiltro({});
@@ -173,6 +213,65 @@ export function PantallaConsulta() {
                 </Select>
               )}
             </Campo>
+            {categoria === 'VALOR' && (
+              <>
+                <Campo id="filtro-clase" etiqueta="Clase de valor">
+                  {(p) => (
+                    <Select
+                      {...p}
+                      value={borrador.claseValor ?? ''}
+                      onChange={(e) => cambio('claseValor', e.target.value)}
+                    >
+                      <option value="">Todas</option>
+                      {CLASES_VALOR.map((x) => (
+                        <option key={x} value={x}>
+                          {CLASE_VALOR[x]}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Campo>
+                <Campo id="filtro-vence-desde" etiqueta="Vence desde">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="date"
+                      value={borrador.fechaVencimientoDesde ?? ''}
+                      onChange={(e) => cambio('fechaVencimientoDesde', e.target.value)}
+                    />
+                  )}
+                </Campo>
+                <Campo
+                  id="filtro-vence-hasta"
+                  etiqueta="Vence hasta"
+                  error={errores['filtro-vence-hasta']}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="date"
+                      value={borrador.fechaVencimientoHasta ?? ''}
+                      onChange={(e) => cambio('fechaVencimientoHasta', e.target.value)}
+                    />
+                  )}
+                </Campo>
+              </>
+            )}
+            <Campo id="filtro-orden" etiqueta="Ordenar por">
+              {(p) => (
+                <Select
+                  {...p}
+                  value={borrador.orden ?? ''}
+                  onChange={(e) => ordenar(e.target.value)}
+                >
+                  {ORDENES[categoria].map((o) => (
+                    <option key={o.valor} value={o.valor}>
+                      {o.texto}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Campo>
             <div className="flex flex-wrap gap-3 lg:col-span-4">
               <Button type="submit">Buscar</Button>
               <Button variant="secondary" onClick={limpiar}>
@@ -205,7 +304,12 @@ export function PantallaConsulta() {
                   <p aria-live="polite" className="text-muted-foreground">
                     {d.paginacion.total} documento(s) encontrados.
                   </p>
-                  <TablaResultados filas={d.datos} alAbrir={setSeleccionado} />
+                  {/* Otro orden del servidor deja sin efecto el que se eligió en un encabezado. */}
+                  <TablaResultados
+                    key={filtro.orden ?? ''}
+                    filas={d.datos}
+                    alAbrir={setSeleccionado}
+                  />
                   <Paginacion
                     pagina={d.paginacion.pagina}
                     totalPaginas={d.paginacion.totalPaginas}

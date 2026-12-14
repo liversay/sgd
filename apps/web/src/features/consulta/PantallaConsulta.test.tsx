@@ -145,6 +145,76 @@ describe('PantallaConsulta (BR-39, BR-62)', () => {
     expect(consultas.at(-1)).toContain('pagina=1');
   });
 
+  it('TEC: en los de valor filtra por clase y por vencimiento, y ordena al elegir el orden', async () => {
+    const consultas: string[] = [];
+    servir(['VER'], consultas);
+    servidor.use(
+      http.get('*/api/v1/documentos/valor', ({ request }) => {
+        consultas.push(`valor${new URL(request.url).search}`);
+        return HttpResponse.json({
+          datos: [{ ...FILA, categoria: 'VALOR', tercero: { id: 'x', razonSocial: 'Papelera' } }],
+          paginacion: { pagina: 1, tamano: 25, total: 1, totalPaginas: 1 },
+        });
+      }),
+    );
+    montar(<PantallaConsulta />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'De valor' }));
+    fireEvent.change(await screen.findByLabelText('Clase de valor'), {
+      target: { value: 'CONTRATO' },
+    });
+    fireEvent.change(screen.getByLabelText('Vence desde'), { target: { value: '2027-06-30' } });
+    fireEvent.change(screen.getByLabelText('Vence hasta'), { target: { value: '2027-01-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(
+      (await screen.findAllByText('«Vence hasta» no puede ser anterior a «Vence desde»')).length,
+    ).toBeGreaterThan(0);
+    expect(consultas).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Vence hasta'), { target: { value: '2027-12-31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    await waitFor(() => expect(consultas).toHaveLength(1));
+    expect(consultas[0]).toContain('valor?');
+    expect(consultas[0]).toContain('claseValor=CONTRATO');
+    expect(consultas[0]).toContain('fechaVencimientoDesde=2027-06-30');
+    expect(consultas[0]).toContain('fechaVencimientoHasta=2027-12-31');
+    expect(consultas[0]).not.toContain('orden=');
+
+    // Con resultados a la vista, el orden se aplica en el acto.
+    fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: '-monto' } });
+    await waitFor(() => expect(consultas.at(-1)).toContain('orden=-monto'));
+    expect(consultas.at(-1)).toContain('claseValor=CONTRATO');
+  });
+
+  it('TEC: al volver a los administrativos deja los filtros y el orden que no admiten', async () => {
+    const consultas: string[] = [];
+    servir(['VER'], consultas);
+    servidor.use(
+      http.get('*/api/v1/documentos/valor', () =>
+        HttpResponse.json({
+          datos: [],
+          paginacion: { pagina: 1, tamano: 25, total: 0, totalPaginas: 1 },
+        }),
+      ),
+    );
+    montar(<PantallaConsulta />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'De valor' }));
+    fireEvent.change(await screen.findByLabelText('Clase de valor'), {
+      target: { value: 'COBRO' },
+    });
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '101' } });
+    fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: '-monto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    await screen.findByText('No hay documentos que coincidan.');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Administrativos' }));
+    await waitFor(() => expect(consultas).toHaveLength(1));
+    expect(consultas[0]).toContain('numero=101');
+    expect(consultas[0]).not.toContain('claseValor');
+    expect(consultas[0]).not.toContain('orden=');
+    expect(screen.queryByLabelText('Clase de valor')).toBeNull();
+    expect((screen.getByLabelText('Ordenar por') as HTMLSelectElement).value).toBe('');
+  });
+
   it('TEC: el seguimiento muestra el recorrido, quién responde y la línea de tiempo con los vínculos', async () => {
     servir(['VER']);
     montar(<PantallaConsulta />);
