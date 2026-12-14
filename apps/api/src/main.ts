@@ -2,6 +2,8 @@ import { crearServicioNotificaciones } from './aplicacion/notificaciones/servici
 import { crearServicioPlazos } from './aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from './aplicacion/auditoria/servicio-auditoria.js';
 import { RepositorioAuditoriaPg } from './infraestructura/db/auditoria-pg.js';
+import { crearServicioSig } from './aplicacion/sig/servicio-sig.js';
+import { RepositorioSigPg } from './infraestructura/db/sig-pg.js';
 import { crearServicioConsulta } from './aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from './aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from './infraestructura/db/notificaciones-pg.js';
@@ -132,6 +134,15 @@ try {
     tramitacion: repositorioTramitacion,
     detalleVisible: documentos.detalle,
   });
+  const sig = crearServicioSig({
+    ...auditoria,
+    sig: new RepositorioSigPg(conexion),
+    detalleVisible: documentos.detalle,
+    reloj,
+    feriadosActivos,
+    metaATiempo: async () =>
+      Number((await configuracion.parametroPorClave('sig_meta_a_tiempo')).valor),
+  });
   const integridad = crearServicioAuditoria({
     ...auditoria,
     repositorio: new RepositorioAuditoriaPg(conexion),
@@ -166,6 +177,7 @@ try {
     tramitacion,
     seguimiento,
     consulta,
+    sig,
     integridad,
     notificaciones,
     verificadorBd,

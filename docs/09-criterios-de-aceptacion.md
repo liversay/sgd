@@ -1,6 +1,6 @@
 ---
 title: "SGD — Criterios de aceptación"
-version: "0.20"
+version: "0.21"
 date: 2026-12-13
 ---
 
@@ -3162,3 +3162,4 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | 0.18 | 2026-12-13 | CA-BIT-04 a 09 se exigen; las pruebas usan una bitácora de unas decenas de eventos en lugar de 500 y restauran la cadena después de alterarla (issue #25) |
 | 0.19 | 2026-12-13 | CA-AUD-01 a 03 se exigen; CA-AUD-04 solo se prueba con la bitácora (la exportación de documentos tiene su prueba técnica y la del tablero llega con #28). El filtro por número de documento solo se prueba con un número inexistente (issue #26) |
 | 0.20 | 2026-12-13 | CA-ANU-01 a 08 se exigen (issue #27). La sesión de «adm.carlos» se prueba con un rol de prueba con `ANULAR · todos`; la ficha web con la acción «Anular» llega con la pantalla de trámite |
+| 0.21 | 2026-12-13 | CA-SIG-01 a 08 se exigen (issue #28). El conjunto sembrado se inserta por SQL; CA-SIG-06 prueba el detalle oculto con la carga de trabajo de un documento en trámite hecho confidencial, porque ningún indicador lista los finalizados; CA-SIG-05 registra el tipo nuevo `OC2` con la API |

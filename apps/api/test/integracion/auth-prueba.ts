@@ -19,6 +19,8 @@ import { crearServicioNotificaciones } from '../../src/aplicacion/notificaciones
 import { crearServicioPlazos } from '../../src/aplicacion/tramitacion/servicio-plazos.js';
 import { crearServicioAuditoria } from '../../src/aplicacion/auditoria/servicio-auditoria.js';
 import { RepositorioAuditoriaPg } from '../../src/infraestructura/db/auditoria-pg.js';
+import { crearServicioSig } from '../../src/aplicacion/sig/servicio-sig.js';
+import { RepositorioSigPg } from '../../src/infraestructura/db/sig-pg.js';
 import { crearServicioConsulta } from '../../src/aplicacion/tramitacion/servicio-consulta.js';
 import { crearServicioSeguimiento } from '../../src/aplicacion/tramitacion/servicio-seguimiento.js';
 import { RepositorioNotificacionesPg } from '../../src/infraestructura/db/notificaciones-pg.js';
@@ -133,6 +135,15 @@ export function prepararApi({
     plazoOficinaDias,
     porcentajeAviso,
   });
+  const sig = crearServicioSig({
+    ...auditoria,
+    sig: new RepositorioSigPg(db),
+    detalleVisible: documentos.detalle,
+    reloj,
+    feriadosActivos,
+    metaATiempo: async () =>
+      Number((await configuracion.parametroPorClave('sig_meta_a_tiempo')).valor),
+  });
   const consulta = crearServicioConsulta({
     ...auditoria,
     tramitacion: repositorioTramitacion,
@@ -183,6 +194,7 @@ export function prepararApi({
     tramitacion,
     seguimiento,
     consulta,
+    sig,
     integridad,
     notificaciones,
     verificadorBd: new VerificadorBaseDatosPg(db),
