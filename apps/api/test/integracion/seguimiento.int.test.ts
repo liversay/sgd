@@ -508,6 +508,40 @@ describe('recálculo por feriados (BR-46, BR-70)', () => {
   });
 });
 
+describe('aviso de configuración (BR-43)', () => {
+  it('CA-FLU-06: el job avisa a los administradores de una etapa sin usuarios y no lo repite (BR-43)', async () => {
+    const [area] = await sql(
+      `INSERT INTO area (id, codigo, nombre, jefe_usuario_id)
+       VALUES (gen_random_uuid(), 'COM', 'COM', '${admin.id}') RETURNING id`,
+    );
+    const circ = await tipo('SEGCIRC', 'ADMINISTRATIVO');
+    const [f] = await sql(
+      `INSERT INTO flujo (id, tipo_documento_id, version, vigente) VALUES (gen_random_uuid(), '${circ}', 1, true) RETURNING id`,
+    );
+    const [e] = await sql(
+      `INSERT INTO etapa (id, flujo_id, orden, nombre, area_id, rol_id, requiere_comentario, campos_requeridos, es_adicional)
+       VALUES (gen_random_uuid(), '${f!.id}', 1, 'Revisión', '${area!.id}', '${ids.rolRevisor}', false, '[]', false)
+       RETURNING id`,
+    );
+    await correr('2026-12-01 09:00');
+    const avisos = () =>
+      sql(
+        `SELECT tipo FROM notificacion WHERE usuario_id = '${admin.id}' AND etapa_id = '${e!.id}'`,
+      );
+    expect(await avisos()).toEqual([{ tipo: 'CONFIG_FLUJO' }]);
+    await correr('2026-12-01 09:15');
+    expect(await avisos()).toHaveLength(1);
+    const lista = await (
+      await llamar(admin.cookie, 'GET', '/notificaciones?tipo=CONFIG_FLUJO')
+    ).json();
+    expect(lista.datos).toContainEqual(
+      expect.objectContaining({
+        configuracion: expect.objectContaining({ tipoDocumento: 'SEGCIRC' }),
+      }),
+    );
+  });
+});
+
 describe('notificaciones (BR-48, BR-62)', () => {
   it('TEC: cada usuario ve, cuenta y marca solo sus avisos', async () => {
     const id = await memo('2026-12-14 09:00');
