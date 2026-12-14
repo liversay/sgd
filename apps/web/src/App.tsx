@@ -9,6 +9,7 @@ import { PantallaBandeja } from '@/features/tramitacion/PantallaBandeja';
 import { PantallaRegistro } from '@/features/documentos/PantallaRegistro';
 import { PantallaConsulta } from '@/features/consulta/PantallaConsulta';
 import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
+import { PantallaAuditoria } from '@/features/auditoria/PantallaAuditoria';
 import { PantallaSeguridad } from '@/features/seguridad/PantallaSeguridad';
 import { Button } from '@/components/ui/button';
 
@@ -16,6 +17,7 @@ type Vista =
   | 'inicio'
   | 'bandeja'
   | 'consulta'
+  | 'auditoria'
   | 'administrativos'
   | 'valor'
   | 'administracion'
@@ -42,6 +44,7 @@ function Vistas() {
     puede('TIPOS_CAMPOS', 'VER') ||
     puede('TRAMITACION', 'VER') ||
     puede('SEGUIMIENTO', 'VER') ||
+    puede('AUDITORIA', 'VER') ||
     puede('REGISTRO', 'CREAR', 'ADMINISTRATIVO');
   return (
     <>
@@ -99,6 +102,14 @@ function Vistas() {
               Tipos y campos
             </Button>
           </Puede>
+          <Puede modulo="AUDITORIA" accion="VER">
+            <Button
+              variant={vista === 'auditoria' ? 'default' : 'outline'}
+              onClick={() => setVista('auditoria')}
+            >
+              Auditoría
+            </Button>
+          </Puede>
           <Puede modulo="SEGURIDAD" accion="VER">
             <Button
               variant={vista === 'seguridad' ? 'default' : 'outline'}
@@ -112,6 +123,8 @@ function Vistas() {
       <CampanaNotificaciones />
       {vista === 'bandeja' ? (
         <PantallaBandeja />
+      ) : vista === 'auditoria' ? (
+        <PantallaAuditoria />
       ) : vista === 'consulta' ? (
         <PantallaConsulta />
       ) : vista === 'administrativos' ? (
