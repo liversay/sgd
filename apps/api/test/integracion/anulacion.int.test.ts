@@ -193,8 +193,12 @@ async function memo(cuando: string, quien = u.regAna) {
   expect(r.status).toBe(201);
   return (await r.json()).datos.id as string;
 }
+/** Toda acción de trámite exige un comentario de al menos 20 caracteres (BR-33). */
 const hacer = (quien: Usuario, id: string, accion: string, cuerpo: Record<string, unknown> = {}) =>
-  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, cuerpo);
+  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, {
+    comentario: 'Comentario suficiente para el trámite',
+    ...cuerpo,
+  });
 const fila = async (id: string) =>
   (
     await sql(
@@ -352,10 +356,10 @@ describe('anulación (BR-03, BR-50, BR-51)', () => {
     });
 
     const aEtapa = await memo('2026-12-14 09:00');
-    expect((await hacer(u.revLuis, aEtapa, 'aprobar')).status).toBe(200);
+    expect((await hacer(u.revLuis, aEtapa, 'aprobar', {})).status).toBe(200);
     const d1 = await hacer(u.aprMarta, aEtapa, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta',
+      comentario: 'Falta información en el documento',
       etapaDestinoId: await etapaId(aEtapa, 1),
     });
     expect(d1.status).toBe(200);
@@ -364,7 +368,7 @@ describe('anulación (BR-03, BR-50, BR-51)', () => {
     expect((await hacer(u.revLuis, aOrigen, 'aprobar')).status).toBe(200);
     const d2 = await hacer(u.aprMarta, aOrigen, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta',
+      comentario: 'Falta información en el documento',
       etapaDestinoId: null,
     });
     expect(d2.status).toBe(200);

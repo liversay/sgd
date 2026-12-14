@@ -317,12 +317,12 @@ No existe una acción de envío: el trámite empieza al registrar (BR-32), con e
 
 | Acción (`accion_tramite`) | Ruta | Permiso | Estado origen → destino | Cuerpo | Reglas |
 | --- | --- | --- | --- | --- | --- |
-| `APROBAR` | `/acciones/aprobar` | `TRAMITACION · APROBAR · <tipo>` | `EN_TRAMITE` → `EN_TRAMITE` (siguiente etapa que aplique) o `FINALIZADO` | `{ "comentario"?: string }` | BR-33, BR-36, BR-37, BR-38, BR-39, BR-45, BR-48 (§6.3) |
+| `APROBAR` | `/acciones/aprobar` | `TRAMITACION · APROBAR · <tipo>` | `EN_TRAMITE` → `EN_TRAMITE` (siguiente etapa que aplique) o `FINALIZADO` | `{ "comentario": string }` | BR-33, BR-36, BR-38, BR-39, BR-45, BR-48 (§6.3) |
 | `RECHAZAR` | `/acciones/rechazar` | `TRAMITACION · RECHAZAR · <tipo>` | `EN_TRAMITE` → `RECHAZADO` | `{ "motivoId": uuid, "comentario": string }` | BR-34, BR-36, BR-39, BR-40, BR-48 |
 | `DEVOLVER` | `/acciones/devolver` | `TRAMITACION · DEVOLVER · <tipo>` | `EN_TRAMITE` → `DEVUELTO` | `{ "motivoId": uuid, "comentario": string, "etapaDestinoId": uuid \| null }` (`null` = a la oficina de origen) | BR-35, BR-36, BR-39, BR-45, BR-48, BR-49 (§6.4) |
-| `REENVIAR` | `/acciones/reenviar` | `TRAMITACION · REENVIAR · <tipo>` y tener el documento a su cargo según BR-35 | `DEVUELTO` → `EN_TRAMITE` (etapa de destino, o primera etapa que aplique si el destino era la oficina de origen) | `{ "comentario"?: string }` | BR-35, BR-36, BR-37, BR-38, BR-39, BR-48, BR-49 |
-| `REASIGNAR` | `/acciones/reasignar` | `TRAMITACION · REASIGNAR · <tipo>` y ser el jefe de la oficina actual del documento | `EN_TRAMITE` → `EN_TRAMITE`, o `DEVUELTO` → `DEVUELTO` | `{ "usuarioDestinoId": uuid, "comentario"?: string }` | BR-36, BR-37, BR-39, BR-41, BR-48, BR-49 (§6.5) |
-| `ARCHIVAR` | `/acciones/archivar` | `TRAMITACION · ARCHIVAR · <tipo>` | `FINALIZADO` → `ARCHIVADO` | `{ "comentario"?: string }` | BR-39, BR-40 |
+| `REENVIAR` | `/acciones/reenviar` | `TRAMITACION · REENVIAR · <tipo>` y tener el documento a su cargo según BR-35 | `DEVUELTO` → `EN_TRAMITE` (etapa de destino, o primera etapa que aplique si el destino era la oficina de origen) | `{ "comentario": string }` | BR-35, BR-36, BR-37, BR-38, BR-39, BR-48, BR-49 |
+| `REASIGNAR` | `/acciones/reasignar` | `TRAMITACION · REASIGNAR · <tipo>` y ser el jefe de la oficina actual del documento | `EN_TRAMITE` → `EN_TRAMITE`, o `DEVUELTO` → `DEVUELTO` | `{ "usuarioDestinoId": uuid, "comentario": string }` | BR-33, BR-36, BR-39, BR-41, BR-48, BR-49 (§6.5) |
+| `ARCHIVAR` | `/acciones/archivar` | `TRAMITACION · ARCHIVAR · <tipo>` | `FINALIZADO` → `ARCHIVADO` | `{ "comentario": string }` | BR-39, BR-40 |
 | `ANULAR` | `/acciones/anular` | `TRAMITACION · ANULAR · <tipo>` | `EN_TRAMITE` o `DEVUELTO` → `ANULADO` | `{ "motivoId": uuid, "comentario": string }` | BR-03, BR-39, BR-40, BR-48, BR-50, BR-51 |
 
 Reglas comunes:
@@ -757,7 +757,7 @@ Content-Type: application/json
 { "comentario": "Cotizaciones verificadas; precio dentro del presupuesto." }
 ```
 
-El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); que el usuario sea el asignado o, si no hay, que tenga el rol de la etapa y pertenezca a su oficina (BR-36); que no haya aprobado la etapa anterior **en la misma pasada** y, en valor, que no sea quien registró el documento (BR-37); validaciones de la etapa: `camposRequeridos` y `requiereComentario` (BR-33). Luego pasa a la siguiente etapa que aplique (la etapa adicional se incluye si `monto` es **mayor o igual** al umbral y se salta si no, BR-38) o a `FINALIZADO`. Si la nueva etapa es de otra oficina, fija `areaActual`, `oficinaIngresoEn` y `oficinaVenceEn` con 30 días hábiles en hora de Panamá (BR-45); si es de la misma oficina, el plazo sigue. Deja `responsable` en `null`, inserta el movimiento (BR-39) con `areaId`, `duracionOficinaSeg` y `vencido`, y genera la notificación `ASIGNADO` a los responsables de la nueva etapa, o `FINALIZADO` al registrador (BR-48).
+El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); que el usuario sea el asignado o, si no hay, que tenga el rol de la etapa y pertenezca a su oficina (BR-36); que haya un comentario de al menos 20 caracteres y se cumplan las validaciones de la etapa: `camposRequeridos` (BR-33). No hay segregación de funciones (BR-37): quien registró o aprobó antes puede aprobar. Luego pasa a la siguiente etapa que aplique (la etapa adicional se incluye si `monto` es **mayor o igual** al umbral y se salta si no, BR-38) o a `FINALIZADO`. Si la nueva etapa es de otra oficina, fija `areaActual`, `oficinaIngresoEn` y `oficinaVenceEn` con 30 días hábiles en hora de Panamá (BR-45); si es de la misma oficina, el plazo sigue. Deja `responsable` en `null`, inserta el movimiento (BR-39) con `areaId`, `duracionOficinaSeg` y `vencido`, y genera la notificación `ASIGNADO` a los responsables de la nueva etapa, o `FINALIZADO` al registrador (BR-48).
 
 **Respuesta `200`** (la etapa 2 era de Compras, igual que la 1, y la etapa 3 es de Dirección Financiera):
 
@@ -803,8 +803,9 @@ El caso de uso `AprobarEtapa` verifica: estado `EN_TRAMITE` (si no, `409`); que 
 **Errores frecuentes**
 
 ```json
-{ "error": { "codigo": "REGLA_NEGOCIO", "regla": "BR-37",
-  "mensaje": "Usted aprobó la etapa anterior de este documento; la aprobación debe hacerla otra persona.",
+{ "error": { "codigo": "VALIDACION", "regla": "BR-33",
+  "mensaje": "La aprobación exige un comentario de al menos 20 caracteres",
+  "detalles": [{ "campo": "comentario", "codigo": "muy_corto", "mensaje": "El comentario debe tener al menos 20 caracteres." }],
   "traceId": "01JEX4…" } }
 ```
 

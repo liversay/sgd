@@ -18,6 +18,12 @@ export const minimo =
   (v) =>
     v.length < n ? mensaje : undefined;
 
+/** Como `minimo`, pero sin contar los espacios del principio y del final. */
+export const minimoTexto =
+  (n: number, mensaje: string): Regla =>
+  (v) =>
+    v.trim().length < n ? mensaje : undefined;
+
 export const correo =
   (mensaje: string): Regla =>
   (v) =>

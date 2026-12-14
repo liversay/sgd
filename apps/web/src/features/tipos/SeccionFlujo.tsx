@@ -4,7 +4,8 @@ import { useAccion, useFormulario } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
 import { Campo, Casilla } from '@/components/ui/campo';
 import { EstadoCarga, EstadoError } from '@/components/ui/estados';
-import { Input, Select } from '@/components/ui/input';
+import { formatoMonto } from '@/lib/formato';
+import { Input, InputMonto, Select } from '@/components/ui/input';
 import { Nota } from '@/components/ui/paneles';
 import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import { listarAreas } from '@/lib/administracion-api';
@@ -148,9 +149,9 @@ export function SeccionFlujo({
                 {roles.data ? nombreDe(roles.data, e.rolId) : 'rol'}
                 {e.requiereComentario && ' · exige comentario'}
                 {e.esAdicional &&
-                  ` · adicional desde B/. ${
-                    vigente.data!.flujo.umbrales.find((u) => u.etapaId === e.id)?.montoDesde ?? ''
-                  }`}
+                  ` · adicional desde B/. ${formatoMonto(
+                    vigente.data!.flujo.umbrales.find((u) => u.etapaId === e.id)?.montoDesde,
+                  )}`}
               </li>
             ))}
           </ol>
@@ -269,11 +270,10 @@ export function SeccionFlujo({
                     error={formulario.errores[`etapa-${i}-monto`]}
                   >
                     {(p) => (
-                      <Input
+                      <InputMonto
                         {...p}
-                        inputMode="decimal"
                         value={f.montoDesde}
-                        onChange={(e) => cambiar(i, { montoDesde: e.target.value })}
+                        onChange={(v) => cambiar(i, { montoDesde: v })}
                       />
                     )}
                   </Campo>

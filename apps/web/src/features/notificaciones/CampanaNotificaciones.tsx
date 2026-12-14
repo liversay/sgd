@@ -105,8 +105,8 @@ export function CampanaNotificaciones() {
         <Bell aria-hidden="true" />
         Avisos
         {total > 0 && (
-          <span className="bg-destructive absolute -top-2 -right-2 grid min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-bold text-white">
-            {total}
+          <span className="bg-destructive absolute -top-2 -right-2 grid min-w-5 place-items-center rounded-full px-1 text-xs font-bold text-white">
+            {total > 99 ? '99+' : total}
           </span>
         )}
       </Button>
@@ -115,6 +115,21 @@ export function CampanaNotificaciones() {
           aria-label="Notificaciones"
           className="tarjeta entrar absolute right-0 z-40 mt-2 flex max-h-[28rem] w-[26rem] max-w-[90vw] flex-col gap-3 overflow-y-auto p-4 shadow-md"
         >
+          {total > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold">
+                {total === 1 ? '1 aviso sin leer' : `${total} avisos sin leer`}
+              </p>
+              <Button
+                variant="secondary"
+                tamano="compacto"
+                disabled={leerTodas.isPending}
+                onClick={() => leerTodas.mutate()}
+              >
+                Marcar todas como leídas
+              </Button>
+            </div>
+          )}
           <EstadosConsulta
             consulta={lista}
             textoCarga="Cargando sus avisos…"
@@ -149,15 +164,6 @@ export function CampanaNotificaciones() {
               </ul>
             )}
           </EstadosConsulta>
-          {total > 0 && (
-            <Button
-              variant="secondary"
-              disabled={leerTodas.isPending}
-              onClick={() => leerTodas.mutate()}
-            >
-              Marcar todas como leídas
-            </Button>
-          )}
         </section>
       )}
     </div>

@@ -305,13 +305,20 @@ async function orden(
   expect(r.status).toBe(201);
   return (await r.json()).datos.id as string;
 }
+/** Toda acción de trámite exige un comentario de al menos 20 caracteres (BR-33). */
+const COMENTARIO = 'Comentario suficiente para el trámite';
+
 const hacer = (
   quien: Usuario,
   cat: Cat,
   id: string,
   accion: string,
   cuerpo: Record<string, unknown> = {},
-) => llamar(quien.cookie, 'POST', `/documentos/${cat}/${id}/acciones/${accion}`, cuerpo);
+) =>
+  llamar(quien.cookie, 'POST', `/documentos/${cat}/${id}/acciones/${accion}`, {
+    comentario: COMENTARIO,
+    ...cuerpo,
+  });
 const aprobar = (q: Usuario, id: string, cat: Cat = 'administrativos', c = {}) =>
   hacer(q, cat, id, 'aprobar', c);
 const fila = async (id: string) =>
@@ -337,7 +344,7 @@ async function devueltoAEtapa1() {
   expect((await aprobar(u.revLuis, id)).status).toBe(200);
   const r = await hacer(u.aprMarta, 'administrativos', id, 'devolver', {
     motivoId: ids.FALTA_INFO,
-    comentario: 'Falta el anexo B',
+    comentario: 'Falta el anexo B en el expediente',
     etapaDestinoId: await etapaId(id, 1),
   });
   expect(r.status).toBe(200);
@@ -405,7 +412,9 @@ describe('aprobar (BR-33, BR-36, BR-39)', () => {
   it('CA-TRA-03: aprobar la última etapa finaliza el trámite y avisa al registrador (BR-33)', async () => {
     const id = await memo();
     await aprobar(u.revLuis, id);
-    const r = await aprobar(u.aprMarta, id, 'administrativos', { comentario: 'Conforme' });
+    const r = await aprobar(u.aprMarta, id, 'administrativos', {
+      comentario: 'Comentario suficiente para el trámite',
+    });
     expect(r.status).toBe(200);
     const d = await fila(id);
     expect(d).toMatchObject({
@@ -418,12 +427,19 @@ describe('aprobar (BR-33, BR-36, BR-39)', () => {
     expect(await tiposDeAviso(id, u.regAna)).toEqual(['FINALIZADO']);
   });
 
-  it('CA-TRA-04: no se aprueba sin comentario ni sin los campos que exige la etapa (BR-33)', async () => {
+  it('CA-TRA-04: no se aprueba sin un comentario de 20 caracteres ni sin los campos que exige la etapa (BR-33)', async () => {
     const id = await memo();
     await aprobar(u.revLuis, id);
-    const sinComentario = await aprobar(u.aprMarta, id);
+    const sinComentario = await aprobar(u.aprMarta, id, 'administrativos', {
+      comentario: undefined,
+    });
     expect(sinComentario.status).toBe(422);
-    expect((await sinComentario.json()).error.mensaje).toBe('La etapa exige un comentario');
+    expect((await sinComentario.json()).error.mensaje).toBe('La aprobación exige un comentario');
+    const corto = await aprobar(u.aprMarta, id, 'administrativos', { comentario: 'Conforme' });
+    expect(corto.status).toBe(422);
+    expect((await corto.json()).error.mensaje).toBe(
+      'La aprobación exige un comentario de al menos 20 caracteres',
+    );
     expect((await fila(id)).etapa_orden).toBe(2);
     expect(await acciones(id)).toEqual(['REGISTRAR', 'APROBAR']);
 
@@ -458,14 +474,24 @@ describe('rechazar (BR-34, BR-39, BR-40)', () => {
   it('CA-TRA-06: el rechazo exige un motivo del catálogo y un comentario (BR-34)', async () => {
     const id = await memo();
     const casos: [Record<string, unknown>, string][] = [
-      [{ comentario: 'Algo' }, 'El rechazo exige un motivo'],
-      [{ motivoId: ids.NO_CORRESPONDE }, 'El rechazo exige un comentario'],
+      [{ comentario: 'Comentario suficiente para el trámite' }, 'El rechazo exige un motivo'],
+      [{ motivoId: ids.NO_CORRESPONDE, comentario: undefined }, 'El rechazo exige un comentario'],
       [
-        { motivoId: '0193a8e2-0000-7000-8000-000000000999', comentario: 'Algo' },
+        { motivoId: ids.NO_CORRESPONDE, comentario: 'Muy corto' },
+        'El rechazo exige un comentario de al menos 20 caracteres',
+      ],
+      [
+        {
+          motivoId: '0193a8e2-0000-7000-8000-000000000999',
+          comentario: 'Comentario suficiente para el trámite',
+        },
         'El rechazo exige un motivo',
       ],
       // Un motivo de otro tipo tampoco sirve.
-      [{ motivoId: ids.FALTA_INFO, comentario: 'Algo' }, 'El rechazo exige un motivo'],
+      [
+        { motivoId: ids.FALTA_INFO, comentario: 'Comentario suficiente para el trámite' },
+        'El rechazo exige un motivo',
+      ],
     ];
     for (const [cuerpo, mensaje] of casos) {
       const r = await hacer(u.revLuis, 'administrativos', id, 'rechazar', cuerpo);
@@ -483,7 +509,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
     reloj.fijar(MIERCOLES);
     const r = await hacer(u.aprMarta, 'administrativos', id, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Falta el anexo B en el expediente',
       etapaDestinoId: await etapaId(id, 1),
     });
     expect(r.status).toBe(200);
@@ -500,7 +526,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
       accion: 'DEVOLVER',
       etapa_destino_id: await etapaId(id, 1),
       motivo_id: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Falta el anexo B en el expediente',
     });
     expect(await tiposDeAviso(id, u.revLuis)).toContain('DEVUELTO');
     expect(await tiposDeAviso(id, u.revTomas)).toContain('DEVUELTO');
@@ -511,9 +537,18 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
     await aprobar(u.revLuis, id);
     const e1 = await etapaId(id, 1);
     const casos: [Record<string, unknown>, string][] = [
-      [{ comentario: 'Algo', etapaDestinoId: e1 }, 'La devolución exige un motivo'],
-      [{ motivoId: ids.FALTA_INFO, etapaDestinoId: e1 }, 'La devolución exige un comentario'],
-      [{ motivoId: ids.FALTA_INFO, comentario: 'Algo' }, 'La devolución exige un destino'],
+      [
+        { comentario: 'Comentario suficiente para el trámite', etapaDestinoId: e1 },
+        'La devolución exige un motivo',
+      ],
+      [
+        { motivoId: ids.FALTA_INFO, etapaDestinoId: e1, comentario: undefined },
+        'La devolución exige un comentario',
+      ],
+      [
+        { motivoId: ids.FALTA_INFO, comentario: 'Comentario suficiente para el trámite' },
+        'La devolución exige un destino',
+      ],
     ];
     for (const [cuerpo, mensaje] of casos) {
       const r = await hacer(u.aprMarta, 'administrativos', id, 'devolver', cuerpo);
@@ -525,7 +560,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
 
   it('CA-TRA-09: el destino debe ser una etapa anterior o la oficina de origen (BR-35)', async () => {
     const id = await memo();
-    const base = { motivoId: ids.FALTA_INFO, comentario: 'Algo' };
+    const base = { motivoId: ids.FALTA_INFO, comentario: 'Comentario suficiente para el trámite' };
     // Desde la etapa 1, devolver a la propia etapa 1 no es posible.
     // Desde la etapa 1 no hay etapas anteriores: el formulario solo ofrece la oficina de origen.
     const destinos = await llamar(
@@ -576,7 +611,9 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
 
     await aprobar(u.revLuis, id);
     expect((await fila(id)).etapa_orden).toBe(2);
-    await aprobar(u.aprMarta, id, 'administrativos', { comentario: 'Conforme' });
+    await aprobar(u.aprMarta, id, 'administrativos', {
+      comentario: 'Comentario suficiente para el trámite',
+    });
     expect((await fila(id)).estado).toBe('FINALIZADO');
   });
 
@@ -586,7 +623,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
     reloj.fijar(LUNES);
     const r = await hacer(u.aprMarta, 'administrativos', id, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta el anexo B',
+      comentario: 'Falta el anexo B en el expediente',
       etapaDestinoId: null,
     });
     expect(r.status).toBe(200);
@@ -634,7 +671,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
       await aprobar(u.revPedro, id, 'valor');
       const dev = await hacer(u.aprJorge, 'valor', id, 'devolver', {
         motivoId: ids.FALTA_INFO,
-        comentario: 'Revisar el monto',
+        comentario: 'Comentario suficiente para el trámite',
         etapaDestinoId: null,
       });
       expect(dev.status).toBe(200);
@@ -660,7 +697,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
       (
         await hacer(u.revPedro, 'valor', id, 'devolver', {
           motivoId: ids.FALTA_INFO,
-          comentario: 'Volver a Gerencia',
+          comentario: 'Comentario suficiente para el trámite',
           etapaDestinoId: await etapaId(id, 3),
         })
       ).status,
@@ -681,7 +718,7 @@ describe('devolver y reenviar (BR-35, BR-39, BR-41, BR-48, BR-49, BR-52)', () =>
 const eventosDe = (id: string, accion: string) =>
   sql(`SELECT antes, despues FROM bitacora WHERE accion = '${accion}' AND documento_id = '${id}'`);
 
-describe('autorización, segregación y umbrales (BR-16, BR-36, BR-37, BR-38, BR-60, BR-61)', () => {
+describe('autorización y umbrales (BR-16, BR-36, BR-38, BR-60, BR-61)', () => {
   it('CA-TRA-11: solo actúa quien tiene el rol, la oficina y el permiso de la etapa (BR-36, BR-60, BR-61)', async () => {
     const id = await memo();
     expect((await aprobar(u.revPedro, id)).status).toBe(403); // REVISOR de otra oficina
@@ -697,23 +734,18 @@ describe('autorización, segregación y umbrales (BR-16, BR-36, BR-37, BR-38, BR
     expect((await aprobar(u.revLuis, id)).status).toBe(200);
   });
 
-  it('CA-TRA-12: un usuario no aprueba dos etapas consecutivas del mismo documento (BR-37)', async () => {
+  it('CA-TRA-12: un mismo usuario aprueba etapas consecutivas del mismo documento (BR-36, BR-37)', async () => {
     const id = await orden('2000.00', u.regAna, { centro_costo: 'CC-1' });
     expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(200);
-    const r = await aprobar(u.multiRaul, id, 'valor');
-    expect(r.status).toBe(403);
-    expect((await r.json()).error.mensaje).toBe(
-      'Segregación de funciones: aprobó la etapa anterior',
-    );
-    expect((await aprobar(u.aprJorge, id, 'valor')).status).toBe(200);
+    expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(200);
+    expect((await fila(id)).estado).toBe('FINALIZADO');
   });
 
-  it('CA-TRA-13: quien registró un documento de valor no lo aprueba (BR-37)', async () => {
+  it('CA-TRA-13: quien registró un documento de valor también lo aprueba (BR-37)', async () => {
     const id = await orden('2000.00', u.aprJorge, { centro_costo: 'CC-1' });
     expect((await aprobar(u.revPedro, id, 'valor')).status).toBe(200);
-    const r = await aprobar(u.aprJorge, id, 'valor');
-    expect(r.status).toBe(403);
-    expect((await r.json()).error.mensaje).toBe('Segregación de funciones: registró el documento');
+    expect((await aprobar(u.aprJorge, id, 'valor')).status).toBe(200);
+    expect((await fila(id)).estado).toBe('FINALIZADO');
   });
 
   it('CA-TRA-14: la etapa adicional se agrega según el monto en balboas (BR-16, BR-38)', async () => {
@@ -736,7 +768,7 @@ describe('autorización, segregación y umbrales (BR-16, BR-36, BR-37, BR-38, BR
     }
   });
 
-  it('CA-TRA-20: la segregación se evalúa por pasada y reenviar no cuenta como aprobar (BR-35, BR-37)', async () => {
+  it('CA-TRA-20: una devolución y un reenvío no cambian quién puede aprobar (BR-35, BR-37)', async () => {
     const id = await orden('2000.00', u.regAna, { centro_costo: 'CC-1' });
     await aprobar(u.multiRaul, id, 'valor');
     const e1 = await etapaId(id, 1);
@@ -744,31 +776,14 @@ describe('autorización, segregación y umbrales (BR-16, BR-36, BR-37, BR-38, BR
       (
         await hacer(u.aprJorge, 'valor', id, 'devolver', {
           motivoId: ids.FALTA_INFO,
-          comentario: 'Revisar',
+          comentario: 'Revisar el centro de costo',
           etapaDestinoId: e1,
         })
       ).status,
     ).toBe(200);
-    expect((await hacer(u.revPedro, 'valor', id, 'reenviar')).status).toBe(200);
-    expect((await aprobar(u.revPedro, id, 'valor')).status).toBe(200);
-    // En esta pasada la etapa 1 la aprobó rev.pedro: multi.raul sí aprueba la 2.
+    expect((await hacer(u.multiRaul, 'valor', id, 'reenviar')).status).toBe(200);
     expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(200);
-
-    // Dentro de la misma pasada sí aplica.
-    const otro = await orden('2000.00', u.regAna, { centro_costo: 'CC-1' });
-    await aprobar(u.revPedro, otro, 'valor');
-    await hacer(u.aprJorge, 'valor', otro, 'devolver', {
-      motivoId: ids.FALTA_INFO,
-      comentario: 'Revisar',
-      etapaDestinoId: await etapaId(otro, 1),
-    });
-    await hacer(u.multiRaul, 'valor', otro, 'reenviar');
-    await aprobar(u.multiRaul, otro, 'valor');
-    const r = await aprobar(u.multiRaul, otro, 'valor');
-    expect(r.status).toBe(403);
-    expect((await r.json()).error.mensaje).toBe(
-      'Segregación de funciones: aprobó la etapa anterior',
-    );
+    expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(200);
   });
 });
 
@@ -805,11 +820,13 @@ describe('bandejas y movimientos (BR-10, BR-39, BR-50)', () => {
   });
 });
 
-describe('asignar, archivar y estados terminales (BR-36, BR-37, BR-40, BR-41, BR-48, BR-49, BR-61)', () => {
+describe('asignar, archivar y estados terminales (BR-36, BR-40, BR-41, BR-48, BR-49, BR-61)', () => {
   it('CA-TRA-17: un documento finalizado se archiva solo con el permiso y los terminales no admiten acciones (BR-40, BR-61)', async () => {
     const id = await memo();
     await aprobar(u.revLuis, id);
-    await aprobar(u.aprMarta, id, 'administrativos', { comentario: 'Conforme' });
+    await aprobar(u.aprMarta, id, 'administrativos', {
+      comentario: 'Comentario suficiente para el trámite',
+    });
     expect((await hacer(u.revLuis, 'administrativos', id, 'archivar')).status).toBe(403);
     expect((await fila(id)).estado).toBe('FINALIZADO');
     expect((await hacer(u.aprMarta, 'administrativos', id, 'archivar')).status).toBe(200);
@@ -820,7 +837,7 @@ describe('asignar, archivar y estados terminales (BR-36, BR-37, BR-40, BR-41, BR
     const rechazado = await memo();
     await hacer(u.revLuis, 'administrativos', rechazado, 'rechazar', {
       motivoId: ids.NO_CORRESPONDE,
-      comentario: 'No procede',
+      comentario: 'Comentario suficiente para el trámite',
     });
     expect((await hacer(u.regAna, 'administrativos', rechazado, 'reenviar')).status).toBe(409);
     const enCurso = await memo();
@@ -905,12 +922,9 @@ describe('asignar, archivar y estados terminales (BR-36, BR-37, BR-40, BR-41, BR
     });
   });
 
-  it('CA-TRA-22: el jefe reasigna a otra oficina cuando la segregación bloquea a todos (BR-36, BR-37, BR-41)', async () => {
+  it('CA-TRA-22: el jefe reasigna a otro usuario con rol, aunque ya haya aprobado la etapa anterior (BR-36, BR-37, BR-41)', async () => {
     const id = await orden('2000.00', u.aprJorge, { centro_costo: 'CC-1' });
     expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(200);
-    expect((await aprobar(u.aprJorge, id, 'valor')).status).toBe(403);
-    expect((await aprobar(u.multiRaul, id, 'valor')).status).toBe(403);
-    // Quien también tiene el rol, de otra oficina, queda habilitado por la asignación.
     expect(
       (await hacer(u.aprJorge, 'valor', id, 'reasignar', { usuarioDestinoId: u.revTomas.id }))
         .status,
@@ -968,7 +982,7 @@ describe('asignar, archivar y estados terminales (BR-36, BR-37, BR-40, BR-41, BR
     const otro = await memo(u.conRosa);
     await hacer(u.revLuis, 'administrativos', otro, 'devolver', {
       motivoId: ids.FALTA_INFO,
-      comentario: 'Falta',
+      comentario: 'Comentario suficiente para el trámite',
       etapaDestinoId: null,
     });
     expect(
@@ -1011,7 +1025,7 @@ describe('seguridad de las bandejas (BR-08, BR-41, BR-62, BR-65)', () => {
       (
         await hacer(u.revLuis, 'administrativos', id, 'devolver', {
           motivoId: ids.FALTA_INFO,
-          comentario: 'Falta',
+          comentario: 'Comentario suficiente para el trámite',
           etapaDestinoId: null,
         })
       ).status,

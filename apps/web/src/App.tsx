@@ -57,6 +57,13 @@ function Sistema() {
   };
   const secciones = SECCIONES.filter((s) => visibles[s.id]);
 
+  // El título de la pestaña nombra la sección: distingue las pestañas y el historial.
+  useEffect(() => {
+    const nombre =
+      actual === 'inicio' ? 'Inicio' : (SECCIONES.find((s) => s.id === actual)?.etiqueta ?? null);
+    document.title = nombre ? `${nombre} · SGD` : 'Sistema de Gestión Documental';
+  }, [actual]);
+
   // Al cambiar de sección: los avisos del resultado anterior ya no aplican y el foco va al contenido.
   useEffect(() => {
     if (primera.current) {

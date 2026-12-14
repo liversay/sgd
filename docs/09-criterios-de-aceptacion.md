@@ -1909,29 +1909,28 @@ Esquema del escenario: Solo actúa quien tiene el rol, la oficina y el permiso d
     | rev.luis   | es REVISOR de LEG, pero en este ejemplo se revocó TRAMITACION · APROBAR · todos del rol REVISOR |
 ```
 
-### CA-TRA-12 · Segregación de funciones en etapas consecutivas
+### CA-TRA-12 · Un mismo usuario aprueba etapas consecutivas
 
-**Issue:** #22 · **Verifica:** BR-37
+**Issue:** #22 · **Verifica:** BR-36, BR-37 (sin segregación de funciones)
 
 ```gherkin
-Escenario: Un usuario no aprueba dos etapas consecutivas del mismo documento
+Escenario: Un usuario con el rol puede aprobar dos etapas consecutivas del mismo documento
   Dado una "OC" de 2000.00 registrada por "reg.ana"
   Y "multi.raul" aprobó la etapa 1 "Revisión"
-  Cuando "multi.raul" intenta aprobar la etapa 2 "Aprobación"
-  Entonces la API responde 403 con el error "Segregación de funciones: aprobó la etapa anterior"
-  Pero "apr.jorge" sí puede aprobar la etapa 2
+  Cuando "multi.raul" aprueba la etapa 2 "Aprobación"
+  Entonces la API responde 200 y la "OC" queda FINALIZADA
 ```
 
-### CA-TRA-13 · El registrador no aprueba su documento de valor
+### CA-TRA-13 · El registrador puede aprobar su documento de valor
 
-**Issue:** #22 · **Verifica:** BR-37
+**Issue:** #22 · **Verifica:** BR-37 (sin segregación de funciones)
 
 ```gherkin
-Escenario: Quien registró un documento de valor no lo aprueba
+Escenario: Quien registró un documento de valor también lo aprueba
   Dado que "apr.jorge" también tiene "REGISTRO · CREAR · VALOR" y registró una "OC"
   Y la "OC" está en la etapa 2 "Aprobación"
-  Cuando "apr.jorge" intenta aprobarla
-  Entonces la API responde 403 con el error "Segregación de funciones: registró el documento"
+  Cuando "apr.jorge" la aprueba
+  Entonces la API responde 200
 ```
 
 ### CA-TRA-14 · Umbral de monto que agrega una etapa
@@ -2057,30 +2056,16 @@ Escenario: Si la etapa de destino era la adicional y el monto ya no alcanza el u
   Entonces el documento entra EN_TRAMITE en la etapa 4 "Contabilidad", porque la etapa 3 ya no aplica
 ```
 
-### CA-TRA-20 · La segregación de funciones se evalúa por pasada
+### CA-TRA-20 · Devolver y reenviar no cambian quién puede aprobar
 
-**Issue:** #22 · **Verifica:** BR-35, BR-37
+**Issue:** #22 · **Verifica:** BR-35, BR-37 (sin segregación de funciones)
 
 ```gherkin
-Escenario: Una aprobación de una pasada anterior no bloquea la pasada nueva
+Escenario: El mismo usuario recorre el flujo de nuevo tras una devolución
   Dado una "OC" de 2000.00 registrada por "reg.ana"
-  Y "multi.raul" aprobó la etapa 1 y "apr.jorge" la devolvió desde la etapa 2 a la etapa 1
-  Y "rev.pedro" la reenvía y aprueba la etapa 1
-  Cuando "multi.raul" aprueba la etapa 2
-  Entonces la aprobación se acepta, porque en esta pasada la etapa 1 la aprobó "rev.pedro"
-
-Escenario: Reenviar no cuenta como aprobación
-  Dado una "OC" de 2000.00 devuelta a la etapa 1
-  Y "multi.raul" la reenvía
-  Y "rev.pedro" aprueba la etapa 1
-  Cuando "multi.raul" aprueba la etapa 2
-  Entonces la aprobación se acepta
-
-Escenario: Dentro de la misma pasada sí aplica la segregación
-  Dado una "OC" de 2000.00 devuelta a la etapa 1
-  Y "multi.raul" la reenvía y aprueba la etapa 1
-  Cuando "multi.raul" intenta aprobar la etapa 2
-  Entonces la API responde 403 con el error "Segregación de funciones: aprobó la etapa anterior"
+  Y "multi.raul" aprobó la etapa 1 y "apr.jorge" la devolvió a la etapa 1
+  Cuando "multi.raul" la reenvía y aprueba las etapas 1 y 2
+  Entonces las dos aprobaciones se aceptan
 ```
 
 ### CA-TRA-21 · Asignar y reasignar un documento
@@ -2125,17 +2110,14 @@ Esquema del escenario: Reasignaciones no permitidas
     | apr.marta  | con.rosa   | 422    | "con.rosa" no tiene el rol REVISOR de la etapa   |
 ```
 
-### CA-TRA-22 · Reasignación cuando nadie queda habilitado
+### CA-TRA-22 · Reasignación por el jefe
 
-**Issue:** #22 · **Verifica:** BR-36, BR-37, BR-41
+**Issue:** #22 · **Verifica:** BR-36, BR-41
 
 ```gherkin
-Escenario: El jefe reasigna a un usuario de otra oficina si la segregación bloquea a todos
-  Dado una "OC" de 2000.00 registrada por "apr.jorge", que también tiene "REGISTRO · CREAR · VALOR"
-  Y "multi.raul" aprobó la etapa 1, de modo que la etapa 2 (FIN, APROBADOR) no tiene ningún usuario habilitado
-  Cuando "apr.jorge" o "multi.raul" intentan aprobar la etapa 2
-  Entonces la API responde 403 en ambos casos
-  Dado que en este escenario "rev.tomas" (LEG) tiene también el rol APROBADOR
+Escenario: El jefe reasigna a otro usuario con el rol, aunque ya haya aprobado la etapa anterior
+  Dado una "OC" de 2000.00 registrada por "apr.jorge" y que "multi.raul" aprobó la etapa 1
+  Y que "rev.tomas" (LEG) tiene también el rol APROBADOR
   Cuando "apr.jorge", jefe de FIN, la reasigna a "rev.tomas"
   Entonces existe un movimiento REASIGNAR con usuario_destino_id "rev.tomas"
   Y "rev.tomas" puede aprobar la etapa 2, porque la asignación reemplaza la condición de pertenecer a la oficina
@@ -3102,7 +3084,7 @@ Las 64 reglas vigentes de [03-reglas-de-negocio.md](03-reglas-de-negocio.md) v0.
 | BR-34 | Rechazar con motivo y comentario | CA-CFG-03, CA-TRA-05, CA-TRA-06 | 3 |
 | BR-35 | Devolver a una etapa anterior o a la oficina de origen; reenviar recorre de nuevo | CA-CFG-03, CA-RADM-12, CA-TRA-07, CA-TRA-08, CA-TRA-09, CA-TRA-10, CA-TRA-18, CA-TRA-19, CA-TRA-20, CA-SEG-07 | 10 |
 | BR-36 | Rol, oficina y permiso de la etapa; responsable asignado | CA-TRA-02, CA-TRA-11, CA-TRA-21, CA-TRA-22 | 4 |
-| BR-37 | Segregación de funciones por pasada | CA-TRA-12, CA-TRA-13, CA-TRA-20, CA-TRA-22 | 4 |
+| BR-37 | Sin segregación de funciones: un mismo usuario puede hacer todas las acciones | CA-TRA-12, CA-TRA-13, CA-TRA-20 | 3 |
 | BR-38 | Etapa adicional por monto (≥), reevaluada al reenviar | CA-FLU-04, CA-TRA-01, CA-TRA-14, CA-TRA-19 | 4 |
 | BR-39 | Movimientos inmutables | CA-RADM-01, CA-TRA-01, CA-TRA-02, CA-TRA-05, CA-TRA-07, CA-TRA-16, CA-TRA-21, CA-EXP-01, CA-ANU-01, CA-ANU-07 | 10 |
 | BR-40 | Archivado y estados terminales | CA-TRA-05, CA-TRA-17, CA-ANU-07, CA-ANU-08 | 4 |

@@ -42,6 +42,10 @@ typography:
     fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 500
+  compact:
+    fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 600
 rounded:
   sm: "6px"
   md: "8px"
@@ -128,13 +132,14 @@ Paleta contenida: neutros fríos, un índigo de acción y semánticos (rojo, ver
 - **Title** (600, 1.125rem): subtítulo de sección.
 - **Body** (400, 0.9375rem, 1.55): texto y tablas; descripciones hasta 44rem.
 - **Label** (500, 0.875rem): etiquetas de campo y botones; encabezados de tabla en 0.75rem, peso 600.
+- **Compact** (600, 0.8125rem): botones compactos, ayudas de campo y migas. Nada por debajo de 0.75rem.
 
 ### Named Rules
 **The Tabular Rule.** Tablas y cifras llevan numerales tabulares, y los números de documento no se parten en dos líneas.
 
 ## Layout
 
-Barra lateral fija de 15 rem a la izquierda; a la derecha, barra superior con avisos, usuario y cierre de sesión, y debajo el contenido a ancho completo con 1.5 rem de margen. En pantallas angostas la barra lateral pasa arriba. Cada página: migas, un `h1`, descripción breve y contenido; los bloques se separan con 1.5 rem y los grupos internos con 0.75 a 1 rem. Los formularios se leen en una sola columna de hasta unos 42 rem; las tablas usan todo el ancho.
+Barra lateral fija de 15 rem a la izquierda; a la derecha, barra superior con avisos, usuario y cierre de sesión, y debajo el contenido a ancho completo con 1.5 rem de margen. En pantallas angostas la barra lateral pasa arriba. Cada página: un `h1` (las migas solo aparecen a partir del tercer nivel), descripción breve y contenido; los bloques se separan con 1.5 rem y los grupos internos con 0.75 a 1 rem. Los formularios se leen en una sola columna de hasta unos 42 rem; las tablas usan todo el ancho.
 
 ## Elevation & Depth
 

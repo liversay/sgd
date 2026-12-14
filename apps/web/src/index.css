@@ -105,7 +105,7 @@
   }
 
   ::selection {
-    background: #c9d0fb;
+    background: color-mix(in oklab, var(--primary) 25%, white);
     color: var(--foreground);
   }
 
@@ -127,6 +127,16 @@
 }
 
 @layer components {
+  /* Selector: flecha propia, con 0.75rem de aire hasta el borde derecho. */
+  select[data-slot='select'] {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6475' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
+
   /* Superficie blanca: la base de tarjetas, formularios, filtros y tablas. */
   .tarjeta {
     @apply bg-card border-border rounded-lg border shadow-xs;

@@ -4,7 +4,9 @@ import type { CategoriaDocumento } from '@sgd/shared';
 import { Pagina } from '@/components/marco';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { EstadoError, EstadosConsulta } from '@/components/ui/estados';
+import { Campo } from '@/components/ui/campo';
+import { EstadoError, EstadoVacio, EstadosConsulta } from '@/components/ui/estados';
+import { Input } from '@/components/ui/input';
 import { Pestanas, Segmentos } from '@/components/ui/navegacion';
 import { ListaResumen, PanelDetalle } from '@/components/ui/paneles';
 import { Tabla, Td, Th, ThOrdenable, useOrden } from '@/components/ui/tabla';
@@ -58,6 +60,7 @@ export function PantallaBandeja() {
   const vista = vistaElegida ?? vistaInicial(categoria);
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [accion, setAccion] = useState<AccionTramite | null>(null);
+  const [numero, setNumero] = useState('');
 
   const lista = useQuery({
     queryKey: ['bandeja', categoria, vista],
@@ -104,21 +107,43 @@ export function PantallaBandeja() {
             alCambiar={(v) => cambiar(categoria, v)}
           />
 
+          <Campo id="buscar-numero" etiqueta="Buscar por número de documento" className="max-w-sm">
+            {(p) => (
+              <Input
+                {...p}
+                type="search"
+                placeholder="Por ejemplo, SGD-2026-000109 o 109"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value)}
+              />
+            )}
+          </Campo>
+
           <EstadosConsulta
             consulta={lista}
             textoVacio="No hay documentos en esta bandeja."
             textoCarga="Cargando la bandeja…"
           >
-            {(filas) => (
-              <TablaBandeja
-                filas={filas}
-                seleccionado={seleccionado}
-                alAbrir={(id) => {
-                  setSeleccionado(id);
-                  setAccion(null);
-                }}
-              />
-            )}
+            {(filas) => {
+              const buscado = numero.trim().toLowerCase();
+              const visibles = buscado
+                ? filas.filter((f) => f.numero.toLowerCase().includes(buscado))
+                : filas;
+              return visibles.length === 0 ? (
+                <EstadoVacio
+                  texto={`Ningún documento de esta bandeja coincide con «${numero.trim()}».`}
+                />
+              ) : (
+                <TablaBandeja
+                  filas={visibles}
+                  seleccionado={seleccionado}
+                  alAbrir={(id) => {
+                    setSeleccionado(id);
+                    setAccion(null);
+                  }}
+                />
+              );
+            }}
           </EstadosConsulta>
 
           {seleccionado && detalle.isError && <EstadoError mensaje={detalle.error.message} />}

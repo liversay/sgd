@@ -12,37 +12,12 @@ import { Tabla, Td, Th } from '@/components/ui/tabla';
 import { crearRol, editarRol, type Rol } from '@/lib/seguridad-api';
 import { maximo, requerido } from '@/lib/validacion';
 
-/** Lista de roles; con `SEGURIDAD · CREAR` y `EDITAR`, crea roles y los activa o desactiva. */
-export function SeccionRoles({
-  roles,
-  puedeCrear,
-  puedeEditar,
-}: {
-  roles: Rol[];
-  puedeCrear: boolean;
-  puedeEditar: boolean;
-}) {
+/** Lista de roles; con `SEGURIDAD · EDITAR`, los edita y los activa o desactiva. */
+export function SeccionRoles({ roles, puedeEditar }: { roles: Rol[]; puedeEditar: boolean }) {
   const cliente = useQueryClient();
   const [editado, setEditado] = useState<Rol | null>(null);
-  const [codigo, setCodigo] = useState('');
-  const [nombre, setNombre] = useState('');
-  const formulario = useFormulario();
   const refrescar = () => cliente.invalidateQueries({ queryKey: ['seguridad', 'roles'] });
 
-  const crear = useAccion({
-    fn: crearRol,
-    confirmacion: (r) => ({
-      titulo: '¿Crear el rol?',
-      mensaje: `${r.codigo} · ${r.nombre}. Nace sin permisos.`,
-      confirmar: 'Crear rol',
-    }),
-    exito: (_, r) => `Se creó el rol ${r.codigo}.`,
-    alExito: async () => {
-      setCodigo('');
-      setNombre('');
-      await refrescar();
-    },
-  });
   const cambiar = useAccion({
     fn: (v: { id: string; codigo: string; activo: boolean }) =>
       editarRol(v.id, { activo: v.activo }),
@@ -57,24 +32,6 @@ export function SeccionRoles({
     exito: (_, v) => `Se ${v.activo ? 'activó' : 'desactivó'} el rol ${v.codigo}.`,
     alExito: refrescar,
   });
-
-  const enviar = (evento: FormEvent) => {
-    evento.preventDefault();
-    const ok = formulario.revisar(
-      { 'rol-codigo': codigo, 'rol-nombre': nombre },
-      {
-        'rol-codigo': [
-          requerido('Escriba el código del rol'),
-          maximo(50, 'El código no puede pasar de 50 caracteres'),
-        ],
-        'rol-nombre': [
-          requerido('Escriba el nombre del rol'),
-          maximo(120, 'El nombre no puede pasar de 120 caracteres'),
-        ],
-      },
-    );
-    if (ok) void crear.pedir({ codigo: codigo.trim(), nombre: nombre.trim() });
-  };
 
   return (
     <Seccion2 id="titulo-roles" titulo="Roles">
@@ -136,32 +93,70 @@ export function SeccionRoles({
           alCerrar={() => setEditado(null)}
         />
       )}
-      {puedeCrear && (
-        <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
-          <h3 className="text-xl">Nuevo rol</h3>
-          <ResumenErrores errores={formulario.errores} version={formulario.intento} />
-          <form onSubmit={enviar} noValidate className="flex flex-col gap-4" aria-label="Nuevo rol">
-            <Campo
-              id="rol-codigo"
-              etiqueta="Código del rol"
-              ayuda="Corto y sin espacios, por ejemplo REVISOR."
-              error={formulario.errores['rol-codigo']}
-            >
-              {(p) => <Input {...p} value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
-            </Campo>
-            <Campo
-              id="rol-nombre"
-              etiqueta="Nombre del rol"
-              error={formulario.errores['rol-nombre']}
-            >
-              {(p) => <Input {...p} value={nombre} onChange={(e) => setNombre(e.target.value)} />}
-            </Campo>
-            <Button type="submit" className="self-start" disabled={crear.pendiente}>
-              Crear rol
-            </Button>
-          </form>
-        </div>
-      )}
     </Seccion2>
+  );
+}
+
+/** Formulario de un rol nuevo (`SEGURIDAD · CREAR`). Nace sin permisos. */
+export function NuevoRol() {
+  const cliente = useQueryClient();
+  const [codigo, setCodigo] = useState('');
+  const [nombre, setNombre] = useState('');
+  const formulario = useFormulario();
+  const refrescar = () => cliente.invalidateQueries({ queryKey: ['seguridad', 'roles'] });
+
+  const crear = useAccion({
+    fn: crearRol,
+    confirmacion: (r) => ({
+      titulo: '¿Crear el rol?',
+      mensaje: `${r.codigo} · ${r.nombre}. Nace sin permisos.`,
+      confirmar: 'Crear rol',
+    }),
+    exito: (_, r) => `Se creó el rol ${r.codigo}.`,
+    alExito: async () => {
+      setCodigo('');
+      setNombre('');
+      await refrescar();
+    },
+  });
+  const enviar = (evento: FormEvent) => {
+    evento.preventDefault();
+    const ok = formulario.revisar(
+      { 'rol-codigo': codigo, 'rol-nombre': nombre },
+      {
+        'rol-codigo': [
+          requerido('Escriba el código del rol'),
+          maximo(50, 'El código no puede pasar de 50 caracteres'),
+        ],
+        'rol-nombre': [
+          requerido('Escriba el nombre del rol'),
+          maximo(120, 'El nombre no puede pasar de 120 caracteres'),
+        ],
+      },
+    );
+    if (ok) void crear.pedir({ codigo: codigo.trim(), nombre: nombre.trim() });
+  };
+
+  return (
+    <div className="tarjeta flex max-w-xl flex-col gap-4 p-6">
+      <h3 className="text-xl">Nuevo rol</h3>
+      <ResumenErrores errores={formulario.errores} version={formulario.intento} />
+      <form onSubmit={enviar} noValidate className="flex flex-col gap-4" aria-label="Nuevo rol">
+        <Campo
+          id="rol-codigo"
+          etiqueta="Código del rol"
+          ayuda="Corto y sin espacios, por ejemplo REVISOR."
+          error={formulario.errores['rol-codigo']}
+        >
+          {(p) => <Input {...p} value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
+        </Campo>
+        <Campo id="rol-nombre" etiqueta="Nombre del rol" error={formulario.errores['rol-nombre']}>
+          {(p) => <Input {...p} value={nombre} onChange={(e) => setNombre(e.target.value)} />}
+        </Campo>
+        <Button type="submit" className="self-start" disabled={crear.pendiente}>
+          Crear rol
+        </Button>
+      </form>
+    </div>
   );
 }

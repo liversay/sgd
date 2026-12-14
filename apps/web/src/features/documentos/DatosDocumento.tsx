@@ -5,7 +5,7 @@ import { useAccion, useFormulario } from '@/components/acciones';
 import { Button } from '@/components/ui/button';
 import { Campo, Casilla } from '@/components/ui/campo';
 import { EstadoCarga, EstadoError } from '@/components/ui/estados';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input, InputMonto, Select, Textarea } from '@/components/ui/input';
 import { ListaResumen, Nota } from '@/components/ui/paneles';
 import { ResumenErrores } from '@/components/ui/resumen-errores';
 import {
@@ -16,7 +16,7 @@ import {
   type DocumentoCompleto,
   type EsquemaFormulario,
 } from '@/lib/documentos-api';
-import { fechaHora } from '@/lib/formato';
+import { fechaHora, formatoMonto } from '@/lib/formato';
 import { monto, requerido, type Regla } from '@/lib/validacion';
 import { CampoExtra } from './CampoExtra';
 
@@ -95,7 +95,7 @@ function Resumen({
       ? [
           ['Subtipo', d.subtipo?.nombre ?? '—'],
           ['Proveedor o acreedor', d.tercero?.razonSocial ?? '—'],
-          ['Monto', d.monto ? `B/. ${d.monto}` : '—'],
+          ['Monto', d.monto ? `B/. ${formatoMonto(d.monto)}` : '—'],
           ['Fecha de vencimiento', d.fechaVencimiento ?? '—'],
         ]
       : [
@@ -281,6 +281,8 @@ function FormularioCorreccion({
                 </Select>
               ) : c.tipoDato === 'texto_largo' ? (
                 <Textarea {...p} value={valor} onChange={(e) => poner(c.clave, e.target.value)} />
+              ) : c.clave === 'monto' ? (
+                <InputMonto {...p} value={valor} onChange={(v) => poner(c.clave, v)} />
               ) : (
                 <Input
                   {...p}

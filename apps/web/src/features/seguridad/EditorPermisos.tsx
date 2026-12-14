@@ -7,6 +7,7 @@ import { Campo } from '@/components/ui/campo';
 import { EstadoCarga, EstadoError } from '@/components/ui/estados';
 import { Select } from '@/components/ui/input';
 import { Tabla, Td, Th } from '@/components/ui/tabla';
+import { accionPermisoEs, moduloEs, permisoEs } from '@/lib/etiquetas';
 import { listarTipos } from '@/lib/tipos-api';
 import {
   catalogoDePermisos,
@@ -155,7 +156,7 @@ export function EditorPermisos({
       <Tabla titulo="Permisos del rol">
         <thead>
           <tr>
-            <Th>Módulo · acción</Th>
+            <Th>Permiso</Th>
             <Th>Alcance</Th>
             <Th>Oficina</Th>
             {puedeConfigurar && <Th>Quitar</Th>}
@@ -167,146 +168,160 @@ export function EditorPermisos({
               <Td colSpan={4}>Este rol no tiene permisos: todo está denegado.</Td>
             </tr>
           )}
-          {lista.map((p) => {
-            const nombre = `${p.modulo} · ${p.accion}`;
-            const oficinas = oficinasAdmitidas(cat, p.modulo, p.accion);
-            return (
-              <tr key={clave(p)}>
-                <th
-                  scope="row"
-                  className="border-border border-b px-3 py-2.5 align-top font-semibold"
-                >
-                  {nombre}
-                </th>
-                <Td>
-                  {p.tipoDocumentoId
-                    ? `Tipo ${nombreDeTipo(p.tipoDocumentoId)}`
-                    : ETIQUETA[alcanceDe(p)]}
-                  {redundante(p) && <span className="text-muted-foreground"> (redundante)</span>}
-                </Td>
-                <Td>
-                  {puedeConfigurar && oficinas.length > 1 ? (
-                    <Select
-                      aria-label={`Oficina de ${nombre}`}
-                      value={p.alcanceOficina}
-                      onChange={(e) =>
-                        setLista(
-                          lista.map((q) =>
-                            q === p
-                              ? { ...q, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' }
-                              : q,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="TODAS">Todas las oficinas</option>
-                      <option value="PROPIA">Solo la propia</option>
-                    </Select>
-                  ) : p.alcanceOficina === 'PROPIA' ? (
-                    'Solo la propia'
-                  ) : (
-                    'Todas las oficinas'
-                  )}
-                </Td>
-                {puedeConfigurar && (
+          {[...lista]
+            .sort(
+              (a, b) =>
+                modulos.indexOf(a.modulo) - modulos.indexOf(b.modulo) ||
+                a.accion.localeCompare(b.accion),
+            )
+            .map((p) => {
+              const nombre = permisoEs(p.modulo, p.accion);
+              const oficinas = oficinasAdmitidas(cat, p.modulo, p.accion);
+              return (
+                <tr key={clave(p)}>
+                  <th
+                    scope="row"
+                    className="border-border border-b px-3 py-2.5 align-top font-semibold"
+                  >
+                    {nombre}
+                  </th>
                   <Td>
-                    <Button
-                      variant="secondary"
-                      tamano="compacto"
-                      onClick={() => setLista(lista.filter((q) => q !== p))}
-                    >
-                      Quitar <span className="sr-only">{nombre}</span>
-                    </Button>
+                    {p.tipoDocumentoId
+                      ? `Tipo ${nombreDeTipo(p.tipoDocumentoId)}`
+                      : ETIQUETA[alcanceDe(p)]}
+                    {redundante(p) && <span className="text-muted-foreground"> (redundante)</span>}
                   </Td>
-                )}
-              </tr>
-            );
-          })}
+                  <Td>
+                    {puedeConfigurar && oficinas.length > 1 ? (
+                      <Select
+                        aria-label={`Oficina de ${nombre}`}
+                        value={p.alcanceOficina}
+                        onChange={(e) =>
+                          setLista(
+                            lista.map((q) =>
+                              q === p
+                                ? { ...q, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' }
+                                : q,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="TODAS">Todas las oficinas</option>
+                        <option value="PROPIA">Solo la propia</option>
+                      </Select>
+                    ) : p.alcanceOficina === 'PROPIA' ? (
+                      'Solo la propia'
+                    ) : (
+                      'Todas las oficinas'
+                    )}
+                  </Td>
+                  {puedeConfigurar && (
+                    <Td>
+                      <Button
+                        variant="secondary"
+                        tamano="compacto"
+                        onClick={() => setLista(lista.filter((q) => q !== p))}
+                      >
+                        Quitar <span className="sr-only">{nombre}</span>
+                      </Button>
+                    </Td>
+                  )}
+                </tr>
+              );
+            })}
         </tbody>
       </Tabla>
 
       {puedeConfigurar && (
         <>
-          <fieldset className="tarjeta grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            <legend className="mb-1 text-base font-semibold">Añadir permiso</legend>
-            <Campo id="nuevo-modulo" etiqueta="Módulo">
-              {(p) => (
-                <Select
-                  {...p}
-                  value={nuevo.modulo}
-                  onChange={(e) => cambiarModulo(e.target.value as never)}
-                >
-                  {modulos.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </Select>
-              )}
-            </Campo>
-            <Campo id="nuevo-accion" etiqueta="Acción">
-              {(p) => (
-                <Select
-                  {...p}
-                  value={nuevo.accion}
-                  onChange={(e) => cambiarAccion(e.target.value as never)}
-                >
-                  {acciones.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </Select>
-              )}
-            </Campo>
-            <Campo id="nuevo-alcance" etiqueta="Alcance">
-              {(p) => (
-                <Select
-                  {...p}
-                  value={alcanceNuevo}
-                  onChange={(e) => setAlcanceNuevo(e.target.value as Alcance)}
-                >
-                  {alcancesNuevo.map((a) => (
-                    <option key={a} value={a}>
-                      {ETIQUETA[a]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Campo>
-            {alcanceNuevo === 'tipo' && (
-              <Campo id="nuevo-tipo" etiqueta="Tipo de documento">
+          <section aria-labelledby="titulo-anadir" className="tarjeta flex flex-col gap-4 p-5">
+            <h3 id="titulo-anadir" className="text-base font-semibold">
+              Añadir permiso
+            </h3>
+            <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Campo id="nuevo-modulo" etiqueta="Módulo">
                 {(p) => (
-                  <Select {...p} value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value)}>
-                    <option value="">Elija un tipo…</option>
-                    {(tipos.data ?? []).map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.codigo} · {t.nombre}
+                  <Select
+                    {...p}
+                    value={nuevo.modulo}
+                    onChange={(e) => cambiarModulo(e.target.value as never)}
+                  >
+                    {modulos.map((m) => (
+                      <option key={m} value={m}>
+                        {moduloEs(m)}
                       </option>
                     ))}
                   </Select>
                 )}
               </Campo>
-            )}
-            <Campo id="nuevo-oficina" etiqueta="Oficina">
-              {(p) => (
-                <Select
-                  {...p}
-                  value={nuevo.alcanceOficina}
-                  onChange={(e) =>
-                    setNuevo({ ...nuevo, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' })
-                  }
-                >
-                  {oficinasNuevo.map((o) => (
-                    <option key={o} value={o}>
-                      {o === 'TODAS' ? 'Todas las oficinas' : 'Solo la propia'}
-                    </option>
-                  ))}
-                </Select>
+              <Campo id="nuevo-accion" etiqueta="Acción">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={nuevo.accion}
+                    onChange={(e) => cambiarAccion(e.target.value as never)}
+                  >
+                    {acciones.map((a) => (
+                      <option key={a} value={a}>
+                        {accionPermisoEs(a)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Campo>
+              <Campo id="nuevo-alcance" etiqueta="Alcance">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={alcanceNuevo}
+                    onChange={(e) => setAlcanceNuevo(e.target.value as Alcance)}
+                  >
+                    {alcancesNuevo.map((a) => (
+                      <option key={a} value={a}>
+                        {ETIQUETA[a]}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Campo>
+              {alcanceNuevo === 'tipo' && (
+                <Campo id="nuevo-tipo" etiqueta="Tipo de documento">
+                  {(p) => (
+                    <Select {...p} value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value)}>
+                      <option value="">Elija un tipo…</option>
+                      {(tipos.data ?? []).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.codigo} · {t.nombre}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Campo>
               )}
-            </Campo>
-            <div>
-              <Button variant="secondary" onClick={anadir}>
-                Añadir
-              </Button>
+              <Campo id="nuevo-oficina" etiqueta="Oficina">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={nuevo.alcanceOficina}
+                    onChange={(e) =>
+                      setNuevo({ ...nuevo, alcanceOficina: e.target.value as 'TODAS' | 'PROPIA' })
+                    }
+                  >
+                    {oficinasNuevo.map((o) => (
+                      <option key={o} value={o}>
+                        {o === 'TODAS' ? 'Todas las oficinas' : 'Solo la propia'}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Campo>
+              <div>
+                <Button variant="secondary" onClick={anadir}>
+                  Añadir
+                </Button>
+              </div>
             </div>
-          </fieldset>
+          </section>
           <div className="flex flex-wrap items-center gap-4">
             <Button
               disabled={!modificado || guardar.pendiente}

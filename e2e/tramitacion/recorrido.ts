@@ -107,7 +107,7 @@ export async function recorrerUnDocumento(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Devolver', exact: true }).click();
   await page.getByLabel('Destino de la devolución').selectOption('origen');
   await page.getByLabel('Motivo').selectOption({ label: `Falta información ${sufijo}` });
-  await page.getByLabel('Comentario').fill('Corrija el asunto');
+  await page.getByLabel('Comentario').fill('Corrija el asunto del documento');
   await page.getByRole('button', { name: 'Devolver', exact: true }).click();
   await confirmar(page);
   await expect(page.getByText(`Se devolvió ${numero}.`)).toBeVisible();
@@ -120,6 +120,7 @@ export async function recorrerUnDocumento(page: Page): Promise<string> {
   await confirmar(page);
   await expect(page.getByText(`Se guardaron las correcciones de ${numero}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Reenviar', exact: true }).click();
+  await page.getByLabel('Comentario').fill('Asunto corregido, se reenvía el documento');
   await page.getByRole('button', { name: 'Reenviar', exact: true }).click();
   await confirmar(page);
   await expect(page.getByText(`Se reenvió ${numero}.`)).toBeVisible();
@@ -127,6 +128,7 @@ export async function recorrerUnDocumento(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Pendientes' }).click();
   await abrir();
   await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
+  await page.getByLabel('Comentario').fill('Conforme con el documento corregido');
   await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
   await confirmar(page);
   await expect(page.getByText(`Se aprobó ${numero}.`)).toBeVisible();

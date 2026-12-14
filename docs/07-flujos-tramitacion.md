@@ -103,7 +103,7 @@ Una acción solicitada desde un estado que no aparece en la columna *Estado orig
 2. **Validaciones de la etapa** (BR-33):
    - cada clave de `campos_requeridos` (campo base o adicional) tiene valor;
    - si `requiere_comentario`, la acción trae comentario.
-3. **Segregación de funciones** (BR-37, ver sección 9).
+3. ~~Segregación de funciones (BR-37, ver sección 9)~~: no se aplica.
 4. Se calcula la **siguiente etapa que aplica** de la versión del flujo del documento (`documento.flujo_id`), considerando los umbrales (BR-38).
 5. Si existe, el documento pasa a ella sin usuario asignado (T2). Si la etapa siguiente es de otra oficina, se cierra la estancia y empieza un plazo nuevo; si es de la misma oficina, el plazo sigue corriendo (PA-09). Si no existe, pasa a `FINALIZADO` y se avisa al registrador (T3).
 6. El movimiento guarda `area_id`, `vencido` y, cuando se cierra la estancia, `duracion_oficina_seg`. El SIG usa estos datos.
@@ -133,7 +133,7 @@ Mientras está `DEVUELTO`, quien quedó a cargo puede **editar** los datos del d
 
 ### 4.6 Reasignar
 
-El jefe de la oficina en la que está el documento lo asigna o reasigna a un usuario concreto (BR-41), por ausencias, por carga de trabajo o porque BR-37 impide aprobar a los demás responsables.
+El jefe de la oficina en la que está el documento lo asigna o reasigna a un usuario concreto (BR-41), por ausencias o por carga de trabajo.
 
 - Solo sobre documentos `EN_TRAMITE` o `DEVUELTO` cuya `area_actual_id` es la oficina del jefe. Como toda oficina activa tiene jefe (BR-42), siempre hay quien reasigne.
 - El usuario de destino debe estar activo, pertenecer a la oficina y tener el rol de la etapa (BR-36, BR-41). Si el documento está devuelto a la oficina de origen no hay etapa: se exige `REGISTRO · EDITAR` (supuesto, PA-10).
@@ -323,7 +323,10 @@ Un job programado dentro del proceso de la API ([02-arquitectura.md §5](02-arqu
 
 Las notificaciones `ASIGNADO`, `DEVUELTO`, `FINALIZADO`, `RECHAZADO` y `ANULADO` no las genera el job: se generan al ejecutar la acción (BR-48). Como el job corre cada 15 minutos, un cambio de semáforo puede mostrarse con hasta 15 minutos de retraso; la pantalla de seguimiento puede calcularlo al vuelo para mostrar el valor exacto.
 
-## 9. Segregación de funciones (BR-37)
+## 9. Segregación de funciones (BR-37): no se aplica
+
+> **Decisión del 14 de diciembre de 2026:** no hay segregación de funciones. Un mismo usuario puede registrar, revisar y aprobar el mismo documento, incluso en etapas consecutivas, si cumple BR-36. Lo que sigue describe la regla original y **ya no se aplica**; se conserva como referencia histórica.
+
 
 1. **Misma pasada.** Una pasada empieza con `REGISTRAR` o `REENVIAR` y termina con la siguiente devolución o con el cierre. Al aprobar la etapa *k*, se busca el movimiento `APROBAR` de la etapa que aplica inmediatamente anterior **dentro de la pasada actual**; si lo hizo el mismo usuario, la acción se rechaza. En la primera etapa de una pasada no hay aprobación anterior que comparar. Las etapas adicionales que no aplican no cuentan, así que en una OC bajo el umbral la etapa 3 es la última y no se compara con la 4.
 2. **Registrador de un documento de valor.** En `VALOR`, quien registró el documento (`documento.creado_por`) no puede aprobarlo en **ninguna** etapa ni en ninguna pasada.

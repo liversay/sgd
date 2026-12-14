@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aprobadorDeLaEtapaAnterior, etapaAplica, siguienteEtapa } from './tramitacion.js';
+import { etapaAplica, siguienteEtapa } from './tramitacion.js';
 
 const etapas = [
   { id: 'e1', orden: 1, esAdicional: false },
@@ -26,34 +26,5 @@ describe('etapas que aplican (BR-38)', () => {
     expect(siguienteEtapa(etapas, umbrales, '12000.00', 2)?.id).toBe('e3');
     expect(siguienteEtapa(etapas, umbrales, '5000.00', 4)).toBeUndefined();
     expect(siguienteEtapa(etapas, umbrales, '5000.00')?.id).toBe('e1');
-  });
-});
-
-describe('segregación por pasada (BR-37)', () => {
-  it('BR-37: la última aprobación de la pasada es la de la etapa anterior', () => {
-    expect(
-      aprobadorDeLaEtapaAnterior([
-        { accion: 'REGISTRAR', usuarioId: 'ana' },
-        { accion: 'APROBAR', usuarioId: 'raul' },
-      ]),
-    ).toBe('raul');
-  });
-
-  it('BR-37: una pasada nueva no hereda aprobaciones y reenviar no cuenta como aprobar', () => {
-    expect(
-      aprobadorDeLaEtapaAnterior([
-        { accion: 'REGISTRAR', usuarioId: 'ana' },
-        { accion: 'APROBAR', usuarioId: 'raul' },
-        { accion: 'DEVOLVER', usuarioId: 'jorge' },
-        { accion: 'REENVIAR', usuarioId: 'pedro' },
-      ]),
-    ).toBeNull();
-    expect(
-      aprobadorDeLaEtapaAnterior([
-        { accion: 'REGISTRAR', usuarioId: 'ana' },
-        { accion: 'REENVIAR', usuarioId: 'raul' },
-        { accion: 'REASIGNAR', usuarioId: 'marta' },
-      ]),
-    ).toBeNull();
   });
 });

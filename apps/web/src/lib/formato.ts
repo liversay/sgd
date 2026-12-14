@@ -42,3 +42,30 @@ export const SEMAFORO: Record<string, { texto: string; variante: Variante }> = {
 export const irAInicio = () => {
   window.location.hash = '#/inicio';
 };
+
+/** `100000` o `100000.5` como `100,000.00`: comas para los miles y siempre dos decimales. */
+export function formatoMonto(valor: string | number | null | undefined): string {
+  if (valor === null || valor === undefined || valor === '') return '';
+  const n = Number(String(valor).replace(/,/g, ''));
+  if (!Number.isFinite(n)) return String(valor);
+  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Lo que se escribe en un campo de monto: solo dígitos y un punto decimal con hasta dos decimales.
+ * Devuelve el valor «crudo» (sin comas), que es el que se valida y se envía.
+ */
+export function montoEscrito(entrada: string): string {
+  const limpio = entrada.replace(/[^\d.]/g, '');
+  const [entero = '', ...resto] = limpio.split('.');
+  const decimales = resto.join('').slice(0, 2);
+  const e = entero.replace(/^0+(?=\d)/, '');
+  return resto.length > 0 ? `${e}.${decimales}` : e;
+}
+
+/** El valor crudo con comas en los miles, tal como se muestra mientras se escribe. */
+export function montoConComas(crudo: string): string {
+  const [entero = '', decimales] = crudo.split('.');
+  const miles = entero.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return decimales === undefined ? miles : `${miles}.${decimales}`;
+}

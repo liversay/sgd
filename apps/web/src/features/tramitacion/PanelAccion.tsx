@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import type { CategoriaDocumento } from '@sgd/shared';
+import { MIN_COMENTARIO_TRAMITE, type CategoriaDocumento } from '@sgd/shared';
 import { useInterfaz } from '@/components/interfaz';
 import { Button } from '@/components/ui/button';
 import { Campo } from '@/components/ui/campo';
-import { Input, Select } from '@/components/ui/input';
+import { Select, Textarea } from '@/components/ui/input';
 import { ResumenErrores, type Errores } from '@/components/ui/resumen-errores';
 import {
   destinosDeDevolucion,
@@ -13,7 +13,7 @@ import {
   reasignables,
   type AccionTramite,
 } from '@/lib/tramitacion-api';
-import { maximo, requerido, validar } from '@/lib/validacion';
+import { maximo, minimoTexto, requerido, validar } from '@/lib/validacion';
 
 const ETIQUETAS: Record<AccionTramite, string> = {
   aprobar: 'Aprobar',
@@ -94,7 +94,7 @@ export function PanelAccion({
   const enviar = useMutation({
     mutationFn: () =>
       hacerAccion(categoria, documentoId, accion, {
-        ...(comentario.trim() ? { comentario } : {}),
+        comentario: comentario.trim(),
         ...(pideMotivo ? { motivoId } : {}),
         ...(accion === 'devolver' && destino
           ? { etapaDestinoId: destino === ORIGEN ? null : destino }
@@ -111,7 +111,6 @@ export function PanelAccion({
     onError: (e) => avisar('error', e.message),
   });
 
-  const comentarioObligatorio = pideMotivo;
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const encontrados = validar(
@@ -121,9 +120,11 @@ export function PanelAccion({
         ...(accion === 'devolver' && { destino: [requerido('Elija a dónde se devuelve')] }),
         ...(accion === 'reasignar' && { usuario: [requerido('Elija a quién se asigna')] }),
         comentario: [
-          ...(comentarioObligatorio
-            ? [requerido('Escriba un comentario que explique la decisión')]
-            : []),
+          requerido('Escriba un comentario que explique la acción'),
+          minimoTexto(
+            MIN_COMENTARIO_TRAMITE,
+            `El comentario debe tener al menos ${MIN_COMENTARIO_TRAMITE} caracteres`,
+          ),
           maximo(500, 'El comentario no puede pasar de 500 caracteres'),
         ],
       },
@@ -211,14 +212,14 @@ export function PanelAccion({
       )}
       <Campo
         id="comentario"
-        etiqueta={comentarioObligatorio ? 'Comentario' : 'Comentario'}
-        opcional={!comentarioObligatorio}
-        ayuda={comentarioObligatorio ? 'Quedará en el historial del documento.' : undefined}
+        etiqueta="Comentario"
+        ayuda={`Obligatorio, de al menos ${MIN_COMENTARIO_TRAMITE} caracteres. Queda en el historial del documento.`}
         error={errores.comentario}
       >
         {(p) => (
-          <Input
+          <Textarea
             {...p}
+            rows={3}
             value={comentario}
             onChange={(e) => setComentario(e.target.value)}
             aria-label="Comentario"

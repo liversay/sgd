@@ -188,7 +188,10 @@ async function memo(cuando: string, quien = u.regAna, extra: Record<string, unkn
   return (await r.json()).datos.id as string;
 }
 const hacer = (quien: Usuario, id: string, accion: string, cuerpo: Record<string, unknown> = {}) =>
-  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, cuerpo);
+  llamar(quien.cookie, 'POST', `/documentos/administrativos/${id}/acciones/${accion}`, {
+    comentario: 'Comentario suficiente para el trámite',
+    ...cuerpo,
+  });
 const fila = async (id: string) =>
   (
     await sql(

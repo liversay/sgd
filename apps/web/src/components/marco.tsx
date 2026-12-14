@@ -142,7 +142,7 @@ export function Pagina({
     <div className="entrar flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex max-w-[44rem] flex-col gap-1.5">
-          {migas && <Migas items={migas} />}
+          {migas && migas.length > 2 && <Migas items={migas} />}
           <h1 className="text-[1.75rem] leading-tight">{titulo}</h1>
           {descripcion && <p className="text-muted-foreground">{descripcion}</p>}
         </div>
